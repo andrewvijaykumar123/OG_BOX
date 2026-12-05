@@ -13,6 +13,6 @@ window.LH_FIREBASE = {
 // Background notifications (Web Push) through the OG Box relay Worker.
 // key = public VAPID key (node tools/gen-vapid.mjs). url = the deployed Worker.
 window.LH_PUSH = {
-  key: 'REPLACE_VAPID_PUBLIC_KEY',
+  key: 'BPkTVPeHKwB4JQOiak03LYuCaFuuibGCxReUUaXYV7fM7QmnWHFxbELNnpCnzTi1NQ4TJ-gLnilVYRw1tBLOLz4',
   url: 'https://ogbox.andrewvijaykumar123.workers.dev'
 };
