@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>OG Box | Admin Console</title>
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#0b0b0f">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="OG Box Admin">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://*.googleapis.com https://api.github.com https://ogbox.andrewvijaykumar123.workers.dev; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0b0f'/%3E%3Cg fill='none' stroke='%23ff6a3d' stroke-width='4' stroke-linejoin='round'%3E%3Cpath d='M32 12l16 8v18l-16 8-16-8V20z'/%3E%3Cpath d='M16 20l16 8 16-8M32 28v20'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Sora:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=20261121a">
+  <link rel="stylesheet" href="luxe.css?v=20261121a">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M12 2.6l7.8 4.4v8.9L12 20.3 4.2 15.9V7z"/><path d="M4.2 7L12 11.5 19.8 7"/><path d="M12 11.5v8.8"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 4h8v3H8zM6 5.5H5V21h14V5.5h-1M9 12h6M9 16h4"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20h16M7 20v-7M12 20V6M17 20v-10"/></symbol>
+    <symbol id="i-dish" viewBox="0 0 24 24"><path d="M3 18h18M5 18a7 7 0 0 1 14 0M12 8V6M10 6h4"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><path d="M3 5h18v4H3zM5 9v11h14V9M10 13h4"/></symbol>
+    <symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><path d="M6 11h12v9H6zM8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 17v-6a6 6 0 0 1 12 0v6l2 2H4zM10 21h4"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M5 20h14"/></symbol>
+  </svg>
+  <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+
+  <section class="lock" id="lock" hidden>
+    <form class="lock-card" id="loginForm" autocomplete="on">
+      <div class="lock-ico"><svg class="ic"><use href="#i-box"/></svg></div>
+      <h1>OG <b>Box</b></h1>
+      <p>Admin Console · kitchen operations</p>
+      <label class="pw"><input id="email" type="text" placeholder="Admin username or email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+      <label class="pw"><input id="pw" type="password" placeholder="Admin password" autocomplete="current-password" required><button type="button" id="pwToggle" aria-label="Show password"><svg class="ic"><use href="#i-eye"/></svg></button></label>
+      <div class="lock-msg" id="lockMsg" role="alert"></div>
+      <button class="btn primary" id="loginBtn" type="submit">Sign in</button>
+      <small>Sign in with the admin account. Only that account can read customer orders.</small>
+    </form>
+  </section>
+
+  <div class="app" id="app" hidden>
+    <aside class="side" id="side">
+      <div class="logo"><span><svg class="ic"><use href="#i-box"/></svg></span><b>Box</b><small>Admin</small></div>
+      <nav id="nav">
+        <button data-tab="orders" class="on"><i><svg class="ic"><use href="#i-list"/></svg></i><span>Live orders</span><em id="navCount" hidden>0</em></button>
+        <button data-tab="deliveries" id="navDelBtn"><i><svg class="ic"><use href="#i-pin"/></svg></i><span>Deliveries</span><em id="navDel" hidden>0</em></button>
+        <button data-tab="events"><i><svg class="ic"><use href="#i-spark"/></svg></i><span>Events</span><em id="navEv" hidden>0</em></button>
+        <button data-tab="analytics"><i><svg class="ic"><use href="#i-chart"/></svg></i><span>Analytics</span></button>
+        <button data-tab="menu"><i><svg class="ic"><use href="#i-dish"/></svg></i><span>Menu &amp; stock</span></button>
+        <button data-tab="history"><i><svg class="ic"><use href="#i-archive"/></svg></i><span>Order history</span></button>
+        <button data-tab="feedback"><i><svg class="ic"><use href="#i-star"/></svg></i><span>Feedback</span><em id="navFb" hidden>0</em></button>
+        <button data-tab="settings"><i><svg class="ic"><use href="#i-sliders"/></svg></i><span>Settings</span></button>
+      </nav>
+      <div class="side-foot"><span class="live-pill" id="livePill"><i></i><span>Connecting</span></span><button class="link" id="lockBtn">Lock console</button></div>
+    </aside>
+
+    <div class="main">
+      <header class="bar">
+        <div><h2 id="tabTitle">Live orders</h2><p id="tabSub">Real-time kitchen board</p></div>
+        <div class="bar-actions">
+          <label class="switch big" title="Accept new orders"><input type="checkbox" id="openToggle"><span class="track"></span><span class="lbl" id="openLbl">Open</span></label>
+          <button class="icon-btn" id="cmdBtn" title="Quick actions (Ctrl+K)" aria-label="Quick actions"><svg class="ic"><use href="#i-search"/></svg></button>
+          <button class="icon-btn" id="soundBtn" title="Toggle alert sound" aria-label="Toggle alert sound"><svg class="ic"><use href="#i-bell"/></svg></button>
+          <button class="icon-btn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme"><svg class="ic ic-sun"><use href="#i-sun"/></svg><svg class="ic ic-moon"><use href="#i-moon"/></svg></button>
+          <button class="icon-btn" id="lockBtn2" title="Lock console" aria-label="Lock console"><svg class="ic"><use href="#i-lock"/></svg></button>
+        </div>
+      </header>
+
+      <div class="ride-bar" id="rideBar" hidden role="status"></div>
+      <div class="push-bar" id="pushBar" hidden role="status"><span>🔔 Get new-order alerts on this device, even when the console is closed.</span><button class="btn primary sm" id="pushBarOn">Turn on</button><button class="btn ghost sm" id="pushBarX">Not now</button></div>
+      <section class="tab on" id="tab-orders">
+        <div class="kpis" id="kpis"></div>
+        <div class="seg" id="boardSvc" role="group" aria-label="Filter orders"><button type="button" data-v="all" class="on">All orders</button><button type="button" data-v="deliver">Home delivery</button><button type="button" data-v="instore">Dine-in &amp; takeaway</button></div>
+        <div class="board" id="board"></div>
+      </section>
+
+      <section class="tab" id="tab-deliveries">
+        <div class="dv-grid">
+          <div class="dv-list" id="dvList" aria-label="Deliveries"></div>
+          <div class="dv-main">
+            <div class="dv-tools"><button class="btn ghost sm" id="dvFit" type="button">Show selected</button><button class="btn ghost sm" id="dvAll" type="button">Show all deliveries</button><span class="muted" id="dvLegend">🍃 cafe · 🏠 customer · 🛵 rider</span></div>
+            <div class="dv-map"><div class="lh-map tall" id="dvMap"></div></div>
+            <div class="panel dv-info" id="dvInfo" aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-analytics">
+        <div class="seg" id="anSvc" role="group" aria-label="Analytics scope"><button type="button" data-v="all" class="on">All orders</button><button type="button" data-v="deliver">Home delivery</button><button type="button" data-v="instore">Dine-in &amp; takeaway</button></div>
+        <div class="kpis" id="aKpis"></div>
+        <div class="panels">
+          <div class="panel wide"><h3>Orders by hour</h3><div class="bars" id="hourChart"></div></div>
+          <div class="panel"><h3>Top sellers</h3><div id="topItems"></div></div>
+          <div class="panel"><h3>Revenue by category</h3><div id="catSplit"></div></div>
+          <div class="panel"><h3>Status mix</h3><div id="statusMix"></div></div>
+          <div class="panel"><h3>Service &amp; payment</h3><div id="svcMix"></div></div>
+        </div>
+        <h3 class="sec-title">Home delivery <small>always shown separately</small></h3>
+        <div class="kpis" id="dKpis"></div>
+        <div class="panels">
+          <div class="panel"><h3>Orders by distance</h3><div id="dBands"></div></div>
+          <div class="panel"><h3>Delivery fees by distance</h3><div id="dFees"></div></div>
+          <div class="panel"><h3>Revenue: delivery vs in-store</h3><div id="dSplit"></div></div>
+          <div class="panel"><h3>Delivery orders by hour</h3><div class="bars" id="dHours"></div></div>
+        </div>
+      </section>
+
+      <section class="tab" id="tab-menu">
+        <div class="panel cfg-panel">
+          <div class="cfg-row"><div><h3>Home delivery</h3><p>Customers up to 15 km from the cafe can order delivery and follow it live on the map (free within 5 km, ₹15/km for 5 to 10 km, ₹20/km beyond 10 km). Turn on only after the new Firestore rules are published.</p></div>
+            <label class="switch big"><input type="checkbox" id="delToggle"><span class="track"></span><span class="lbl" id="delLbl">Off</span></label></div>
+          <div class="cfg-row"><div><h3>Prep time</h3><p>Shown to customers as the average wait.</p></div>
+            <div class="stepper"><button id="prepDec" aria-label="Decrease">−</button><b id="prepVal">12</b><span>min</span><button id="prepInc" aria-label="Increase">+</button></div></div>
+          <div class="cfg-row"><div><h3>Storefront announcement</h3><p>A banner on the ordering page (offers, delays...).</p></div>
+            <input id="noteInput" maxlength="120" placeholder="e.g. Free dessert on orders above ₹500"></div>
+        </div>
+        <div class="toolbar"><label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="menuSearch" placeholder="Search items..." type="search"></label>
+          <span class="muted" id="oosCount"></span><button class="btn ghost sm" id="restockAll">Restock everything</button><button class="btn ghost sm" id="addCategory">+ New category</button><button class="btn primary sm" id="addProduct">+ Add product</button></div>
+        <div id="menuAdmin"></div>
+      </section>
+
+      <section class="tab" id="tab-history">
+        <div class="toolbar"><label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="histSearch" placeholder="Search by order ID, name or phone..." type="search"></label>
+          <select id="histSvc" aria-label="Filter by service"><option value="">All services</option><option value="deliver">Home delivery</option><option value="dine">Dine-in</option><option value="take">Takeaway</option></select>
+          <select id="histStatus" aria-label="Filter by status"><option value="">All statuses</option></select>
+          <button class="btn ghost sm" id="exportCsv"><svg class="ic"><use href="#i-down"/></svg> Export CSV</button></div>
+        <div class="table-wrap"><table class="tbl"><thead><tr><th>Order</th><th>Time</th><th>Customer</th><th>Items</th><th>Total</th><th>Payment</th><th>Status</th></tr></thead><tbody id="histBody"></tbody></table></div>
+      </section>
+
+      <section class="tab" id="tab-feedback">
+        <div class="fb-state" id="fbState" role="status" hidden></div>
+        <div class="kpis" id="fbKpis"></div>
+        <div class="panels">
+          <div class="panel"><h3>Service ratings</h3><div id="fbDist"></div></div>
+          <div class="panel"><h3>Product ratings <small class="muted">average stars (number of ratings)</small></h3><div id="fbItems"></div></div>
+        </div>
+        <h3 class="sec-title">Customer feedback <small id="fbCount"></small></h3>
+        <div class="toolbar"><label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="fbSearch" placeholder="Search by order ID, name, phone or comment..." type="search"></label>
+          <select id="fbRating" aria-label="Filter by service rating"><option value="">All ratings</option><option value="5">5 stars</option><option value="4">4 stars</option><option value="3">3 stars</option><option value="2">2 stars</option><option value="1">1 star</option><option value="low">Needs attention (1-2 stars)</option></select>
+          <select id="fbSvc" aria-label="Filter by service"><option value="">All services</option><option value="deliver">Home delivery</option><option value="dine">Dine-in</option><option value="take">Takeaway</option></select>
+          <select id="fbShow" aria-label="Show"><option value="">All feedback</option><option value="comments">With comments</option></select></div>
+        <div class="fb-list" id="fbList"></div>
+      </section>
+      <section class="tab" id="tab-events">
+        <div class="fb-state" id="evState" role="status" hidden></div>
+        <div class="panel cfg-panel">
+          <div class="cfg-row"><div><h3>Event bookings</h3><p>Let customers request the cafe for birthdays, anniversaries, meetups and more: ₹1,000 per hour, ₹500 post-event cleaning and an optional ₹500 basic decoration, paid at the cafe. Confirming a booking blocks that time for other customers. Turn on only after the updated Firestore rules are published.</p></div>
+            <label class="switch big"><input type="checkbox" id="evToggle"><span class="track"></span><span class="lbl" id="evLbl">Off</span></label></div>
+        </div>
+        <div class="kpis" id="evKpis"></div>
+        <div class="toolbar"><label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="evSearch" placeholder="Search by booking ID, name, phone or event type..." type="search"></label>
+          <select id="evFilter" aria-label="Filter bookings"><option value="active">Needs action and confirmed</option><option value="closed">Completed, declined and cancelled</option><option value="all">All bookings</option></select></div>
+        <div class="fb-list" id="evList"></div>
+      </section>
+      <section class="tab" id="tab-settings">
+        <div class="panels">
+          <div class="panel"><h3>Alerts</h3>
+            <div class="cfg-row"><div><h4>Sound</h4><p>Play a chime on new orders.</p></div><label class="switch"><input type="checkbox" id="soundToggle"><span class="track"></span></label></div>
+            <div class="cfg-row"><div><h4>Background notifications</h4><p id="pushInfo">New orders, cancellations and bookings reach this device even when the console is closed.</p></div><button class="btn ghost sm" id="notifyBtn">Enable</button></div>
+            <button class="btn ghost sm" id="testPush" hidden>Send a test notification</button>
+            <button class="btn ghost sm" id="checkPush">Check this device</button>
+            <p class="muted" id="pushCheck" role="status"></p>
+            <button class="btn ghost sm" id="testSound">Play test chime</button></div>
+          <div class="panel"><h3>Connection</h3><div id="connInfo"></div><button class="btn ghost sm" id="retrySend">Retry sending now</button></div>
+          <div class="panel"><h3>Email notifications</h3>
+            <p class="muted">Customers who enter an email get a message within seconds of you accepting their order and their invoice when you complete it (or one apology if you reject it). The owner report is emailed every night at 23:59 IST.</p>
+            <div id="mailState" class="muted" style="margin-top:8px"></div>
+            <input class="tok" id="ghToken" type="password" autocomplete="off" placeholder="GitHub token (optional, makes emails instant)">
+            <div class="stack"><button class="btn ghost sm" id="ghSave">Save token</button><button class="btn ghost sm" id="ghClear">Remove token</button>
+            <button class="btn ghost sm" id="mailNow">Send pending emails now</button><button class="btn ghost sm" id="reportNow">Email today's report now</button></div>
+            <div class="stack" style="margin-top:10px"><button class="btn ghost sm" id="rcptBtn">Daily report recipients (owner only)</button></div></div>
+          <div class="panel"><h3>Data</h3><p class="muted">Orders sync live through Firebase and are also cached on this device.</p>
+            <div class="stack"><button class="btn ghost sm" id="exportCsv2"><svg class="ic"><use href="#i-down"/></svg> Export orders (CSV)</button>
+            <button class="btn danger sm" id="clearBoard">Clear board for everyone</button>
+            <button class="btn danger sm" id="wipeStore">Clear all old storefront data</button></div></div>
+          <div class="panel"><h3>Security</h3><ul class="list"><li>Orders are readable only by the signed-in admin account (Firestore security rules).</li><li>Customers can create orders but never read other customers' orders.</li><li>Session auto-locks after 90 minutes of inactivity.</li><li>Change the password in Firebase Console, Authentication.</li></ul></div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div id="printArea"></div>
+  <div class="modal" id="modal" hidden role="dialog" aria-modal="true"><div class="modal-card" id="modalCard"></div></div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="fb-config.js"></script>
+  <script src="fb.js"></script>
+  <script src="core.js?v=20261125b"></script>
+  <script src="map.js?v=20261101b"></script>
+  <script src="mailtpl.js?v=20261101b"></script>
+  <script src="motion.js?v=20261121a"></script>
+  <script src="app.js?v=20261125b"></script>
+  <script src="pwa.js"></script>
+</body>
+</html>

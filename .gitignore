@@ -1,0 +1,17 @@
+# dependencies
+node_modules/
+package-lock.json
+
+# Cloudflare / Wrangler
+.wrangler/
+.dev.vars
+
+# Firebase
+.firebase/
+*-debug.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+*.swp

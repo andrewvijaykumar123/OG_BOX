@@ -1,0 +1,16 @@
+/* Shared map styling (loaded together with Leaflet). Identical in storefront and admin console. */
+.lh-map{position:relative;width:100%;height:15rem;border-radius:.25rem;overflow:hidden;border:1px solid var(--line);background:#e6e0d2;isolation:isolate;z-index:0}
+.lh-map.tall{height:100%;min-height:16rem;border-radius:0;border:0}
+.lh-map .leaflet-container{font-family:var(--font,system-ui,sans-serif);background:#e6e0d2}
+.lh-map .leaflet-tile-pane{filter:sepia(.4) saturate(.75) contrast(1.04)}
+.lh-pin{background:none;border:0}
+.lh-pin span{display:grid;place-items:center;width:100%;height:100%;border-radius:50%;background:#17130e;border:2px solid #ff6a3d;box-shadow:0 .25rem .75rem rgba(0,0,0,.4);font-size:1.1rem;line-height:1}
+.lh-pin.me span{border-color:#e5837a;animation:lhdrop .35s cubic-bezier(.22,.8,.24,1)}
+.lh-pin.home span{border-color:#e5837a}
+.lh-pin.shop span{border-color:#ffb199}
+.lh-pin.rider span{border-color:#ff6a3d;font-size:1.3rem;animation:lhpulse 1.8s infinite}
+@keyframes lhdrop{from{transform:translateY(-1rem) scale(.6);opacity:0}}
+@keyframes lhpulse{0%{box-shadow:0 0 0 0 rgba(255,106,61,.6)}100%{box-shadow:0 0 0 .9rem rgba(255,106,61,0)}}
+.lh-map .leaflet-control-attribution{font-size:.62rem}
+@media (prefers-reduced-motion:reduce){.lh-pin span{animation:none!important}}
+@media (pointer:coarse){.lh-map .leaflet-touch .leaflet-bar a,.lh-map .leaflet-bar a{width:2.5rem;height:2.5rem;line-height:2.5rem}}

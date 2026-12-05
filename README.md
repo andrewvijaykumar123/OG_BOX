@@ -1,0 +1,90 @@
+# OG Box — Storefront + Admin Console + Cloudflare Worker
+
+A single repository for the **OG Box** ordering platform: a customer storefront, a
+kitchen/admin console, and a Cloudflare Worker that sends order email and Web Push
+notifications. Built as a separate, rebranded application for OG Box — it does **not**
+touch the Laural's Haven deployment (different Firebase project, Worker, KV namespace,
+repo and domains).
+
+## What's inside
+
+```
+og-box/
+├─ storefront/         Customer PWA (menu, cart, UPI, live tracking, events, feedback)
+│  ├─ index.html       App shell (brand, meta, manifest, icons)
+│  ├─ app.js           Storefront logic (Firebase realtime orders)
+│  ├─ core.js          Shared menu + Firebase layer (identical in admin)
+│  ├─ mailtpl.js       Email + invoice templates (shared)
+│  ├─ map.js / map.css Live delivery map (Leaflet, bundled in vendor/)
+│  ├─ motion.js        Motion kit: springs, FLIP, particles, haptics
+│  ├─ styles.css / luxe.css  Layout + design system
+│  ├─ fb-config.js     Firebase + push config (FILL THIS IN — see below)
+│  ├─ manifest.webmanifest, sw.js, pwa.js, assets/  PWA + icons
+├─ admin/              Kitchen/admin console (same shared files + worker)
+│  ├─ index.html, app.js  Kanban board, analytics, menu & stock, settings
+│  ├─ firestore.rules  Security rules (update ADMIN UIDs for OG Box)
+│  ├─ wrangler.toml    Cloudflare Worker config (name: ogbox)
+│  ├─ worker/relay.js  Email relay + Web Push
+│  ├─ mailer/, tools/, e2e/  Scheduled mailer, VAPID keygen, tests
+└─ .github/workflows/deploy-cloudflare.yml  CI: deploy Pages + Worker
+```
+
+## Branding
+
+- Name: **OG Box** • palette: electric coral → magenta on cool charcoal • fonts:
+  Bricolage Grotesque / Sora / Space Grotesk • responsive dark & light themes •
+  animation-rich (springs, scroll reveals, marquee, hover tilt, confetti) • installable PWA.
+
+## 1. Firebase (new project, keep Laural's Haven separate)
+
+1. Create a **new** Firebase project (suggested id `ogbox-cafe`).
+2. Enable **Authentication → Email/Password** and create the OG Box admin user(s).
+3. Create **Firestore** (production mode) and paste `admin/firestore.rules`, replacing the
+   `REPLACE_ADMIN_UID_1/2` placeholders with your admin users' UIDs (Console → Authentication → Users).
+4. Add the web app and copy its config into **both** `storefront/fb-config.js` and
+   `admin/fb-config.js` (replace `REPLACE_FIREBASE_API_KEY`, `REPLACE_SENDER_ID`, `REPLACE_APP_ID`).
+5. Authorise your Cloudflare Pages domains under Authentication → Settings → Authorized domains.
+
+## 2. Cloudflare Worker (email + push)
+
+```bash
+cd admin
+npx wrangler kv namespace create PUSH      # copy the id into wrangler.toml
+node tools/gen-vapid.mjs                   # keep the private key safe; put public key in fb-config.js
+npx wrangler secret put GMAIL_APP_PASSWORD # sender Gmail app password
+npx wrangler secret put GH_TOKEN           # fine-grained token for this repo (mailer workflows)
+npx wrangler secret put VAPID_PRIVATE_JWK  # the private JWK from gen-vapid
+npx wrangler deploy                        # -> https://ogbox.<account>.workers.dev
+```
+Update `worker/relay.js` (`ADMIN_UIDS`, `ORIGIN`) and `fb-config.js` (`LH_PUSH.url`, `LH_PUSH.key`).
+
+## 3. Host on Cloudflare Pages (fully on Cloudflare)
+
+Static site, no build step:
+
+```bash
+npx wrangler pages deploy storefront --project-name ogbox       # customer site
+npx wrangler pages deploy admin      --project-name ogbox-admin # console
+```
+
+Or connect this repo in the Cloudflare dashboard with two Pages projects:
+- **ogbox** → build command empty, output directory `storefront`
+- **ogbox-admin** → build command empty, output directory `admin`
+
+## 4. Invoice
+
+The invoice + order emails live in `admin/mailtpl.js` (shared into the storefront at build
+copy). Edit the `SHOP`, `BRAND`, and `CAFE` constants (name, phone, map link) and `TAX_NOTE`
+there to change the invoice. Keep `core.js`, `mailtpl.js`, `map.js`, `motion.js`, `pwa.js`,
+`sw.js`, `styles.css`, `luxe.css` identical between `storefront/` and `admin/`.
+
+## 5. Tests
+
+```bash
+cd storefront && npm test      # menu/invoice unit tests
+cd admin && node worker/test.js && node mailer/test.js
+```
+
+> Note: `firebase config`, Gmail credential, VAPID keys and Cloudflare/GitHub tokens are
+> **placeholders/secrets** and must be set for the live app; the UI, PWA, menu and design
+> work without them.

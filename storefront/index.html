@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>OG Box | Gourmet Ordering</title>
+  <meta name="description" content="Order burgers, wraps, momos, loaded fries, shakes and more from OG Box. Live order tracking, UPI payments.">
+  <meta name="theme-color" content="#0b0b0f">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="OG Box">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <link rel="canonical" href="https://ogbox.pages.dev/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="OG Box">
+  <meta property="og:url" content="https://ogbox.pages.dev/">
+  <meta property="og:title" content="OG Box | Gourmet Ordering">
+  <meta property="og:description" content="Order burgers, wraps, momos, loaded fries, shakes and more. Pay by UPI, home delivery with live tracking.">
+  <meta property="og:image" content="https://ogbox.pages.dev/assets/icon-512.png">
+  <meta property="og:image:alt" content="OG Box">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self' https://*.googleapis.com https://ogbox.andrewvijaykumar123.workers.dev; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b0b0f'/%3E%3Cg fill='none' stroke='%23ff6a3d' stroke-width='4' stroke-linejoin='round'%3E%3Cpath d='M32 12l16 8v18l-16 8-16-8V20z'/%3E%3Cpath d='M16 20l16 8 16-8M32 28v20'/%3E%3C/g%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=Sora:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=20261121a">
+  <link rel="stylesheet" href="luxe.css?v=20261121a">
+</head>
+<body>
+  <noscript><p style="padding:24px;text-align:center;font-family:sans-serif">OG Box needs JavaScript to show the menu and send your order. Please turn it on and reload.</p></noscript>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <symbol id="i-box" viewBox="0 0 24 24"><path d="M12 2.6l7.8 4.4v8.9L12 20.3 4.2 15.9V7z"/><path d="M4.2 7L12 11.5 19.8 7"/><path d="M12 11.5v8.8"/></symbol>
+    <symbol id="i-bag" viewBox="0 0 24 24"><path d="M5 8h14l-1 12H6L5 8zM9 8V6a3 3 0 0 1 6 0v2"/></symbol>
+    <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 8h6M9 12h6"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l4 4"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></symbol>
+  </svg>
+  <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
+  <i class="progress" aria-hidden="true"></i>
+  <header class="topbar" id="topbar">
+    <a class="brand" href="#top" aria-label="OG Box home"><span class="brand-mark"><svg class="ic"><use href="#i-box"/></svg></span><span>OG <b>Box</b></span></a>
+    <div class="top-actions">
+      <span class="live-pill" id="livePill" title="Realtime connection"><i></i><span>Connecting</span></span>
+      <button class="icon-btn" id="eventsBtn" aria-label="Book an event" title="Book an event" hidden><svg class="ic"><use href="#i-spark"/></svg><span class="dot" id="eventsDot" hidden></span></button>
+      <button class="icon-btn" id="ordersBtn" aria-label="My orders" title="My orders"><svg class="ic"><use href="#i-receipt"/></svg><span class="dot" id="ordersDot" hidden></span></button>
+      <button class="icon-btn" id="themeBtn" aria-label="Toggle theme" title="Toggle theme"><svg class="ic ic-sun"><use href="#i-sun"/></svg><svg class="ic ic-moon"><use href="#i-moon"/></svg></button>
+      <button class="cart-btn" id="cartBtn" aria-label="Open cart"><svg class="ic"><use href="#i-bag"/></svg><span>Cart</span><b id="cartCount">0</b></button>
+    </div>
+  </header>
+
+  <div class="banner" id="banner" hidden role="status"></div>
+  <div class="push-bar" id="pushBar" hidden role="status"><span>🔔 Get order alerts on this device, even when the app is closed.</span><button class="btn primary sm" id="pushBarOn">Turn on</button><button class="btn ghost sm" id="pushBarX">Not now</button></div>
+
+  <main id="top">
+    <section class="hero">
+      <div class="float-layer" aria-hidden="true" id="floaters"></div>
+      <div class="hero-inner">
+        <p class="eyebrow reveal" id="greet">OG Box · Digital Kitchen</p>
+        <h1 class="reveal">Bold flavour,<br><em>boxed fresh.</em></h1>
+        <p class="lead reveal"><span id="menuCount">50</span> handcrafted items from burgers to shakes. Order from your table or your sofa, pay by UPI, and watch it cook live.</p>
+        <div class="hero-cta reveal">
+          <a class="btn primary" href="#menu">Explore the menu</a>
+          <button class="btn ghost" id="heroOrders">Track an order</button>
+          <button class="btn ghost" id="heroEvents" hidden>Book an event</button>
+        </div>
+        <p class="deliv-note reveal" id="evHeroNote" hidden>Host your birthday, anniversary or meetup with us · ₹1,000 per hour</p>
+        <p class="deliv-note reveal" id="delivNote" hidden>Home delivery up to 15 km (free within 5 km) · follow your order live on the map</p>
+        <ul class="stats reveal">
+          <li><b data-count="50" data-stat="items">0</b><span>Menu items</span></li>
+          <li><b data-count="11" data-stat="cats">0</b><span>Categories</span></li>
+          <li><b id="prepStat">~12m</b><span>Avg. prep</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <div class="marquee" aria-hidden="true"><div id="marquee"></div></div>
+
+    <section class="signature" id="signature" aria-labelledby="sigTitle" hidden>
+      <p class="sig-eyebrow">The house favourites</p>
+      <h2 id="sigTitle">Signatures</h2>
+      <div class="sig-row" id="sigRow"></div>
+    </section>
+
+    <section class="menu-wrap" id="menu">
+      <div class="toolbar">
+        <label class="search"><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="search" type="search" placeholder="Search 50 dishes and drinks..." autocomplete="off" aria-label="Search the menu"></label>
+        <div class="diet" role="group" aria-label="Dietary filter">
+          <button data-diet="all" class="on">All</button>
+          <button data-diet="v"><i class="dd v"></i>Veg</button>
+          <button data-diet="e"><i class="dd e"></i>Egg</button>
+          <button data-diet="n"><i class="dd n"></i>Non-veg</button>
+        </div>
+      </div>
+      <nav class="chips" id="chips" aria-label="Menu categories"></nav>
+      <div id="menuRoot"></div>
+      <p class="empty" id="emptyMsg" hidden>Nothing matches your search. Try another word or clear the filters.</p>
+    </section>
+  </main>
+
+  <footer class="foot">
+    <div><b>OG Box</b><p>Packed with care, delivered with pride.</p></div>
+    <p>Orders are sent securely to the kitchen. Prices include all taxes.</p>
+  </footer>
+
+  <div class="cart-bar" id="cartBar" hidden><button id="cartBarBtn"><span><b id="barCount">0</b> items</span><span class="grow">View cart</span><strong id="barTotal">₹0</strong></button></div>
+
+  <div class="scrim" id="scrim" hidden></div>
+
+  <aside class="drawer" id="cartDrawer" aria-label="Your cart" aria-hidden="true" inert>
+    <header><h2>Your order</h2><button class="icon-btn" data-close aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></header>
+    <div class="drawer-body" id="cartBody"></div>
+    <footer id="cartFoot"></footer>
+  </aside>
+
+  <aside class="drawer" id="ordersDrawer" aria-label="My orders" aria-hidden="true" inert>
+    <header><h2>My orders</h2><button class="icon-btn" data-close aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></header>
+    <div class="drawer-body" id="ordersBody"></div>
+  </aside>
+
+  <aside class="drawer" id="eventsDrawer" aria-label="Event bookings" aria-hidden="true" inert>
+    <header><h2>Events &amp; parties</h2><button class="icon-btn" data-close aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></header>
+    <div class="drawer-body" id="eventsBody"></div>
+    <footer id="eventsFoot"></footer>
+  </aside>
+
+  <div class="trackview" id="trackView" hidden role="dialog" aria-modal="true" aria-labelledby="tvTitle">
+    <header><button class="icon-btn" id="tvClose" aria-label="Close tracking"><svg class="ic"><use href="#i-x"/></svg></button><div><h2 id="tvTitle">Track order</h2><p id="tvSub" aria-live="polite"></p></div></header>
+    <div class="tv-map"><div class="lh-map tall" id="tvMap"></div></div>
+    <footer><div id="tvInfo" aria-live="polite"></div><button class="btn ghost sm" id="tvFit">Show everything on the map</button></footer>
+  </div>
+  <div popover class="sheet" id="dishSheet" aria-label="Dish details"></div>
+  <div class="modal" id="modal" hidden role="dialog" aria-modal="true" aria-labelledby="modalTitle"><div class="modal-card" id="modalCard"></div></div>
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+<div id="printArea" aria-hidden="true"></div>
+  <canvas id="confetti" aria-hidden="true"></canvas>
+
+  <script src="fb-config.js"></script>
+  <script src="fb.js"></script>
+  <script src="core.js?v=20261125b"></script>
+  <script src="map.js?v=20261101b"></script>
+<script src="mailtpl.js?v=20261101b"></script>
+  <script src="motion.js?v=20261121a"></script>
+  <script src="app.js?v=20261125b"></script>
+  <script src="pwa.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "og-box-storefront",
+  "version": "1.0.0",
+  "private": true,
+  "description": "OG Box storefront (static PWA). Unit tests for the shared core and the invoice/mail helpers.",
+  "scripts": {
+    "test": "node --test"
+  }
+}

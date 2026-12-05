@@ -1,0 +1,202 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // User UIDs of the admin users (Firebase Console > Authentication > Users). Keep this list in sync with ADMIN_UIDS in worker/relay.js.
+    // A UID cannot be claimed by anyone else, unlike an email address.
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && request.auth.uid in ['REPLACE_ADMIN_UID_1', 'REPLACE_ADMIN_UID_2'];
+    }
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // The super admin: the owner's own password sign-in. Used only for who may receive the daily report (reportcfg below).
+    function isOwner() {
+      return request.auth != null
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && request.auth.token.get('email', '').lower() == 'owner@ogbox.example';
+    }
+
+    function storeOpen() {
+      let path = /databases/$(database)/documents/config/store;
+      return !exists(path) || get(path).data.get('open', true) == true;
+    }
+
+    function deliveryOn() {
+      let path = /databases/$(database)/documents/config/store;
+      return exists(path) && get(path).data.get('del', false) == true;
+    }
+
+    // Cafe is at 12.847503, 80.196458. Flat-earth distance in km (1 deg lat = 110.63 km, 1 deg lng = 108.55 km here).
+    function shopKm(d) {
+      let dy = (d.lat - 12.847503) * 110.63;
+      let dx = (d.lng - 80.196458) * 108.55;
+      return math.sqrt(dx * dx + dy * dy);
+    }
+
+    // Delivery fee: free to 5 km, Rs 15/km from 5 to 10 km, Rs 20/km beyond 10 km. The client rounds to whole rupees, so allow Rs 2 of slack.
+    function minFee(km) {
+      return km > 10 ? 75 + 20 * (km - 10) - 2 : (km > 5 ? 15 * (km - 5) - 2 : 0);
+    }
+
+    // Optional 4-digit delivery code (orders placed before the feature, or by a cached page, have none and are closed manually).
+    function validOtp(d) {
+      return !('otp' in d) || (d.otp is string && d.otp.matches('^[0-9]{4}$'));
+    }
+
+    // Farthest delivery is 15 km (15.1 allows for the flat-earth approximation).
+    function validDelivery(d) {
+      return deliveryOn()
+        && d.keys().hasAll(['addr', 'lat', 'lng', 'fee'])
+        && validOtp(d)
+        && d.addr is string && d.addr.size() >= 8 && d.addr.size() <= 200 && d.addr.matches('[^<>]*')
+        && (d.lat is float || d.lat is int) && (d.lng is float || d.lng is int)
+        && d.lat >= -90 && d.lat <= 90 && d.lng >= -180 && d.lng <= 180
+        && shopKm(d) <= 15.1
+        && d.fee is int && d.fee >= 0 && d.fee <= 500 && d.fee >= minFee(shopKm(d))
+        && d.p.matches('^[+0-9]{10,16}$');
+    }
+
+    function validOrder(d, id) {
+      return d.keys().hasOnly(['id', 'n', 'p', 'em', 'nt', 'it', 'total', 'pay', 'svc', 'tbl', 'uid', 'at', 'addr', 'lat', 'lng', 'fee', 'otp'])
+        && d.keys().hasAll(['id', 'n', 'p', 'it', 'total', 'pay', 'svc', 'uid', 'at'])
+        && d.id == id
+        && d.uid == request.auth.uid
+        && d.at == request.time
+        && d.n is string && d.n.size() > 0 && d.n.size() <= 40 && d.n.matches('[^<>]*')
+        && d.p is string && d.p.matches('^[+0-9]{7,16}$')
+        && (!('em' in d) || (d.em is string && d.em.size() <= 80 && d.em.matches('^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$')))
+        && (!('nt' in d) || (d.nt is string && d.nt.size() <= 140 && d.nt.matches('[^<>]*')))
+        && (!('tbl' in d) || (d.tbl is string && d.tbl.size() <= 8 && d.tbl.matches('[^<>]*')))
+        && d.it is list && d.it.size() >= 1 && d.it.size() <= 60
+        && d.total is int && d.total > 0 && d.total <= 100000
+        && d.pay in ['upi', 'counter']
+        && d.svc in ['dine', 'take', 'deliver']
+        && (d.svc == 'deliver' ? validDelivery(d) : !(('addr' in d) || ('lat' in d) || ('lng' in d) || ('fee' in d) || ('otp' in d)));
+    }
+
+    // Private: only the admin can list or read everyone's orders. Customers can create orders (only while the store is open), and read back only their own by id.
+    match /orders/{id} {
+      // A customer can read the order they placed: the push relay uses that, with the customer's own token, to check a new-order report is genuine.
+      allow get: if signedIn() && resource.data.uid == request.auth.uid;
+      allow read: if isAdmin();
+      allow create: if signedIn() && storeOpen() && id.matches('LH-[A-Z0-9]{6,10}') && validOrder(request.resource.data, id);
+      allow update, delete: if isAdmin();
+    }
+
+    // Customer feedback: one per order, created once by the customer who placed it after it is completed (no edits). Only the admin reads it.
+    function validFeedback(d, id) {
+      let order = get(/databases/$(database)/documents/orders/$(id)).data;
+      return d.keys().hasOnly(['id', 'uid', 'at', 'n', 'svc', 'sr', 'ir', 'c'])
+        && d.keys().hasAll(['id', 'uid', 'at', 'n', 'svc', 'sr', 'ir'])
+        && d.id == id
+        && d.uid == request.auth.uid && d.uid == order.uid
+        && d.at == request.time
+        && d.n == order.n && d.svc == order.svc
+        && get(/databases/$(database)/documents/status/$(id)).data.get('s', '') == 'completed'
+        && d.sr is int && d.sr >= 1 && d.sr <= 5
+        && d.ir is list && d.ir.size() <= 60
+        && (!('c' in d) || (d.c is string && d.c.size() <= 300 && d.c.matches('[^<>]*')));
+    }
+
+    match /feedback/{id} {
+      allow read: if isAdmin();
+      allow create: if signedIn() && id.matches('LH-[A-Z0-9]{6,10}') && validFeedback(request.resource.data, id);
+      allow update, delete: if isAdmin();
+    }
+
+    // Event bookings (parties, celebrations, meetups): open only while the admin has switched them on (config/events.on).
+    // Rs 1000 per hour + Rs 500 post-event cleaning + optional Rs 500 basic decoration; start 8:00 AM to 11:00 PM in 30-minute steps,
+    // 1 to 12 hours, ending by midnight. Times are minutes after midnight. A booking is only a request until the admin confirms it
+    // (the admin console blocks overlapping confirmations), so rules do not need to check for clashes.
+    function eventsOn() {
+      let path = /databases/$(database)/documents/config/events;
+      return exists(path) && get(path).data.get('on', false) == true;
+    }
+
+    function validEvent(d, id) {
+      return d.keys().hasOnly(['id', 'uid', 'at', 'n', 'p', 'ty', 'g', 'd', 'st', 'h', 'dec', 'nt', 'total'])
+        && d.keys().hasAll(['id', 'uid', 'at', 'n', 'p', 'ty', 'g', 'd', 'st', 'h', 'dec', 'total'])
+        && d.id == id
+        && d.uid == request.auth.uid
+        && d.at == request.time
+        && d.n is string && d.n.size() > 0 && d.n.size() <= 40 && d.n.matches('[^<>]*')
+        && d.p is string && d.p.matches('^[+0-9]{10,16}$')
+        && d.ty in ['bday', 'anniv', 'success', 'together', 'shower', 'corp', 'other']
+        && d.g is int && d.g >= 1 && d.g <= 100
+        && d.d is string && d.d.matches('^20[0-9]{2}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$')
+        && d.st is int && d.st >= 480 && d.st <= 1380 && d.st % 30 == 0
+        && d.h is int && d.h >= 1 && d.h <= 12 && d.st + 60 * d.h <= 1440
+        && d.dec is bool
+        && d.total is int && d.total == 1000 * d.h + 500 + (d.dec ? 500 : 0)
+        && (!('nt' in d) || (d.nt is string && d.nt.size() <= 200 && d.nt.matches('[^<>]*')));
+    }
+
+    // Private: only the admin can list or read everyone's bookings. Customers can create bookings, and read back only their own by id.
+    match /events/{id} {
+      allow get: if signedIn() && resource.data.uid == request.auth.uid;
+      allow read: if isAdmin();
+      allow create: if signedIn() && eventsOn() && id.matches('EV-[A-Z0-9]{6,10}') && validEvent(request.resource.data, id);
+      allow update, delete: if isAdmin();
+    }
+
+    // Booking status, readable by id only (no listing), like status/{id} for orders.
+    match /evstatus/{id} {
+      allow get: if signedIn();
+      allow list: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    // A customer may cancel their own order within 5 minutes (5 s of slack) of placing it, while it is still pending or accepted.
+    function cancelOk(id) {
+      let order = get(/databases/$(database)/documents/orders/$(id)).data;
+      let d = request.resource.data;
+      return signedIn() && order.uid == request.auth.uid
+        && request.time < order.at + duration.value(305, 's')
+        && d.s == 'rejected' && d.r == 'Cancelled by customer' && d.ts is int && d.u is int;
+    }
+
+    // Readable by id only (no listing): lets a customer follow their order without exposing personal data.
+    match /status/{id} {
+      allow get: if signedIn();
+      allow list: if isAdmin();
+      allow write: if isAdmin();
+      allow create: if cancelOk(id) && request.resource.data.keys().hasOnly(['s', 'r', 'ts', 'u']);
+      allow update: if cancelOk(id) && resource.data.get('s', 'pending') in ['pending', 'accepted']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['s', 'r', 'ts', 'u']);
+    }
+
+    // Instant emails: mail/{id} records which emails were sent; mailq/{id}_{key} is a create-only claim so that
+    // when several admin devices are open only one of them sends a given email.
+    match /mail/{id} {
+      allow read, write: if isAdmin();
+    }
+    match /mailq/{id} {
+      allow read, delete: if isAdmin();
+      allow create: if isAdmin() && id.matches('LH-[A-Z0-9]{6,10}_[pcorx]');
+      allow update: if false;
+    }
+
+    // Who receives the nightly sales report. Private to the owner (never public like config/*); the mailer reads it with the service account.
+    // The mailer re-checks every address, so the rules only bound the shape and size.
+    match /reportcfg/{doc} {
+      allow read: if isOwner();
+      allow create, update: if isOwner() && doc == 'recipients'
+        && request.resource.data.keys().hasOnly(['to', 'ts', 'by'])
+        && request.resource.data.keys().hasAll(['to', 'ts'])
+        && request.resource.data.to is list && request.resource.data.to.size() <= 10
+        && request.resource.data.ts is int;
+      allow delete: if isOwner();
+    }
+
+    // Open/closed, sold-out items, prep time and banner.
+    match /config/{doc} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}
