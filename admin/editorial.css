@@ -1,0 +1,80 @@
+/* OG Box — "Editorial Luxe" theme layer (loaded after luxe.css). Identical in storefront & admin. */
+:root{
+  --bg:#07070c;--bg2:#0d0d15;--card:#12121c;--card2:#1a1a28;
+  --line:rgba(255,106,61,.16);--line2:rgba(255,106,61,.36);--tint:rgba(255,106,61,.12);
+  --text:#f5f1ea;--muted:#9a97a8;--accent:#ff6a3d;--accent2:#ff3d77;--gold-hi:#ffb199;--on-gold:#1a0c08;
+  --energy:#e8ff5a;--mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Consolas,monospace;
+  --glass:rgba(7,7,12,.82);--ogglow:0 0 0 1px rgba(255,106,61,.10),0 20px 55px rgba(0,0,0,.5);
+  color-scheme:dark;
+}
+[data-theme=light]{
+  --bg:#faf8f4;--bg2:#f0ece4;--card:#ffffff;--card2:#f4f0e9;
+  --line:rgba(20,18,28,.12);--line2:rgba(20,18,28,.26);--tint:rgba(224,80,42,.10);
+  --text:#161320;--muted:#5f5a6b;--accent:#e0502a;--accent2:#c02a55;--gold-hi:#ff6a3d;--on-gold:#ffffff;
+  --glass:rgba(250,248,244,.86);--ogglow:0 0 0 1px rgba(20,18,28,.06),0 14px 38px rgba(20,18,28,.10);
+  color-scheme:light;
+}
+
+/* richer aurora depth */
+.aurora{background:
+  radial-gradient(ellipse 70% 50% at 50% -10%,rgba(255,106,61,.16),transparent 60%),
+  radial-gradient(ellipse 50% 40% at 100% 100%,rgba(255,61,119,.12),transparent 60%),
+  radial-gradient(ellipse 45% 45% at 0% 100%,rgba(232,255,90,.05),transparent 60%),
+  var(--bg)}
+
+/* luminous glass surfaces */
+.card,.panel,.kpi,.lock-card,.modal-card,.drawer,.order-card,.ev-card,.dv-info,.cfg-panel{box-shadow:inset 0 1px 0 rgba(255,255,255,.05),var(--ogglow)}
+
+/* editorial numerals */
+.stats b,.kpi b{font-family:var(--mono);font-weight:600;letter-spacing:-.02em}
+.oid,.otp-box b,.cx-time,.sum strong,.price,.badge,.dv-row small{font-variant-numeric:tabular-nums}
+.oid{font-family:var(--mono)}
+
+/* headline richness (keeps the animated gradient) */
+h1 em{background-image:var(--gold-text);-webkit-background-clip:text;background-clip:text}
+
+/* ---- signature 3D box ---- */
+.ogbox3d{position:relative;width:var(--s,128px);height:var(--s,128px);perspective:900px;filter:drop-shadow(0 26px 42px rgba(255,61,119,.22))}
+.ogbox3d .cube{position:absolute;inset:0;transform-style:preserve-3d;animation:ogboxSpin 24s linear infinite;will-change:transform}
+.ogbox3d .f{position:absolute;inset:0;border:1px solid rgba(255,106,61,.55);background:linear-gradient(145deg,rgba(255,106,61,.16),rgba(255,61,119,.06));box-shadow:inset 0 0 46px rgba(255,106,61,.14);backface-visibility:hidden}
+.ogbox3d .f1{transform:translateZ(calc(var(--s,128px)/2))}
+.ogbox3d .f2{transform:rotateY(180deg) translateZ(calc(var(--s,128px)/2))}
+.ogbox3d .f3{transform:rotateY(90deg) translateZ(calc(var(--s,128px)/2))}
+.ogbox3d .f4{transform:rotateY(-90deg) translateZ(calc(var(--s,128px)/2))}
+.ogbox3d .f5{transform:rotateX(90deg) translateZ(calc(var(--s,128px)/2));background:linear-gradient(145deg,rgba(255,177,153,.32),rgba(255,106,61,.10))}
+.ogbox3d .f6{transform:rotateX(-90deg) translateZ(calc(var(--s,128px)/2))}
+.ogbox3d .ogbox-shadow{position:absolute;left:50%;bottom:-16%;width:120%;height:24%;transform:translateX(-50%);background:radial-gradient(ellipse at center,rgba(255,61,119,.35),transparent 70%);filter:blur(6px)}
+@keyframes ogboxSpin{0%{transform:rotateX(-18deg) rotateY(0)}100%{transform:rotateX(-18deg) rotateY(360deg)}}
+.ogbox3d .cube.open{animation:ogboxOpen 1.3s cubic-bezier(.16,1,.3,1)}
+@keyframes ogboxOpen{0%{transform:rotateX(-18deg) rotateY(0) scale(1)}45%{transform:rotateX(-46deg) rotateY(170deg) scale(1.12)}100%{transform:rotateX(-18deg) rotateY(360deg) scale(1)}}
+
+/* hero placement — only on wide screens to avoid clutter */
+.float-layer .ogbox3d{display:none}
+@media (min-width:1100px){
+  .float-layer .ogbox3d{display:block;position:absolute;right:clamp(1.5rem,6vw,7rem);top:clamp(2rem,9vw,6.5rem);--s:132px;opacity:.92;pointer-events:none}
+}
+
+/* scroll progress */
+#ogprogress{position:fixed;left:0;top:0;height:3px;width:100%;z-index:200;transform:scaleX(0);transform-origin:0 50%;background:linear-gradient(90deg,var(--accent),var(--accent2));box-shadow:0 0 12px rgba(255,61,119,.6);pointer-events:none;transition:transform .08s linear}
+
+/* buttons — richer sheen */
+.btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2))}
+.btn.primary:hover{box-shadow:0 1rem 2.4rem rgba(255,61,119,.42),inset 0 1px 0 rgba(255,255,255,.4)}
+
+/* breathing live pill */
+.live-pill.up i{animation:pulse 1.8s infinite,ogBreath 2.8s ease-in-out infinite}
+@keyframes ogBreath{50%{opacity:.5}}
+
+/* marquee tick + selection */
+.marquee span::before{color:var(--accent2)}
+::selection{background:rgba(255,61,119,.35);color:#fff}
+
+/* eyebrow underline sweep */
+.sig-eyebrow{position:relative}
+.sig-eyebrow::after{content:"";position:absolute;left:0;bottom:-.35rem;width:2.5rem;height:1px;background:var(--accent);animation:ogLine 2.4s ease-in-out infinite alternate}
+@keyframes ogLine{to{width:5rem}}
+
+/* shimmer utility */
+.og-shimmer{background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.12) 50%,transparent 70%);background-size:200% 100%;animation:shimmer 1.6s linear infinite}
+
+@media (prefers-reduced-motion: reduce){.ogbox3d .cube{animation:none}#ogprogress{transition:none}.sig-eyebrow::after{animation:none}}
