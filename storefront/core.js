@@ -273,7 +273,7 @@
   const cancelLeft = (o) => Math.max(0, CANCEL.MS - (Date.now() - (Number(o && o.ts) || 0)));
 
   /* ---------- Delivery area: straight-line distance from the cafe ---------- */
-  const SHOP = { lat: 12.847503004009383, lng: 80.19645821775838 };
+  const SHOP = { lat: 12.890399143749113, lng: 80.17425983123947 };
   const DELIVERY_KM = 15; // farthest we deliver
   // Delivery fee by straight-line km: free up to FREE_KM, Rs 15/km from 5 to 10 km, Rs 20/km beyond 10 km.
   const FREE_KM = 5, MID_KM = 10, RATE_MID = 15, RATE_FAR = 20;
@@ -468,7 +468,7 @@
   }
 
   /* ---------- Config shared by the admin (store open, sold-out items, prep time) ---------- */
-  let cfg = { open: true, oos: [], prep: 12, note: '', del: false, ts: 0 };
+  let cfg = { open: true, oos: [], prep: 12, note: '', del: true, ts: 0 };
   let lastClr = 0;
   let lastWipe = 0;
   // Event bookings: the admin switches them on and publishes the time slots already taken (busy[date] = [[from, to], ...]).

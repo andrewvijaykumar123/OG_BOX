@@ -28,13 +28,13 @@ service cloud.firestore {
 
     function deliveryOn() {
       let path = /databases/$(database)/documents/config/store;
-      return exists(path) && get(path).data.get('del', false) == true;
+      return !exists(path) || get(path).data.get('del', false) == true;
     }
 
-    // Cafe is at 12.847503, 80.196458. Flat-earth distance in km (1 deg lat = 110.63 km, 1 deg lng = 108.55 km here).
+    // Cafe is at 12.890399143749113, 80.17425983123947. Flat-earth distance in km (1 deg lat = 110.63 km, 1 deg lng = 108.55 km here).
     function shopKm(d) {
-      let dy = (d.lat - 12.847503) * 110.63;
-      let dx = (d.lng - 80.196458) * 108.55;
+      let dy = (d.lat - 12.890399143749113) * 110.63;
+      let dx = (d.lng - 80.17425983123947) * 108.55;
       return math.sqrt(dx * dx + dy * dy);
     }
 
