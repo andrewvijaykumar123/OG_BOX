@@ -1,9 +1,9 @@
 # OG Box - Gourmet Ordering
 
-Static storefront hosted on GitHub Pages. No server required.
+Static storefront hosted on Cloudflare Pages. No server required.
 
-- Live site: https://andrewvijaykumar123.github.io/og-box/
-- Admin console: https://andrewvijaykumar123.github.io/ogbox-admin/
+- Live site: https://ogbox.pages.dev/
+- Admin console: https://ogbox-admin.pages.dev/
 
 ## How the two sites work together
 

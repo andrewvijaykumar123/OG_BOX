@@ -1,6 +1,6 @@
 # OG Box - Admin Console
 
-Kitchen dashboard protected by Firebase sign-in, hosted on GitHub Pages: https://andrewvijaykumar123.github.io/ogbox-admin/
+Kitchen dashboard protected by Firebase sign-in, hosted on Cloudflare Pages: https://ogbox-admin.pages.dev/
 
 Features: live kanban board with drag and drop, accept/reject with reasons, payment verification, sales analytics, order history with CSV export, sold-out and open/closed controls, prep-time and announcement banner for the storefront, sound and desktop alerts, ticket printing, 12-hour auto sign-out.
 
