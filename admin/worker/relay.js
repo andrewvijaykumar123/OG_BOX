@@ -13,12 +13,12 @@
 import { connect } from 'cloudflare:sockets';
 
 const PROJECT_ID = 'ogbox-d0c4d';
-const ADMIN_UIDS = ['REPLACE_ADMIN_UID_1', 'REPLACE_ADMIN_UID_2'];
+const ADMIN_EMAIL = 'andrewvijaykumar123@gmail.com';
 const REPO = 'andrewvijaykumar123/OG_BOX';
 const ORIGIN = 'https://ogbox-admin.pages.dev';
 const WORKFLOWS = ['mailer.yml', 'daily-report.yml'];
 const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
-const SENDER = 'owner@ogbox.example';
+const SENDER = 'andrewvijaykumar123@gmail.com';
 const SHOP = "OG Box";
 const SMTP_HOST = 'smtp.gmail.com';
 const SMTP_PORT = 465; // implicit TLS
@@ -52,7 +52,7 @@ async function verifyUser(idToken) {
   return ok ? claims : null;
 }
 
-const isAdminClaims = (claims) => !!claims && ADMIN_UIDS.includes(claims.sub) && !!claims.firebase && claims.firebase.sign_in_provider === 'password';
+const isAdminClaims = (claims) => !!claims && !!claims.firebase && claims.firebase.sign_in_provider === 'password' && String(claims.email || '').toLowerCase() === ADMIN_EMAIL;
 
 /* ---------- Minimal SMTP client (RFC 5321 over an implicit-TLS socket) ---------- */
 const toB64 = (bytes) => {

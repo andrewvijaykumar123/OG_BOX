@@ -7,7 +7,7 @@ service cloud.firestore {
     function isAdmin() {
       return request.auth != null
         && request.auth.token.firebase.sign_in_provider == 'password'
-        && request.auth.uid in ['REPLACE_ADMIN_UID_1', 'REPLACE_ADMIN_UID_2'];
+        && request.auth.token.get('email', '').lower() == 'andrewvijaykumar123@gmail.com';
     }
 
     function signedIn() {
@@ -18,7 +18,7 @@ service cloud.firestore {
     function isOwner() {
       return request.auth != null
         && request.auth.token.firebase.sign_in_provider == 'password'
-        && request.auth.token.get('email', '').lower() == 'owner@ogbox.example';
+        && request.auth.token.get('email', '').lower() == 'andrewvijaykumar123@gmail.com';
     }
 
     function storeOpen() {

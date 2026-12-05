@@ -9,7 +9,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const IDLE_MS = 90 * 60 * 1000;
-  const OWNER_EMAIL = 'owner@ogbox.example';
+  const OWNER_EMAIL = 'andrewvijaykumar123@gmail.com';
   let lastTouch = 0;
   const touch = (force) => { const n = Date.now(); if (force || n - lastTouch > 10000) { lastTouch = n; store.set('lastActive', n); } };
   const idleLeft = () => Number(store.get('lastActive', 0)) + IDLE_MS - Date.now();
