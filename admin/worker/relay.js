@@ -14,7 +14,7 @@ import { connect } from 'cloudflare:sockets';
 
 const PROJECT_ID = 'ogbox-cafe';
 const ADMIN_UIDS = ['REPLACE_ADMIN_UID_1', 'REPLACE_ADMIN_UID_2'];
-const REPO = 'andrewvijaykumars/og-box';
+const REPO = 'andrewvijaykumar123/OG_BOX';
 const ORIGIN = 'https://ogbox-admin.pages.dev';
 const WORKFLOWS = ['mailer.yml', 'daily-report.yml'];
 const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';

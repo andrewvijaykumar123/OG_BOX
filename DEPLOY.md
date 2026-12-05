@@ -1,7 +1,7 @@
 # OG Box — Deployment handoff
 
 The complete app is built and committed locally (commit `23d192d`, 88 files) in
-`og-box/`, and the GitHub repo **`andrewvijaykumars/og-box`** has been created.
+`og-box/`, and the GitHub repo **`andrewvijaykumar123/OG_BOX`** has been created.
 The remaining steps need credentials that are not present in this automation
 environment (no Node.js, no GitHub/Cloudflare login), so run these on a machine that
 has **Node 18+** and your logins.
@@ -10,10 +10,10 @@ has **Node 18+** and your logins.
 
 ```powershell
 cd "d:\Testing\OG Box\OG Box\og-box"
-git remote add origin https://github.com/andrewvijaykumars/og-box.git   # if not set
+git remote add origin https://github.com/andrewvijaykumar123/OG_BOX.git   # if not set
 git push -u origin main
 ```
-(If asked, sign in with the account that owns `andrewvijaykumars/og-box`.)
+(If asked, sign in with the account that owns `andrewvijaykumar123/OG_BOX`.)
 
 ## B. Deploy fully on Cloudflare
 
@@ -49,7 +49,7 @@ npx wrangler deploy
 ## If you'd rather I finish it
 
 Provide any of these and I can complete it from here:
-- a **GitHub fine-grained PAT** (Contents: read/write on `andrewvijaykumars/og-box`) → I push the commit, and/or
+- a **GitHub fine-grained PAT** (Contents: read/write on `andrewvijaykumar123/OG_BOX`) → I push the commit, and/or
 - a **Cloudflare API token** (Account: Pages/Workers/KV edit) + **Account ID** → I deploy both Pages projects (and the Worker) via the Cloudflare API.
 
 Nothing here modifies Laural's Haven (separate repo/project/worker/KV/domains).
