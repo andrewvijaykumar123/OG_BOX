@@ -12,7 +12,7 @@
    VAPID_PRIVATE_JWK (the private JWK printed by tools/gen-vapid.mjs); /push/* answers 501 until both exist. */
 import { connect } from 'cloudflare:sockets';
 
-const PROJECT_ID = 'ogbox-cafe';
+const PROJECT_ID = 'ogbox-d0c4d';
 const ADMIN_UIDS = ['REPLACE_ADMIN_UID_1', 'REPLACE_ADMIN_UID_2'];
 const REPO = 'andrewvijaykumar123/OG_BOX';
 const ORIGIN = 'https://ogbox-admin.pages.dev';
