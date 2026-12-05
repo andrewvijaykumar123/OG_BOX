@@ -123,10 +123,10 @@ test('built-in products can be fully edited and reset', () => {
 test('custom products take every edit in place', () => {
   fresh();
   edit({ op: 'add', name: 'Rasmalai Cup', cat: 'milkshake', price: 120, desc: 'Cold and creamy', best: true });
-  edit({ op: 'edit', id: 'rasmalai-cup', name: 'Rasmalai Jar', cat: 'haven-s-special', diet: 'e', best: false });
+  edit({ op: 'edit', id: 'rasmalai-cup', name: 'Rasmalai Jar', cat: 'og-box-special', diet: 'e', best: false });
   const it = LH.ITEMS.get('rasmalai-jar') || LH.ITEMS.get('rasmalai-cup');
   assert.equal(it.name, 'Rasmalai Jar');
-  assert.equal(it.cat, 'haven-s-special');
+  assert.equal(it.cat, 'og-box-special');
   assert.equal(it.best, false);
   assert.equal(it.desc, 'Cold and creamy');
   assert.equal(LH.getMenuDoc().items.length, 1);
