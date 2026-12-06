@@ -14,6 +14,10 @@ import { connect } from 'cloudflare:sockets';
 
 const PROJECT_ID = 'ogbox-d0c4d';
 const ADMIN_EMAIL = 'andrewvijaykumar123@gmail.com';
+/* The admin allowlist: ADMIN_EMAIL by default, or a comma-separated ADMIN_EMAILS var/secret.
+   A staging Worker uses ADMIN_EMAILS for a throwaway test admin, so production keeps a single owner. */
+const adminEmails = (env) => String((env && env.ADMIN_EMAILS) || ADMIN_EMAIL)
+  .split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 const REPO = 'andrewvijaykumar123/OG_BOX';
 const ORIGIN = 'https://ogbox-admin.pages.dev';
 const WORKFLOWS = ['mailer.yml', 'daily-report.yml'];
@@ -52,7 +56,7 @@ async function verifyUser(idToken) {
   return ok ? claims : null;
 }
 
-const isAdminClaims = (claims) => !!claims && !!claims.firebase && claims.firebase.sign_in_provider === 'password' && String(claims.email || '').toLowerCase() === ADMIN_EMAIL;
+const isAdminClaims = (claims, env) => !!claims && !!claims.firebase && claims.firebase.sign_in_provider === 'password' && adminEmails(env).includes(String(claims.email || '').toLowerCase());
 
 /* ---------- Minimal SMTP client (RFC 5321 over an implicit-TLS socket) ---------- */
 const toB64 = (bytes) => {
@@ -410,7 +414,7 @@ const worker = {
     let claims = null;
     try { claims = await verifyUser(token); } catch (e) { claims = null; }
     if (!claims) return reply(401, 'Unauthorized');
-    const admin = isAdminClaims(claims);
+    const admin = isAdminClaims(claims, env);
     const path = new URL(req.url).pathname;
     if (!path.startsWith('/push/') && !admin) return reply(401, 'Unauthorized');
 

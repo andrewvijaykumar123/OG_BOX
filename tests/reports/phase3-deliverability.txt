@@ -1,0 +1,15 @@
+sender: andrewvijaykumar123@gmail.com
+domain: gmail.com
+MX:            5 gmail-smtp-in.l.google.com, 10 alt1.gmail-smtp-in.l.google.com, 20 alt2.gmail-smtp-in.l.google.com, 30 alt3.gmail-smtp-in.l.google.com, 40 alt4.gmail-smtp-in.l.google.com
+SPF (TXT):     yahoo-verification-key=dKYwfVbaxatmcXiXy6LDAxMRirqpOq5tj98iJv9qWVk= | yahoo-verification-key=+eZwIPSgRxkAUzDtqT8Qhk+j4A1JF6V/wtGoyGTkELY= | v=spf1 redirect=_spf.google.com | globalsign-smime-dv=CDYX+XFHUw2wml6/Gb8+59BsH31KzUr6c1l2BPvqKX8= | _n365txknyxaxmmyyn7czzugzuiap479
+DMARC:         v=DMARC1; p=none; sp=quarantine; rua=mailto:mailauth-reports@google.com
+DKIM selectors published: 0
+
+VERDICT  hosted by Google Workspace/Gmail : yes
+VERDICT  SPF authorises Google            : yes
+VERDICT  DKIM                          : selector not enumerable (Google rotates it and signs every message; confirm from a received message)
+VERDICT  DMARC policy published           : yes (p=none)
+
+NOTE     nothing to change: Google publishes SPF/DKIM and a p=none DMARC policy for gmail.com,
+         so mail sent From: <name>@gmail.com is authenticated but not DMARC-enforced.
+         Moving to a shop-owned domain later is the only deliverability upgrade available.

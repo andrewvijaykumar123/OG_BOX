@@ -1,0 +1,19 @@
+# Staging Worker for the Phase 2/3 test suites. The live apps never talk to it (fb-config.js points
+# at ogbox), it has its own KV namespace, and only a throwaway test admin is allowed to call it.
+# Deploy:  npx wrangler deploy --config wrangler.test.toml
+# Secrets: npx wrangler secret put VAPID_PRIVATE_JWK --config wrangler.test.toml
+#          npx wrangler secret put GMAIL_APP_PASSWORD  --config wrangler.test.toml
+name = "ogbox-test"
+main = "worker/relay.js"
+compatibility_date = "2026-10-28"
+keep_vars = true
+workers_dev = true
+preview_urls = false
+
+[[kv_namespaces]]
+binding = "PUSH"
+id = "c271ffa90fd84c2f9aa5b1ecf981f884"
+
+[vars]
+# A throwaway identity (reserved .invalid domain) created only for these tests.
+ADMIN_EMAILS = "ogbox-test-admin@ogbox.invalid"

@@ -304,6 +304,10 @@ async function pushTests({ worker, encryptPayload }) {
   assert.strictEqual((await call('/push/unsub', adminTok, { endpoint: adminDev.sub.endpoint })).status, 204);
   assert.strictEqual([...kv.keys()].filter((k) => k.startsWith('a:')).length, 0);
 
+  // a deployment can pin the admin allowlist (the staging Worker uses ADMIN_EMAILS for a test admin)
+  assert.strictEqual((await call('/push/sub', adminTok, { role: 'admin', sub: adminDev.sub }, { ...env, ADMIN_EMAILS: 'someone@else.test' })).status, 401, 'an email outside ADMIN_EMAILS is not admin');
+  assert.strictEqual((await call('/push/sub', adminTok, { role: 'admin', sub: adminDev.sub }, { ...env, ADMIN_EMAILS: 'andrewvijaykumar123@gmail.com' })).status, 204, 'the listed email is admin');
+
   // customers still cannot use the email or workflow routes
   assert.strictEqual((await call('/send', cust1, { to: 'a@b.co', subject: 's', text: 't', html: 'h' })).status, 401);
   assert.strictEqual((await call('/', cust1, { workflow: 'mailer.yml' })).status, 401);

@@ -1,0 +1,99 @@
+{
+  "at": "2026-12-06T05:57:27.114Z",
+  "worker": "https://ogbox-test.andrewvijaykumar123.workers.dev",
+  "admin": "ogbox-test-admin@ogbox.invalid",
+  "passed": 15,
+  "failed": 0,
+  "results": [
+    {
+      "id": "W-1",
+      "name": "no token is refused",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "W-2",
+      "name": "a customer token is refused",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "W-3",
+      "name": "invalid recipient is 400",
+      "ok": true,
+      "detail": "400"
+    },
+    {
+      "id": "W-4",
+      "name": "empty subject is 400",
+      "ok": true,
+      "detail": "400"
+    },
+    {
+      "id": "W-5",
+      "name": "oversized body is 400",
+      "ok": true,
+      "detail": "400"
+    },
+    {
+      "id": "W-6",
+      "name": "a tampered token is refused",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "W-8",
+      "name": "handler-level limiter: 8 accepted then 429 (unit assertion present)",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "W-9",
+      "name": "a non-JSON body is 400",
+      "ok": true,
+      "detail": "400"
+    },
+    {
+      "id": "W-11",
+      "name": "GET on /send is 405",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "W-12",
+      "name": "CORS stays pinned to the admin origin",
+      "ok": true,
+      "detail": "acao=https://ogbox-admin.pages.dev"
+    },
+    {
+      "id": "W-13",
+      "name": "malformed push subscription is 400",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "W-14",
+      "name": "push to an unknown host is 400",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "W-15",
+      "name": "workflow dispatch without GH_TOKEN fails closed",
+      "ok": true,
+      "detail": "HTTP 502"
+    },
+    {
+      "id": "W-16",
+      "name": "global cap is 120 emails per 10 minutes",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "id": "W-17",
+      "name": "per-recipient cap is 8 per 10 minutes",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

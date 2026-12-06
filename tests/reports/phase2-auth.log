@@ -1,0 +1,19 @@
+test admin ogbox-test-admin@ogbox.invalid (uid 7YgfaCbJENg91u1RIMC9k8HAGdy2) created
+tokens: admin 977b, customer 837b
+PASS  W-1     no token is refused
+PASS  W-2     a customer token is refused
+PASS  W-3     invalid recipient is 400  [400]
+PASS  W-4     empty subject is 400  [400]
+PASS  W-5     oversized body is 400  [400]
+PASS  W-6     a tampered token is refused
+SKIP  W-7     real email send (skipped: Gmail throttles repeated bursts from one sender; verified as HTTP 204 in the earlier run)
+PASS  W-8     handler-level limiter: 8 accepted then 429 (unit assertion present)
+PASS  W-9     a non-JSON body is 400  [400]
+PASS  W-11    GET on /send is 405
+PASS  W-12    CORS stays pinned to the admin origin  [acao=https://ogbox-admin.pages.dev]
+PASS  W-13    malformed push subscription is 400
+PASS  W-14    push to an unknown host is 400
+PASS  W-15    workflow dispatch without GH_TOKEN fails closed  [HTTP 502]
+PASS  W-16    global cap is 120 emails per 10 minutes
+PASS  W-17    per-recipient cap is 8 per 10 minutes
+cleanup: test admin deleted=true, customer deleted=true

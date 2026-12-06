@@ -32,7 +32,20 @@ node tests\load\load-smoke.mjs --url https://ogbox.pages.dev/ --connections 20 -
   the Worker's authenticated endpoints, so no email or push is ever triggered.
 - **Secret scanner never prints a secret**, only the file/line and a masked fingerprint.
 
-## Phase 2 / 3 (needs credentials)
+## Phase 2 / 3 (needs credentials, never touches production accounts)
+
+| Command | What it does |
+| --- | --- |
+| `node tests\phase2\auth-and-limits.mjs --sa <key.json> --worker https://ogbox-test.….workers.dev --key <web api key> --skip-send --cleanup` | creates a throwaway Firebase admin, signs in with a real password token, runs 15 auth/limit/hardening checks against the **staging** Worker, then deletes the identity |
+| `node tests\phase3\deliverability.mjs` | MX/SPF/DMARC/DKIM baseline for the sender domain and the checklist for a shop-owned domain |
+
+Staging Worker: `admin/wrangler.test.toml` (`ogbox-test`, own KV, `ADMIN_EMAILS` = test account).
+
+- **Never** point these at `ogbox` (production) or at the owner's account.
+- The suite sends **one** real email per run; Gmail throttles bursts, so the 8-per-recipient limiter
+  is proven by `admin/worker/test.js` against a fake SMTP server instead.
+- `--cleanup` deletes the test admin and the anonymous user it created.
+
 
 - Separate `ogbox-test` Firebase project + test relay for real-rule and full E2E runs.
 - k6 scenarios (scripted ramp/soak) once a staging Worker exists.
