@@ -6,7 +6,11 @@
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   function boxMarkup() {
-    return '<div class="ogbox3d" aria-hidden="true"><div class="cube">' +
+    return '<div class="ogbox3d" aria-hidden="true">' +
+      '<div class="ogbox-orbit ogbox-orbit-a"><i></i></div>' +
+      '<div class="ogbox-orbit ogbox-orbit-b"><i></i></div>' +
+      '<span class="ogbox-core"></span>' +
+      '<div class="cube">' +
       '<span class="f f1"></span><span class="f f2"></span><span class="f f3"></span>' +
       '<span class="f f4"></span><span class="f f5"></span><span class="f f6"></span>' +
       '</div><div class="ogbox-shadow"></div></div>';

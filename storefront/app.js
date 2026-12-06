@@ -198,11 +198,13 @@
   }
 
   $('#search').addEventListener('input', (e) => { filters.q = e.target.value; applyFilters(); });
+  const moveDietInk = LHM.glider($('.diet'));
   $('.diet').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-diet]');
     if (!b) return;
     filters.diet = b.dataset.diet;
     $$('.diet button').forEach((x) => x.classList.toggle('on', x === b));
+    moveDietInk();
     applyFilters();
   });
   $('#chips').addEventListener('click', (e) => {
@@ -1757,8 +1759,14 @@
   }
 
   function setupHero() {
-    const emojis = ['🍔', '🥟', '🌯', '🍟', '🍗', '☕', '🥤', '🍢', '🥗', '🍳', '🍫', '🥭'];
-    $('#floaters').innerHTML = emojis.map((e, i) => `<span style="--x:${(i * 83) % 96}%;--y:${(i * 37 + 8) % 80}%;--s:${28 + (i % 4) * 14}px;--d:${4 + (i % 5)}s;--b:${i % 3 ? 0 : '2px'}">${e}</span>`).join('');
+    // 8 balanced orbital positions framing the 3D centerpiece without obscuring it.
+    const orbit = [
+      ['🍔', 8, 12, 34, 4.6, '0px'], ['☕', 78, 10, 32, 5.2, '0px'],
+      ['🌯', 84, 52, 30, 6.0, '0px'], ['🍟', 6, 62, 32, 5.4, '0px'],
+      ['🥟', 22, 82, 26, 6.4, '0.8px'], ['🥭', 70, 78, 28, 4.8, '0px'],
+      ['🍫', 14, 36, 24, 7.0, '1px'], ['🥗', 82, 30, 24, 6.6, '1px']
+    ];
+    $('#floaters').innerHTML = orbit.map(([e, x, y, s, d, b]) => `<span style="--x:${x}%;--y:${y}%;--s:${s}px;--d:${d}s;--b:${b}">${e}</span>`).join('');
     buildMarquee();
     syncMenuText();
     // Real counts are known now: re-run the one number animation with live values.

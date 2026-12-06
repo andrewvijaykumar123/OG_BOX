@@ -90,13 +90,26 @@ html[data-motion="off"] .tracker .st.done::before{animation:none}
 @keyframes ogBreath{50%{transform:scale(1.08)}}
 /* The celebrate pulse veil (created by motion.js; the Web Animations API drives the opacity). */
 #ogflash{position:fixed;inset:0;z-index:190;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 42%,rgba(255,177,153,.26),rgba(255,106,61,.08) 38%,transparent 66%)}
+
+/* ---------- 10. v2.2: Studio graphics, hero draw-ins, radar empty state, gliders ---------- */
+@keyframes ogBestSheen{0%{transform:translateX(-140%)}24%,100%{transform:translateX(140%)}}
+@keyframes ogLockPulse{0%{transform:scale(.94);opacity:.55}100%{transform:scale(1.42);opacity:0}}
+@keyframes ogRadar{0%{transform:scale(.82);opacity:.65}70%,100%{transform:scale(1.55);opacity:0}}
+@keyframes ogRingOut{0%{transform:scale(.92);opacity:.72}100%{transform:scale(1.38);opacity:0}}
+@keyframes ogSplashGlow{0%{transform:scale(.75);opacity:0}45%{transform:scale(1.06);opacity:.9}100%{transform:scale(1.18);opacity:.55}}
+
 @media (prefers-reduced-motion:reduce){
   .rank-row .meter i{animation:none;transition:none}
   .bars .bar-col>div{transition:none}
   .spark path{animation:none;stroke-dashoffset:0}
-  .col-empty::before{animation:none}
+  .col-empty::before,.col-empty::after{animation:none}
+  .card.is-best .tag::after,.lock-ico::after,#ogsplash::before{animation:none!important}
 }
 html[data-motion="off"] .rank-row .meter i,
 html[data-motion="off"] .bars .bar-col>div{animation:none;transition:none}
 html[data-motion="off"] .spark path{animation:none;stroke-dashoffset:0}
-html[data-motion="off"] .col-empty::before{animation:none}
+html[data-motion="off"] .col-empty::before,
+html[data-motion="off"] .col-empty::after,
+html[data-motion="off"] .card.is-best .tag::after,
+html[data-motion="off"] .lock-ico::after,
+html[data-motion="off"] #ogsplash::before{animation:none!important}

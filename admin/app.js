@@ -111,6 +111,7 @@
       if (user) { await LH.admin.signOut(); store.set('purgeIdb', 1); }
     } catch (e) { /* not signed in */ }
     $('#lock').hidden = false;
+    LHM.stagger($$('#loginForm > *'), [{ transform: 'translateY(.9rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: 60, gap: 45, spring: 'snap' });
     $('#email').focus();
   })();
   /* ---------- Data ---------- */
@@ -1765,9 +1766,16 @@
       const act = b.dataset.kdact;
       if (act === 'declined' || act === 'cancelled') askKdReason(b.dataset.kdid, act); else setKdStatus(b.dataset.kdid, act);
     });
-    const seg = (sel, set) => $(sel).addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; $$('button', $(sel)).forEach((x) => x.classList.toggle('on', x === b)); set(b.dataset.v); });
+    const gliders = [];
+    const seg = (sel, set) => {
+      const box = $(sel);
+      const move = LHM.glider(box);
+      gliders.push(move);
+      box.addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; $$('button', box).forEach((x) => x.classList.toggle('on', x === b)); move(); set(b.dataset.v); });
+    };
     seg('#boardSvc', (v) => { boardSvc = v; renderBoard(); });
     seg('#anSvc', (v) => { anSvc = v; renderAnalytics(); });
+    $('#nav').addEventListener('click', () => requestAnimationFrame(() => gliders.forEach((g) => g())));
     $('#dvList').addEventListener('click', (e) => { const b = e.target.closest('[data-dv]'); if (b) dvSelect(b.dataset.dv); });
     $('#dvInfo').addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b && dv.id) doAct(b.dataset.act, dv.id); });
     $('#dvFit').addEventListener('click', () => { dv.moved = false; dvDrawMap(); });
