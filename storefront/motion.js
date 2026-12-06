@@ -209,7 +209,7 @@
       { transform: `translateY(${lift}px) scale(1.5) rotate(-14deg)`, opacity: 1, offset: 0.4, easing: 'cubic-bezier(.65,0,.9,.45)' },
       { transform: `translateY(${dy}px) scale(.3) rotate(32deg)`, opacity: 0.7 }
     ], { duration: ms, fill: 'forwards' });
-    const land = () => { el.remove(); M.sequence('cart-land', toEl); };
+    const land = () => { el.remove(); M.sequence('cart-land', to); };
     anim.finished.then(land, land);
     return anim;
   };

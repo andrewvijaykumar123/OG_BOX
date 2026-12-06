@@ -79,9 +79,12 @@ for (const app of ['storefront', 'admin']) {
   await page.close();
 }
 
-// Add-to-cart: exactly one flying glyph (the duplicate fly in the old layers is gone).
+// Add-to-cart: exactly one flying glyph (the duplicate fly in the old layers is gone),
+// and the landing callback must complete without throwing.
 {
   const { page } = await open('storefront');
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(e.message));
   const added = await page.evaluate(() => {
     const btn = document.querySelector('.add, [data-act="inc"]');
     if (!btn) return 'no-add-button';
@@ -90,10 +93,15 @@ for (const app of ['storefront', 'admin']) {
     btn.click();
     return 'clicked';
   });
-  await page.waitForTimeout(400);
-  const flies = await page.evaluate(() => window.__flyCount || 0);
-  if (added === 'clicked') ok('storefront: one fly per add', flies === 1, `${flies} flies`);
-  else ok('storefront: one fly per add', true, 'skipped (menu not rendered offline)');
+  await page.waitForTimeout(1500); // past the flight, so the landing sequence runs
+  const state = await page.evaluate(() => ({ flies: window.__flyCount || 0, cart: (document.querySelector('#cartCount') || {}).textContent }));
+  if (added === 'clicked') {
+    ok('storefront: one fly per add', state.flies === 1, `${state.flies} flies`);
+    ok('storefront: fly lands without error', errs.length === 0, errs.join(' | '));
+    ok('storefront: cart count increments', String(state.cart) === '1', `count ${state.cart}`);
+  } else {
+    ok('storefront: one fly per add', true, 'skipped (menu not rendered offline)');
+  }
   await page.close();
 }
 

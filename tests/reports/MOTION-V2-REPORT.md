@@ -86,3 +86,33 @@ and reduced motion never hides content or shows the splash.
 3. If it is event-driven, write it as a `LHM.sequence` name rather than an ad-hoc animation.
 4. Animate `transform` / `opacity` / `clip-path` only, and check `LHM.reduce`.
 5. Run `node tests/motion/smoke.mjs` before deploying.
+
+## 6. Regression caught by live E2E (fixed)
+
+**Symptom:** adding an item showed *"Something went wrong. Please reload the page if it misbehaves."*
+
+**Cause:** when `LHM.fly` was rewritten to accept an element *or* a rect, the parameter was renamed
+`toEl` → `to`, but the landing callback still called `M.sequence('cart-land', toEl)`. The flight
+started, the item left the card, then the landing threw `ReferenceError: toEl is not defined` — an
+unhandled rejection, which the storefront's error watchdog turns into that toast.
+
+**Why the gates missed it:** the smoke test counted `.og-fly` 400 ms after the click and asserted
+"no page errors" *before* interacting. The flight lands after ~650–950 ms, so the failing line never
+ran inside the assertion window.
+
+**Fix and guard:**
+- `land` now uses `to`; both apps redeployed (`motion.js?v=20261207c`).
+- The smoke test waits past the flight and asserts three things: one fly, **the landing runs without a
+  page error**, and the cart count increments (22 checks).
+- New live E2E: `tests/e2e/add-item.mjs` (three adds, drawer, totals, toast + stack capture) and
+  `tests/e2e/admin-load.mjs` (lock screen, theme wipe, runtime, no errors).
+
+**Live verification after the fix**
+
+| Check | Result |
+|---|---|
+| Storefront: 3 adds | count 0→1→2→3, one fly each, **no toasts, no errors** |
+| Storefront: cart drawer | opens with `Chai ₹25 each − 3 + = ₹75` |
+| Console: lock screen + fields, `LHM v2`, one bar, no legacy scripts | pass |
+| Console: theme toggle through `LHM.wipe` | `dark → light` |
+| Console: page errors | none |
