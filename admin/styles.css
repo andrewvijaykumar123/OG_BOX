@@ -364,3 +364,9 @@ div.oc-links>a:hover,div.oc-links>button:hover{border-color:var(--accent);backgr
 /* Tables keep the pills compact (the global pill size is tuned for cards). */
 .tbl .badge{padding:.3rem .6rem;font-size:.66rem}
 .tbl .chip{padding:.28rem .62rem;font-size:.64rem}
+
+/* ---------- Free amenities: hero strip and marquee tiles ---------- */
+.amen{display:flex;flex-wrap:wrap;gap:.5rem;list-style:none;margin:1rem 0 0;padding:0}
+.amen li{display:inline-flex;align-items:center;gap:.4rem;padding:.4rem .85rem;border-radius:999px;background:var(--tint);border:1px solid var(--line2);font-size:.85rem;color:var(--muted)}
+.amen li b{color:var(--text);font-weight:600}
+.mq-amen .mq-price{color:var(--accent2);letter-spacing:.08em}

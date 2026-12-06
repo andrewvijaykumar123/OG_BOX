@@ -10,7 +10,7 @@ repo and domains).
 
 ```
 og-box/
-├─ storefront/         Customer PWA (menu, cart, UPI, live tracking, events, feedback)
+├─ storefront/         Customer PWA (menu, cart, UPI, live tracking, events, free perks, feedback)
 │  ├─ index.html       App shell (brand, meta, manifest, icons)
 │  ├─ app.js           Storefront logic (Firebase realtime orders)
 │  ├─ core.js          Shared menu + Firebase layer (identical in admin)
@@ -21,7 +21,7 @@ og-box/
 │  ├─ fb-config.js     Firebase + push config (FILL THIS IN — see below)
 │  ├─ manifest.webmanifest, sw.js, pwa.js, assets/  PWA + icons
 ├─ admin/              Kitchen/admin console (same shared files + worker)
-│  ├─ index.html, app.js  Kanban board, analytics, menu & stock, settings
+│  ├─ index.html, app.js  Kanban board, analytics, menu & stock, perks, settings
 │  ├─ firestore.rules  Security rules (update ADMIN UIDs for OG Box)
 │  ├─ wrangler.toml    Cloudflare Worker config (name: ogbox)
 │  ├─ worker/relay.js  Email relay + Web Push
@@ -98,7 +98,20 @@ The invoice number **is** the order id, and OG Box order ids start with `OG-` (f
 the rebrand still start with `LH-`; new orders never use that prefix, but the old ones keep
 opening (bill, history, feedback) because validation accepts both.
 
-## 5. Tests
+## 5. Free perks: parking and kids play-area tokens
+
+Both are free amenities, advertised on the storefront (hero strip, marquee and footer), and switched on/off
+per feature in the admin console → **Perks** tab. The switches live in `config/perks` (public read, admin
+write; a missing or older document reads as off, and the rules refuse token writes while a switch is off).
+
+| Feature | Customer flow | Admin flow |
+| --- | --- | --- |
+| Parking token — `parking` + `pstatus`, ids `PK-…` | Get a token instantly from **Perks & tokens** and show it at the parking area | See every token; **Mark car out** when the car leaves |
+| Kids play area — `kids` + `kstatus`, ids `KD-…` | Request a token (parent, phone, 1–6 children, optional note) and follow approval, the live play timer and the total time played | **Approve** or decline, then **Start play** / **End play**; the parent sees how long their children played (`ps`/`pe` on the status document) |
+
+Publish the updated `admin/firestore.rules` before switching either on (the console copy says so too).
+
+## 6. Tests
 
 ```bash
 cd storefront && npm test      # menu/invoice unit tests

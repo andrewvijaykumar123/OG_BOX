@@ -501,6 +501,7 @@
     if (id === 'cartDrawer') { checkout = false; renderCartDrawer(); renderCartUI(); }
     if (id === 'ordersDrawer') { renderOrders(); $('#ordersDot').hidden = true; }
     if (id === 'eventsDrawer') { if (!evOn()) evView = 'mine'; renderEvents(); $('#eventsDot').hidden = true; }
+    if (id === 'perksDrawer') { renderPerks(); $('#perksDot').hidden = true; }
     LHM.stagger($$('.drawer-body > *, .drawer > footer', d), [{ transform: 'translateX(2.5rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: 110, gap: 55, max: 8, spring: 'snap' });
     setTimeout(() => { const f = $('button, input', d); if (f) f.focus(); }, 80);
   }
@@ -1268,9 +1269,12 @@
     store.set('wipeTs', ts);
     orders = orders.filter((o) => o.ts > ts);
     events = events.filter((e) => e.ts > ts);
-    saveOrders(); saveEvents();
+    parkTok = parkTok.filter((t) => t.ts > ts);
+    kidsTok = kidsTok.filter((t) => t.ts > ts);
+    saveOrders(); saveEvents(); saveParkTok(); saveKidsTok();
     if ($('#ordersDrawer').classList.contains('open')) renderOrders();
     if ($('#eventsDrawer').classList.contains('open')) renderEvents();
+    if ($('#perksDrawer').classList.contains('open')) renderPerks();
   });
   LH.on('evstatus', ({ id, s, r, ts, mv }) => {
     const e = events.find((x) => x.id === id);
@@ -1288,6 +1292,232 @@
       if (!$('#eventsDrawer').classList.contains('open')) $('#eventsDot').hidden = false;
     }
     if ($('#eventsDrawer').classList.contains('open') && evView === 'mine') renderEvents();
+  });
+
+  /* ---------- Free perks: parking tokens and kids play-area tokens ----------
+     Free parking is advertised at the cafe; a token is the proof shown at the parking area. The kids play area is free
+     too: the parent sends a request, the cafe approves it, and the staff start and end the play session so the parent
+     can see how long their children played. Both are switched on from the admin console. */
+  const PKS = LH.PARK_STATUS, KDS = LH.KIDS_STATUS;
+  const loadTokens = (key, valid, states, dflt) => (Array.isArray(store.get(key, [])) ? store.get(key, []) : [])
+    .map((t) => {
+      const v = valid(t);
+      return v ? { ...v, status: states[t.status] ? t.status : dflt, statusTs: Number(t.statusTs) || 0, ps: Number(t.ps) || 0, pe: Number(t.pe) || 0, reason: LH.clean(t.reason, 80) } : null;
+    }).filter(Boolean).slice(0, 25);
+  let parkTok = loadTokens('parking', LH.validateParking, PKS, 'active');
+  let kidsTok = loadTokens('kids', LH.validateKids, KDS, 'pending');
+  const saveParkTok = () => { store.set('parking', parkTok.slice(0, 25)); LH.watchPk(parkTok.filter((t) => t.status === 'active').map((t) => t.id)); };
+  const saveKidsTok = () => { store.set('kids', kidsTok.slice(0, 25)); LH.watchKd(kidsTok.filter((t) => ['pending', 'approved', 'playing'].includes(t.status)).map((t) => t.id)); };
+  saveParkTok(); saveKidsTok();
+  const perksOn = () => LH.getPerksCfg();
+  const nowClock = (ts) => new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  let lastTok = 0;
+  let pkView = 'park';
+  const tkForm = { n: undefined, p: '', veh: '', g: 1, nt: '' };
+
+  function tkSeg() {
+    const mine = parkTok.length + kidsTok.length;
+    return `<div class="seg" role="group" aria-label="Free perks"><button type="button" data-tkv="park" class="${pkView === 'park' ? 'on' : ''}">🅿️ Parking</button><button type="button" data-tkv="kids" class="${pkView === 'kids' ? 'on' : ''}">🧸 Kids play</button><button type="button" data-tkv="mine" class="${pkView === 'mine' ? 'on' : ''}">My tokens${mine ? ` (${mine})` : ''}</button></div>`;
+  }
+
+  function pkFormHTML() {
+    if (tkForm.n === undefined) { const prof = store.get('profile', {}); tkForm.n = prof.n || ''; tkForm.p = prof.p || ''; }
+    return `<form class="form" id="pkForm" novalidate>
+      <div class="pay-note">🅿️ <b>Free parking</b> for OG Box guests. Show this token at the parking area.</div>
+      <div class="field" id="fPkName"><label for="pkName">Your name</label><input id="pkName" maxlength="40" autocomplete="name" value="${esc(tkForm.n)}" placeholder="e.g. Anita"><div class="msg"></div></div>
+      <div class="field" id="fPkPhone"><label for="pkPhone">Mobile number</label><input id="pkPhone" inputmode="tel" maxlength="14" autocomplete="tel" value="${esc(tkForm.p)}" placeholder="10-digit number"><div class="msg"></div></div>
+      <div class="field"><label for="pkVeh">Vehicle number (optional)</label><input id="pkVeh" maxlength="16" value="${esc(tkForm.veh)}" placeholder="e.g. TN 09 AB 1234"></div>
+    </form>`;
+  }
+
+  function kdFormHTML() {
+    if (tkForm.n === undefined) { const prof = store.get('profile', {}); tkForm.n = prof.n || ''; tkForm.p = prof.p || ''; }
+    return `<form class="form" id="kdForm" novalidate>
+      <div class="pay-note">🧸 <b>Free kids' play area.</b> Send a request and we approve it; your token then shows how long your children played.</div>
+      <div class="field" id="fKdName"><label for="kdName">Parent's name</label><input id="kdName" maxlength="40" autocomplete="name" value="${esc(tkForm.n)}" placeholder="e.g. Anita"><div class="msg"></div></div>
+      <div class="field" id="fKdPhone"><label for="kdPhone">Mobile number</label><input id="kdPhone" inputmode="tel" maxlength="14" autocomplete="tel" value="${esc(tkForm.p)}" placeholder="10-digit number"><div class="msg"></div></div>
+      <div class="field"><label for="kdCount">How many children?</label><input id="kdCount" type="number" inputmode="numeric" min="1" max="${LH.KIDS_MAX}" value="${esc(tkForm.g)}"></div>
+      <div class="field"><label for="kdNote">Child's name or note (optional)</label><input id="kdNote" maxlength="80" value="${esc(tkForm.nt)}" placeholder="e.g. Arjun, 5 years"></div>
+    </form>`;
+  }
+
+  function tokCard(t, kind) {
+    const st = (kind === 'park' ? PKS : KDS)[t.status] || (kind === 'park' ? PKS.active : KDS.pending);
+    const when = new Date(t.ts).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const title = kind === 'park'
+      ? `🅿️ <b>Free parking token</b>${t.veh ? ` · ${esc(t.veh)}` : ''}`
+      : `🧸 <b>Free kids' play area</b> · ${t.g} child${t.g === 1 ? '' : 'ren'}${t.nt ? ` · ${esc(t.nt)}` : ''}`;
+    const foot = kind === 'park'
+      ? (t.status === 'out' && t.statusTs > t.ts ? `Parked for <b>${LH.durStr(t.statusTs - t.ts)}</b>.` : 'Show this token at the parking area. It is free for OG Box guests.')
+      : t.status === 'playing' && t.ps ? `Playing since ${esc(nowClock(t.ps))} · <b>${LH.durStr(LH.playMs(t))}</b> so far.`
+        : t.status === 'done' && t.ps ? `Total time in the play area: <b>${LH.durStr(LH.playMs(t))}</b>.`
+          : t.status === 'approved' ? 'Show this token at the play-area entrance.'
+            : t.status === 'pending' ? 'Waiting for the cafe to approve your request.' : '';
+    return `<article class="order-card" data-tk="${esc(t.id)}">
+      <div class="head"><span class="oid">${esc(t.id)}</span><span class="badge" style="background:${st.color}">${esc(st.label)}</span></div>
+      <p class="ev-meta">${title}</p>
+      <p class="ev-meta">Issued ${esc(when)}</p>
+      ${t.status === 'declined' || t.status === 'cancelled' ? `<div class="rej">${esc(t.reason || 'The cafe could not take this request.')}</div>` : ''}
+      ${foot ? `<div class="verify ${t.status === 'approved' || t.status === 'playing' ? 'ok' : ''}">${foot}</div>` : ''}
+    </article>`;
+  }
+
+  function renderPerks() {
+    const body = $('#perksBody');
+    const foot = $('#perksFoot');
+    if (!body) return;
+    foot.hidden = true;
+    const seg = tkSeg();
+    const on = perksOn();
+    if (pkView === 'park' && on.park) {
+      body.innerHTML = `${seg}<div style="margin-top:1rem">${pkFormHTML()}</div><button class="btn primary" style="width:100%;margin-top:.75rem" id="pkSend" type="button">Get free parking token</button>`;
+      return;
+    }
+    if (pkView === 'kids' && on.kids) {
+      body.innerHTML = `${seg}<div style="margin-top:1rem">${kdFormHTML()}</div><button class="btn primary" style="width:100%;margin-top:.75rem" id="kdSend" type="button">Request play-area token</button>`;
+      return;
+    }
+    if (pkView === 'mine') {
+      const all = [...parkTok.map((t) => ({ t, kind: 'park' })), ...kidsTok.map((t) => ({ t, kind: 'kids' }))].sort((a, b) => b.t.ts - a.t.ts);
+      body.innerHTML = `${seg}<div style="margin-top:1rem">${all.length ? all.map(({ t, kind }) => tokCard(t, kind)).join('') : `<div class="empty-cart"><span class="big">🎟</span><h3>No tokens yet</h3><p>Parking tokens and play-area tokens you get on this device appear here.</p></div>`}</div>`;
+      return;
+    }
+    const tel = cafePhone();
+    body.innerHTML = `${seg}<div style="margin-top:1rem"><div class="empty-cart"><span class="big">🎟</span><h3>${pkView === 'park' ? 'Parking tokens are off' : 'Play-area tokens are off'}</h3><p>This free perk is not available right now.${tel ? ` Please ask our staff or call ${esc(tel)}.` : ''}</p></div></div>`;
+  }
+
+  function showTokenSuccess(t, kind) {
+    const note = kind === 'park'
+      ? '<b>Free parking</b> for your visit. Show this token at the parking area.'
+      : 'We will approve it in a moment. The timer starts when our staff begins the play session, and this page follows it live.';
+    openModal(`<h2 id="modalTitle">${kind === 'park' ? 'Parking token ready 🅿️' : 'Play-area token requested 🧸'}</h2>
+      <p style="color:var(--muted)">${note}</p>
+      <div class="pay-note" style="text-align:center"><b style="font-size:1.6rem;letter-spacing:.12em">${esc(t.id)}</b><br>${kind === 'park' ? (t.veh ? `${esc(t.veh)} · ` : '') : `${t.g} child${t.g === 1 ? '' : 'ren'} · `}${esc(t.n)}</div>
+      <div class="row-btns"><button class="btn ghost" id="tkMine">View my tokens</button><button class="btn ghost" data-modal-close>Close</button></div>`);
+    $('#tkMine').addEventListener('click', () => { closeModal(); openDrawer('perksDrawer'); });
+  }
+
+  async function sendParking() {
+    if (!perksOn().park) { toast('Parking tokens are off right now.', 'bad'); return; }
+    const name = LH.clean(tkForm.n, 40);
+    const digits = String(tkForm.p || '').replace(/\D/g, '');
+    setErr('fPkName', name ? '' : 'Please enter your name');
+    setErr('fPkPhone', digits.length >= 10 ? '' : 'Enter a valid mobile number');
+    if (!name || digits.length < 10) { const bad = $('#pkForm .field.err input'); if (bad) bad.focus(); return; }
+    if (Date.now() - lastTok < 10000) { toast('Please wait a few seconds before getting another token.', 'bad'); return; }
+    const btn = $('#pkSend');
+    btn.disabled = true;
+    btn.textContent = 'Creating your token...';
+    try {
+      const t = await LH.publishParking({ n: name, p: tkForm.p, veh: tkForm.veh });
+      lastTok = Date.now();
+      store.set('profile', { ...store.get('profile', {}), n: name, p: tkForm.p });
+      parkTok.unshift({ ...t, status: 'active', statusTs: 0, ps: 0, pe: 0, reason: '' });
+      saveParkTok();
+      pkView = 'mine';
+      closeDrawers(true);
+      showTokenSuccess(t, 'park');
+      confetti();
+    } catch (err) {
+      toast(err && err.code === 'permission-denied' ? 'Parking tokens are not available right now. Please ask our staff.' : 'Could not create the token. Please try again.', 'bad');
+      btn.disabled = false;
+      btn.textContent = 'Get free parking token';
+    }
+  }
+
+  async function sendKids() {
+    if (!perksOn().kids) { toast('Play-area tokens are off right now.', 'bad'); return; }
+    const name = LH.clean(tkForm.n, 40);
+    const digits = String(tkForm.p || '').replace(/\D/g, '');
+    const g = Math.floor(Number(tkForm.g));
+    const gOk = g >= 1 && g <= LH.KIDS_MAX;
+    setErr('fKdName', name ? '' : 'Please enter your name');
+    setErr('fKdPhone', digits.length >= 10 ? '' : 'Enter a valid mobile number');
+    if (!name || digits.length < 10 || !gOk) {
+      if (!gOk) toast(`Enter between 1 and ${LH.KIDS_MAX} children.`, 'bad');
+      const bad = $('#kdForm .field.err input'); if (bad) bad.focus();
+      return;
+    }
+    if (Date.now() - lastTok < 10000) { toast('Please wait a few seconds before sending another request.', 'bad'); return; }
+    const btn = $('#kdSend');
+    btn.disabled = true;
+    btn.textContent = 'Sending request...';
+    try {
+      const t = await LH.publishKids({ n: name, p: tkForm.p, g, nt: tkForm.nt });
+      lastTok = Date.now();
+      store.set('profile', { ...store.get('profile', {}), n: name, p: tkForm.p });
+      kidsTok.unshift({ ...t, status: 'pending', statusTs: 0, ps: 0, pe: 0, reason: '' });
+      saveKidsTok();
+      pkView = 'mine';
+      closeDrawers(true);
+      showTokenSuccess(t, 'kids');
+      confetti();
+    } catch (err) {
+      toast(err && err.code === 'permission-denied' ? 'Play-area tokens are not available right now. Please ask our staff.' : 'Could not send the request. Please try again.', 'bad');
+      btn.disabled = false;
+      btn.textContent = 'Request play-area token';
+    }
+  }
+
+  function onTkInput(ev) {
+    const t = ev.target;
+    switch (t.id) {
+      case 'pkName': case 'kdName': tkForm.n = t.value; break;
+      case 'pkPhone': case 'kdPhone': tkForm.p = t.value; break;
+      case 'pkVeh': tkForm.veh = t.value; break;
+      case 'kdCount': tkForm.g = t.value; break;
+      case 'kdNote': tkForm.nt = t.value; break;
+      default: return;
+    }
+    $$('#perksBody .field').forEach((f) => { f.classList.remove('err'); const m = $('.msg', f); if (m) m.textContent = ''; });
+  }
+  $('#perksBody').addEventListener('input', onTkInput);
+  $('#perksBody').addEventListener('change', onTkInput);
+  $('#perksBody').addEventListener('click', (e) => {
+    const v = e.target.closest('[data-tkv]');
+    if (v) { pkView = v.dataset.tkv; renderPerks(); return; }
+    if (e.target.closest('#pkSend')) sendParking();
+    if (e.target.closest('#kdSend')) sendKids();
+  });
+  const openPerks = () => {
+    const on = perksOn();
+    if (pkView === 'park' && !on.park) pkView = on.kids ? 'kids' : 'mine';
+    if (pkView === 'kids' && !on.kids) pkView = on.park ? 'park' : 'mine';
+    openDrawer('perksDrawer');
+  };
+  $('#perksBtn').addEventListener('click', openPerks);
+
+  function applyPerksCfg() {
+    const on = perksOn();
+    $('#perksBtn').hidden = !(on.park || on.kids || parkTok.length || kidsTok.length);
+    if ($('#perksDrawer').classList.contains('open')) renderPerks();
+  }
+  LH.on('pkcfg', applyPerksCfg);
+  // The live play timer and the "parked for" line follow the clock while the drawer is open.
+  setInterval(() => { if ($('#perksDrawer').classList.contains('open') && pkView === 'mine') renderPerks(); }, 30000);
+
+  LH.on('pkstatus', ({ id, s, ts }) => {
+    const t = parkTok.find((x) => x.id === id);
+    if (!t || ts < t.statusTs) return;
+    t.status = s; t.statusTs = ts;
+    saveParkTok();
+    toast(`Parking token ${id}: ${PKS[s].label}`, 'ok');
+    if ($('#perksDrawer').classList.contains('open') && pkView === 'mine') renderPerks();
+    else $('#perksDot').hidden = false;
+  });
+  LH.on('kdstatus', ({ id, s, r, ts, ps, pe }) => {
+    const t = kidsTok.find((x) => x.id === id);
+    if (!t || ts < t.statusTs) return;
+    const changed = t.status !== s;
+    t.status = s; t.statusTs = ts; t.reason = r || '';
+    if (ps) t.ps = ps;
+    if (pe) t.pe = pe;
+    saveKidsTok();
+    if (changed) {
+      toast(`Play-area token ${id}: ${KDS[s].short}`, s === 'declined' || s === 'cancelled' ? 'bad' : 'ok');
+      if (!$('#perksDrawer').classList.contains('open')) $('#perksDot').hidden = false;
+    }
+    if ($('#perksDrawer').classList.contains('open') && pkView === 'mine') renderPerks();
   });
 
   /* ---------- Live events from the admin console ---------- */
@@ -1381,12 +1611,16 @@
     const names = shown.filter((i) => i.best).concat(shown.filter((i, n) => n % 7 === 0));
     // A kitchen pass: each dish is a chip with its art, name and price, tinted by its section hue.
     const row = names.map((i) => `<span class="mq-item" style="--h:${hueOf(i.cat)}"><b aria-hidden="true">${i.icon}</b><span class="mq-name">${esc(i.name)}</span><span class="mq-price">${fmt(i.price)}</span></span>`).join('');
+    // The free amenities ride along as advertisements.
+    const amen = [['🅿️', 'Free parking'], ['🧸', "Free kids' play area"], ['💧', 'Free drinking water'], ['🚻', 'Free toilets']]
+      .map(([i, n]) => `<span class="mq-item mq-amen" style="--h:14"><b aria-hidden="true">${i}</b><span class="mq-name">${n}</span><span class="mq-price">FREE</span></span>`).join('');
     const lane = $('#marquee');
-    lane.innerHTML = row + row;
+    const half = amen + row;
+    lane.innerHTML = half + half;
     // Constant speed no matter how long the menu gets: ~85px/s, measured once the lane is laid out.
     requestAnimationFrame(() => {
-      const half = lane.scrollWidth / 2;
-      if (half > 0) lane.style.setProperty('--mq-dur', `${Math.max(24, Math.round(half / 85))}s`);
+      const w = lane.scrollWidth / 2;
+      if (w > 0) lane.style.setProperty('--mq-dur', `${Math.max(24, Math.round(w / 85))}s`);
     });
   }
 
@@ -1487,9 +1721,10 @@
   spy();
   applyCfg();
   applyEvCfg();
+  applyPerksCfg();
   renderCartUI();
   window.addEventListener('storage', () => { orders = loadOrders(orders); });
   goTo(location.hash);
   initPush();
-  window.__lh = { get cart() { return cart; }, get orders() { return orders; }, get events() { return events; } };
+  window.__lh = { get cart() { return cart; }, get orders() { return orders; }, get events() { return events; }, get tokens() { return [...parkTok, ...kidsTok]; } };
 })();

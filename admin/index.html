@@ -18,7 +18,7 @@
   <link rel="preload" as="font" type="font/woff2" crossorigin href="assets/fonts/sora-normal-100-800.woff2">
   <link rel="stylesheet" href="tokens.css?v=20261208e">
   <link rel="stylesheet" href="fonts.css?v=20261208a">
-  <link rel="stylesheet" href="styles.css?v=20261208f">
+  <link rel="stylesheet" href="styles.css?v=20261209a">
   <link rel="stylesheet" href="luxe.css?v=20261208e">
   <link rel="stylesheet" href="editorial.css?v=20261208c">
   <link rel="stylesheet" href="components.css?v=20261208b">
@@ -51,6 +51,7 @@
     <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
     <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3c3 4 5 6 5 9a5 5 0 0 1-10 0c0-1.6.8-3 2-4 .3 1.4 1 2 2 2 1.4 0 2-1.6 2-4 0-1.2-.4-2.2-1-3z"/></symbol>
     <symbol id="i-bike" viewBox="0 0 24 24"><circle cx="6" cy="17" r="3.2"/><circle cx="18" cy="17" r="3.2"/><path d="M9 17l3-6h4M12 11l-2-3H7M15 11l3 6"/></symbol>
+    <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/><path d="M15 6.5v11"/></symbol>
   </svg>
   <div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div>
 
@@ -74,6 +75,7 @@
         <button data-tab="orders" class="on"><i><svg class="ic"><use href="#i-list"/></svg></i><span>Live orders</span><em id="navCount" hidden>0</em></button>
         <button data-tab="deliveries" id="navDelBtn"><i><svg class="ic"><use href="#i-pin"/></svg></i><span>Deliveries</span><em id="navDel" hidden>0</em></button>
         <button data-tab="events"><i><svg class="ic"><use href="#i-spark"/></svg></i><span>Events</span><em id="navEv" hidden>0</em></button>
+        <button data-tab="perks"><i><svg class="ic"><use href="#i-ticket"/></svg></i><span>Perks</span><em id="navKd" hidden>0</em></button>
         <button data-tab="analytics"><i><svg class="ic"><use href="#i-chart"/></svg></i><span>Analytics</span></button>
         <button data-tab="menu"><i><svg class="ic"><use href="#i-dish"/></svg></i><span>Menu &amp; stock</span></button>
         <button data-tab="history"><i><svg class="ic"><use href="#i-archive"/></svg></i><span>Order history</span></button>
@@ -181,6 +183,20 @@
           <select id="evFilter" aria-label="Filter bookings"><option value="active">Needs action and confirmed</option><option value="closed">Completed, declined and cancelled</option><option value="all">All bookings</option></select></div>
         <div class="fb-list" id="evList"></div>
       </section>
+      <section class="tab" id="tab-perks">
+        <div class="fb-state" id="tkState" role="status" hidden></div>
+        <div class="panel cfg-panel">
+          <div class="cfg-row"><div><h3>Parking tokens</h3><p>Customers get a free-parking token from the storefront and show it at the parking area. When a car leaves, mark it out here. Turn on only after the updated Firestore rules are published.</p></div>
+            <label class="switch big"><input type="checkbox" id="parkToggle"><span class="track"></span><span class="lbl" id="parkLbl">Off</span></label></div>
+          <div class="cfg-row"><div><h3>Kids play area tokens</h3><p>Parents request a free token for the play area; you approve it, then start and end the play session. The parent sees live how long their children have played. Turn on only after the updated Firestore rules are published.</p></div>
+            <label class="switch big"><input type="checkbox" id="kidsToggle"><span class="track"></span><span class="lbl" id="kidsLbl">Off</span></label></div>
+        </div>
+        <div class="kpis" id="tkKpis"></div>
+        <h3 class="sec-title">Parking tokens <small>cars using the free parking</small></h3>
+        <div class="fb-list" id="parkList"></div>
+        <h3 class="sec-title">Kids play area <small>approvals and play sessions</small></h3>
+        <div class="fb-list" id="kdList"></div>
+      </section>
       <section class="tab" id="tab-settings">
         <div class="panels">
           <div class="panel"><h3>Alerts</h3>
@@ -214,12 +230,12 @@
 
   <script src="fb-config.js"></script>
   <script src="fb.js"></script>
-  <script src="core.js?v=20261125b"></script>
+  <script src="core.js?v=20261209a"></script>
   <script src="map.js?v=20261101b"></script>
   <script src="mailtpl.js?v=20261101b"></script>
   <script src="motion.js?v=20261207c"></script>
   <script src="box.js?v=20261205a"></script>
-  <script src="app.js?v=20261208f"></script>
+  <script src="app.js?v=20261209a"></script>
   <script src="pwa.js"></script>
 </body>
 </html>

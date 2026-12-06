@@ -470,6 +470,63 @@
     return { id: e.id, ts, n: name, p: phone, ty: e.ty, g, d: e.d, st, h, dec, nt: clean(e.nt, 200), total: eventQuote(h, dec).total };
   }
 
+  /* ---------- Free perks: parking tokens and kids play-area tokens ----------
+     Both are free amenities the owner switches on from the console (config/perks). A parking token is issued at once;
+     a play-area token is a request the admin approves, then marks when play starts and ends so the parent sees the
+     time their children spent in the play area. */
+  const PARK_STATUS = {
+    active: { label: 'Parked', short: 'Parked', color: '#22c55e' },
+    out: { label: 'Car collected', short: 'Collected', color: '#9ca3af' }
+  };
+  const PARK_NEXT = { active: ['out'], out: ['active'] };
+  const KIDS_STATUS = {
+    pending: { label: 'Awaiting approval', short: 'Pending', color: '#f59e0b' },
+    approved: { label: 'Approved - show this at the play area', short: 'Approved', color: '#22c55e' },
+    playing: { label: 'In the play area', short: 'Playing', color: '#3b82f6' },
+    done: { label: 'Play session ended', short: 'Finished', color: '#9ca3af' },
+    declined: { label: 'Declined', short: 'Declined', color: '#ef4444' },
+    cancelled: { label: 'Cancelled', short: 'Cancelled', color: '#9ca3af' }
+  };
+  const KIDS_NEXT = { pending: ['approved', 'declined', 'cancelled'], approved: ['playing', 'cancelled'], playing: ['done'], declined: [], cancelled: [], done: [] };
+  const KIDS_MAX = 6;
+  const newParkingId = () => `PK-${randomString(10)}`;
+  const newKidsId = () => `KD-${randomString(10)}`;
+  const validParkingId = (id) => typeof id === 'string' && /^PK-[A-Z0-9]{6,10}$/.test(id);
+  const validKidsId = (id) => typeof id === 'string' && /^KD-[A-Z0-9]{6,10}$/.test(id);
+
+  function validateParking(p) {
+    if (!p || !validParkingId(p.id)) return null;
+    const n = clean(p.n, 40);
+    const phone = String(p.p ?? '').replace(/[^\d+]/g, '').slice(0, 15);
+    if (!n || phone.replace(/\D/g, '').length < 10) return null;
+    let ts = Number(p.ts);
+    if (!Number.isFinite(ts) || ts > now() + 86400000) ts = now();
+    return { id: p.id, ts, n, p: phone, veh: clean(p.veh, 16) };
+  }
+
+  function validateKids(k) {
+    if (!k || !validKidsId(k.id)) return null;
+    const n = clean(k.n, 40);
+    const phone = String(k.p ?? '').replace(/[^\d+]/g, '').slice(0, 15);
+    const g = Math.floor(Number(k.g));
+    if (!n || phone.replace(/\D/g, '').length < 10 || !(g >= 1 && g <= KIDS_MAX)) return null;
+    let ts = Number(k.ts);
+    if (!Number.isFinite(ts) || ts > now() + 86400000) ts = now();
+    return { id: k.id, ts, n, p: phone, g, nt: clean(k.nt, 80) };
+  }
+
+  // Time the children spent in the play area: ps (start) to pe (end), or up to now while the session is running.
+  function playMs(k, at) {
+    const ps = Number(k && k.ps) || 0;
+    if (!ps) return 0;
+    const pe = Number(k && k.pe) || 0;
+    return Math.max(0, (pe || Math.max(Number(at) || now(), ps)) - ps);
+  }
+  const durStr = (ms) => {
+    const m = Math.floor((Number(ms) || 0) / 60000);
+    return m < 1 ? 'under a minute' : `${m >= 60 ? `${Math.floor(m / 60)} h ` : ''}${m % 60} min`;
+  };
+
   /* ---------- Config shared by the admin (store open, sold-out items, prep time) ---------- */
   let cfg = { open: true, oos: [], prep: 12, note: '', del: true, ts: 0 };
   let lastClr = 0;
@@ -698,6 +755,8 @@
 
   const toEventDoc = (e) => ({ id: e.id, n: e.n, p: e.p, ty: e.ty, g: e.g, d: e.d, st: e.st, h: e.h, dec: e.dec, total: e.total, ...(e.nt ? { nt: e.nt } : {}) });
   const fromEventDoc = (d) => validateEvent({ ...d, ts: d.at && d.at.toMillis ? d.at.toMillis() : now() });
+  const fromParkingDoc = (d) => validateParking({ id: d.id, ts: d.at && d.at.toMillis ? d.at.toMillis() : now(), n: d.n, p: d.p, veh: d.veh });
+  const fromKidsDoc = (d) => validateKids({ id: d.id, ts: d.at && d.at.toMillis ? d.at.toMillis() : now(), n: d.n, p: d.p, g: d.g, nt: d.nt });
 
   // A booking is only a request until the admin confirms it. The rules check the price and the shape; the admin console checks clashes.
   async function publishEvent(draft) {
@@ -709,6 +768,27 @@
     await write(FB.setDoc(FB.doc(db, 'events', ev.id), { ...toEventDoc(ev), uid: user.uid, at: FB.serverTimestamp() }));
     pushReport('event', ev.id);
     return ev;
+  }
+
+  // A parking token is issued at once (free parking for the visit). A play-area token waits for the admin's approval.
+  async function publishParking(draft) {
+    const pk = validateParking({ ...draft, id: draft.id || newParkingId(), ts: now() });
+    if (!pk) throw new Error('Invalid parking token');
+    const user = await ensureUser();
+    const { db } = firebase();
+    const FB = window.LH_FB;
+    await write(FB.setDoc(FB.doc(db, 'parking', pk.id), { id: pk.id, n: pk.n, p: pk.p, ...(pk.veh ? { veh: pk.veh } : {}), uid: user.uid, at: FB.serverTimestamp() }));
+    return pk;
+  }
+
+  async function publishKids(draft) {
+    const kd = validateKids({ ...draft, id: draft.id || newKidsId(), ts: now() });
+    if (!kd) throw new Error('Invalid play-area token');
+    const user = await ensureUser();
+    const { db } = firebase();
+    const FB = window.LH_FB;
+    await write(FB.setDoc(FB.doc(db, 'kids', kd.id), { id: kd.id, n: kd.n, p: kd.p, g: kd.g, ...(kd.nt ? { nt: kd.nt } : {}), uid: user.uid, at: FB.serverTimestamp() }));
+    return kd;
   }
 
   const finalStatus = new Map();
@@ -734,7 +814,7 @@
     const FB = window.LH_FB;
     const { db } = firebase();
     await write(FB.setDoc(FB.doc(db, 'config', 'store'), { clr: ts, wipe: ts }, { merge: true }));
-    for (const col of ['orders', 'feedback', 'events', 'evstatus', 'status', 'mail', 'mailq']) {
+    for (const col of ['orders', 'feedback', 'events', 'evstatus', 'status', 'mail', 'mailq', 'parking', 'pstatus', 'kids', 'kstatus']) {
       for (;;) {
         const snap = await FB.getDocs(FB.query(FB.collection(db, col), FB.limit(200)));
         if (snap.empty) break;
@@ -803,6 +883,20 @@
       const saved = await write(FB.setDoc(FB.doc(db, 'evstatus', f.id), { s: f.s, r: clean(f.r, 80), ts, u: ts, ...(mv ? { mv } : {}) }, { merge: true }));
       if (!mv) pushStatus('event', f.id, f.s, f.r);
       return saved;
+    }
+    if (f.k === 'pkst') {
+      if (!validParkingId(f.id) || !Object.hasOwn(PARK_STATUS, f.s)) throw new Error('Invalid parking status');
+      return write(FB.setDoc(FB.doc(db, 'pstatus', f.id), { s: f.s, ts, u: ts }, { merge: true }));
+    }
+    if (f.k === 'kdst') {
+      if (!validKidsId(f.id) || !Object.hasOwn(KIDS_STATUS, f.s)) throw new Error('Invalid play-area status');
+      // ps is written when the session starts and pe when it ends, so the parent keeps the total time even after a reload.
+      const extra = f.s === 'playing' ? { ps: ts } : f.s === 'done' ? { pe: ts } : {};
+      return write(FB.setDoc(FB.doc(db, 'kstatus', f.id), { s: f.s, r: clean(f.r, 80), ts, u: ts, ...extra }, { merge: true }));
+    }
+    if (f.k === 'perkcfg') {
+      // Written whole (no merge) so a half-published document can never leave a feature stuck on.
+      return write(FB.setDoc(FB.doc(db, 'config', 'perks'), { park: f.park === true, kids: f.kids === true, ts }));
     }
     if (f.k === 'menu') return editMenu(f.op);
     if (f.k === 'evcfg') {
@@ -1021,6 +1115,26 @@
     emit('evcfg', evCfg);
   }
 
+  // config/perks: the two free-amenity switches. Missing or older documents read as off.
+  let perksCfg = { park: false, kids: false, ts: 0 };
+  function applyPerksDoc(d) {
+    const ts = Number(d.ts) || 0;
+    if (ts < perksCfg.ts) return;
+    perksCfg = { park: d.park === true, kids: d.kids === true, ts };
+    store.set('pkcfg', perksCfg);
+    emit('pkcfg', perksCfg);
+  }
+
+  function emitPkStatus(id, d) {
+    if (typeof d.s === 'string' && Object.hasOwn(PARK_STATUS, d.s)) emit('pkstatus', { id, s: d.s, ts: Number(d.ts) || 0 });
+  }
+  function emitKdStatus(id, d) {
+    if (typeof d.s === 'string' && Object.hasOwn(KIDS_STATUS, d.s)) {
+      const ps = Number(d.ps) || 0, pe = Number(d.pe) || 0;
+      emit('kdstatus', { id, s: d.s, r: clean(d.r, 80), ts: Number(d.ts) || 0, ps, pe: pe >= ps ? pe : 0 });
+    }
+  }
+
   function emitEvStatus(id, d) {
     if (typeof d.s === 'string' && Object.hasOwn(EVENT_STATUS, d.s)) emit('evstatus', { id, s: d.s, r: clean(d.r, 80), ts: Number(d.ts) || 0, mv: validMove(d.mv) });
   }
@@ -1063,6 +1177,7 @@
       console.warn(`LH ${name} stream`, e && e.code ? e.code : e);
       if (name === 'feedback') emit('fbsync', { ok: false, code: e && e.code ? e.code : 'error' });
       if (name === 'events') emit('evsync', { ok: false, code: e && e.code ? e.code : 'error' });
+      if (name === 'tokens') emit('tksync', { ok: false, code: e && e.code ? e.code : 'error' });
       if (timer) return;
       timer = setTimeout(reattach, delay);
       delay = Math.min(delay * 2, 30000);
@@ -1076,7 +1191,7 @@
         // Orders, bookings and ratings are read against the menu, so wait (briefly) for the owner's menu changes first.
         if (name !== 'ops') await Promise.race([menuReady, new Promise((r) => setTimeout(r, 4000))]);
         if (name === 'ops') {
-          mark('cfg', false); mark('ev', false); mark('menu', false);
+          mark('cfg', false); mark('ev', false); mark('pk', false); mark('menu', false);
           offs.push(FB.onSnapshot(FB.doc(firebase().db, 'config', 'menu'), MD, (snap) => {
             synced('menu', snap);
             if (snap.exists()) applyMenuDoc(snap.data());
@@ -1090,6 +1205,10 @@
             synced('ev', snap);
             if (snap.exists()) applyEvDoc(snap.data());
           }, (e) => retry('ev', e)));
+          offs.push(FB.onSnapshot(FB.doc(firebase().db, 'config', 'perks'), MD, (snap) => {
+            synced('pk', snap);
+            if (snap.exists()) applyPerksDoc(snap.data());
+          }, (e) => retry('pk', e)));
           return;
         }
         if (name === 'events') {
@@ -1109,6 +1228,38 @@
             synced('evs', snap);
             snap.docChanges().forEach((ch) => { if (ch.type !== 'removed') emitEvStatus(ch.doc.id, ch.doc.data()); });
           }, (e) => retry('evs', e)));
+          return;
+        }
+        if (name === 'tokens') {
+          if (!(await adminUser())) throw new Error('Console is locked');
+          const { db } = firebase();
+          mark('parking', false); mark('pstatus', false); mark('kids', false); mark('kstatus', false);
+          offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'parking'), FB.orderBy('at', 'desc'), FB.limit(500)), MD, (snap) => {
+            synced('parking', snap);
+            if (!snap.metadata.fromCache) emit('tksync', { ok: true });
+            snap.docChanges().forEach((ch) => {
+              if (ch.type === 'removed') return;
+              const p = fromParkingDoc({ ...ch.doc.data({ serverTimestamps: 'estimate' }), id: ch.doc.id });
+              if (p) emit('parking', p);
+            });
+          }, (e) => retry('parking', e)));
+          offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'pstatus'), FB.orderBy('u', 'desc'), FB.limit(500)), MD, (snap) => {
+            synced('pstatus', snap);
+            snap.docChanges().forEach((ch) => { if (ch.type !== 'removed') emitPkStatus(ch.doc.id, ch.doc.data()); });
+          }, (e) => retry('pstatus', e)));
+          offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'kids'), FB.orderBy('at', 'desc'), FB.limit(500)), MD, (snap) => {
+            synced('kids', snap);
+            if (!snap.metadata.fromCache) emit('tksync', { ok: true });
+            snap.docChanges().forEach((ch) => {
+              if (ch.type === 'removed') return;
+              const k = fromKidsDoc({ ...ch.doc.data({ serverTimestamps: 'estimate' }), id: ch.doc.id });
+              if (k) emit('kids', k);
+            });
+          }, (e) => retry('kids', e)));
+          offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'kstatus'), FB.orderBy('u', 'desc'), FB.limit(500)), MD, (snap) => {
+            synced('kstatus', snap);
+            snap.docChanges().forEach((ch) => { if (ch.type !== 'removed') emitKdStatus(ch.doc.id, ch.doc.data()); });
+          }, (e) => retry('kstatus', e)));
           return;
         }
         if (name === 'feedback') {
@@ -1164,6 +1315,8 @@
   }
   const watch = makeWatcher('status', validId, emitStatus);
   const watchEv = makeWatcher('evstatus', validEventId, emitEvStatus);
+  const watchPk = makeWatcher('pstatus', validParkingId, emitPkStatus);
+  const watchKd = makeWatcher('kstatus', validKidsId, emitKdStatus);
 
   let flushing = null;
   function flush() {
@@ -1201,6 +1354,8 @@
     if (mc && typeof mc === 'object') applyMenu(mc);
     const ec = saved('evcfg');
     if (ec) applyEvDoc(ec);
+    const pc = saved('pkcfg');
+    if (pc) applyPerksDoc(pc);
     window.addEventListener('online', flush);
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pageshow', (e) => { if (e.persisted && Object.keys(streams).length) flush(); });
@@ -1212,11 +1367,14 @@
     fmt, esc, clean, slug, randomString, newOrderId, validId, validOtp, newOtp, priceLines, validateOrder, validateFeedback,
     EVENT, EVENT_TYPES, EVENT_TYPE, EVENT_STATUS, EVENT_NEXT, eventQuote, newEventId, validEventId, validateEvent, inEventWindow,
     dateKey, parseDateKey, validDateKey, clock, eventRange, slotStr, parseSlot, slotsClash,
-    store, now, on, emit, init, connect, watch, watchEv, flush,
+    PARK_STATUS, PARK_NEXT, KIDS_STATUS, KIDS_NEXT, KIDS_MAX, newParkingId, validParkingId, validateParking,
+    newKidsId, validKidsId, validateKids, playMs, durStr,
+    store, now, on, emit, init, connect, watch, watchEv, watchPk, watchKd, flush,
     pushSupported, pushPermission, pushAllow, pushEnable, pushDisable, pushTest, pushCheck, pushLastSeen, pushWhy: () => relayWhy,
-    publishOrder, publishFeedback, publishEvent, publishAdmin, admin: adminAuth,
+    publishOrder, publishFeedback, publishEvent, publishParking, publishKids, publishAdmin, admin: adminAuth,
     getCfg: () => cfg,
     getEvCfg: () => evCfg,
+    getPerksCfg: () => perksCfg,
     getRelay: () => ({ ...relayState, queued: inflight })
   };
 })();

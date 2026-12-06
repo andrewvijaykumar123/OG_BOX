@@ -121,6 +121,17 @@
   const saveEv = () => store.set('evk', [...evk.values()].sort((a, b) => b.ts - a.ts).slice(0, 500));
   const saveEvMeta = () => store.set('evmeta', evMeta);
   const evStatusOf = (id) => (evMeta[id] && evMeta[id].s) || 'pending';
+  // Free perks: parking tokens (parkk) and kids play-area tokens (kidk), with the status the admin last set.
+  const parkk = new Map();
+  const kidk = new Map();
+  let pkMeta = {};
+  let kdMeta = {};
+  let tkErr = '';
+  const savePark = () => store.set('parkk', [...parkk.values()].sort((a, b) => b.ts - a.ts).slice(0, 500));
+  const saveKid = () => store.set('kidk', [...kidk.values()].sort((a, b) => b.ts - a.ts).slice(0, 500));
+  const saveTkMeta = () => store.set('tkmeta', { pk: pkMeta, kd: kdMeta });
+  const pkStatusOf = (id) => (pkMeta[id] && pkMeta[id].s) || 'active';
+  const kdStatusOf = (id) => (kdMeta[id] && kdMeta[id].s) || 'pending';
   const saveOrders = () => store.set('orders', [...orders.values()].sort((a, b) => b.ts - a.ts).slice(0, 1500));
   const saveMeta = () => store.set('meta', meta);
   // Saved status data is device storage, so keep only well-formed entries.
@@ -137,6 +148,19 @@
     return out;
   };
   const statusOf = (id) => (meta[id] && meta[id].s) || 'pending';
+  // Saved token status data: like savedMeta but for PK-/KD- ids, keeping the play start/end times for the timer.
+  const savedTokenMeta = (raw, states, valid) => {
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    Object.entries(raw).forEach(([id, m]) => {
+      if (!valid(id) || !m || typeof m !== 'object' || Array.isArray(m)) return;
+      const c = { ...m };
+      if (c.s !== undefined && !(typeof c.s === 'string' && Object.hasOwn(states, c.s))) delete c.s;
+      ['sts', 'ps', 'pe'].forEach((k) => { if (c[k] !== undefined && !Number.isFinite(Number(c[k]))) delete c[k]; });
+      out[id] = c;
+    });
+    return out;
+  };
   const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
   const money = (arr) => arr.reduce((s, o) => s + o.total, 0);
 
@@ -168,6 +192,11 @@
     store.get('fbk', []).forEach((x) => { const f = LH.validateFeedback(x); if (f && f.ts > wipeTs) feedback.set(f.id, f); });
     store.get('evk', []).forEach((x) => { const v = LH.validateEvent(x); if (v && v.ts > wipeTs) evk.set(v.id, v); });
     evMeta = savedMeta(store.get('evmeta', {}), LH.EVENT_STATUS, true);
+    store.get('parkk', []).forEach((x) => { const v = LH.validateParking(x); if (v && v.ts > wipeTs) parkk.set(v.id, v); });
+    store.get('kidk', []).forEach((x) => { const v = LH.validateKids(x); if (v && v.ts > wipeTs) kidk.set(v.id, v); });
+    const tkRaw = store.get('tkmeta', {});
+    pkMeta = savedTokenMeta(tkRaw && tkRaw.pk, LH.PARK_STATUS, LH.validParkingId);
+    kdMeta = savedTokenMeta(tkRaw && tkRaw.kd, LH.KIDS_STATUS, LH.validKidsId);
 
     buildMenuAdmin();
     wireUI();
@@ -180,6 +209,7 @@
     LH.connect('ops');
     LH.connect('feedback');
     LH.connect('events');
+    LH.connect('tokens');
     setInterval(() => { if (!document.hidden) renderBoard(); }, 30000);
     // A new order that nobody has accepted keeps chiming once a minute (for up to 30 minutes) so it is never missed.
     setInterval(() => {
@@ -242,7 +272,9 @@
     if (ts > wipeTs) { wipeTs = ts; store.set('wipeTs', ts); }
     [...feedback.values()].forEach((f) => { if (f.ts <= ts) feedback.delete(f.id); });
     [...evk.values()].forEach((e) => { if (e.ts <= ts) { evk.delete(e.id); delete evMeta[e.id]; } });
-    saveFeedback(); saveEv(); saveEvMeta(); scheduleRender();
+    [...parkk.values()].forEach((p) => { if (p.ts <= ts) { parkk.delete(p.id); delete pkMeta[p.id]; } });
+    [...kidk.values()].forEach((k) => { if (k.ts <= ts) { kidk.delete(k.id); delete kdMeta[k.id]; } });
+    saveFeedback(); saveEv(); saveEvMeta(); savePark(); saveKid(); saveTkMeta(); scheduleRender();
   }
   LH.on('wipe', ({ ts }) => applyWipe(ts));
   LH.on('cfg', () => { if (!draftTimer) { draft = readDraft(); renderConfig(); } });
@@ -284,6 +316,36 @@
   });
   LH.on('evcfg', scheduleRender);
   LH.on('evsync', ({ ok, code }) => { evErr = ok ? '' : code; renderEvState(); });
+  LH.on('parking', (p) => {
+    if (parkk.has(p.id)) return;
+    parkk.set(p.id, p);
+    savePark();
+    if (Date.now() - p.ts < 3 * 60 * 1000) { chime(); toast(`New parking token ${p.id} · ${p.n}${p.veh ? ` · ${p.veh}` : ''}`, 'new'); }
+    scheduleRender();
+  });
+  LH.on('kids', (k) => {
+    if (kidk.has(k.id)) return;
+    kidk.set(k.id, k);
+    saveKid();
+    if (Date.now() - k.ts < 3 * 60 * 1000) { chime(); toast(`New play-area request ${k.id} · ${k.n} · ${k.g} child${k.g === 1 ? '' : 'ren'}`, 'new'); }
+    scheduleRender();
+  });
+  LH.on('pkstatus', ({ id, s, ts }) => {
+    const m = pkMeta[id] || (pkMeta[id] = {});
+    if (ts < (m.sts || 0)) return;
+    m.s = s; m.sts = ts;
+    saveTkMeta(); scheduleRender();
+  });
+  LH.on('kdstatus', ({ id, s, r, ts, ps, pe }) => {
+    const m = kdMeta[id] || (kdMeta[id] = {});
+    if (ts < (m.sts || 0)) return;
+    m.s = s; m.r = r; m.sts = ts;
+    if (ps) m.ps = ps;
+    if (pe) m.pe = pe;
+    saveTkMeta(); scheduleRender();
+  });
+  LH.on('tksync', ({ ok, code }) => { tkErr = ok ? '' : code; renderTkState(); });
+  LH.on('pkcfg', scheduleRender);
 
   let renderQueued = false;
   function scheduleRender() { if (renderQueued) return; renderQueued = true; requestAnimationFrame(() => { renderQueued = false; renderAll(); }); }
@@ -1129,6 +1191,113 @@
     renderEvState();
   }
 
+  /* ---------- Perks: parking tokens and kids play-area tokens ---------- */
+  const PKS = LH.PARK_STATUS, KDS = LH.KIDS_STATUS;
+  const tkDay = (ts) => new Date(ts).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  const parkOn = () => LH.getPerksCfg().park;
+  const kidsOn = () => LH.getPerksCfg().kids;
+  function renderTkState() {
+    const el = $('#tkState');
+    if (!el) return;
+    el.hidden = !tkErr;
+    el.textContent = tkErr === 'permission-denied' ? 'Perks are not available yet. Publish the updated Firestore rules (firestore.rules) in the Firebase Console, then reload this page.' : tkErr ? 'Reconnecting to perks...' : '';
+  }
+  function renderTkBadge() {
+    const el = $('#navKd');
+    if (!el) return;
+    const n = [...kidk.values()].filter((k) => kdStatusOf(k.id) === 'pending').length;
+    el.hidden = !n; el.textContent = n;
+  }
+  // How long the children played: live while playing, the total once the session has ended.
+  function kdTime(k) {
+    const m = kdMeta[k.id] || {};
+    const s = kdStatusOf(k.id);
+    if (s === 'playing' && m.ps) return `Playing since ${tkDay(m.ps)} · ${LH.durStr(LH.playMs(m))} so far`;
+    if (s === 'done' && m.ps) return `Played ${LH.durStr(LH.playMs(m))}${m.pe ? ` (${tkDay(m.ps)} - ${tkDay(m.pe)})` : ''}`;
+    return '';
+  }
+
+  function renderPerks() {
+    if (!$('#tkKpis')) return;
+    $('#parkToggle').checked = parkOn();
+    $('#parkLbl').textContent = parkOn() ? 'On' : 'Off';
+    $('#kidsToggle').checked = kidsOn();
+    $('#kidsLbl').textContent = kidsOn() ? 'On' : 'Off';
+    const parks = [...parkk.values()];
+    const kids = [...kidk.values()];
+    const day = todayKey();
+    $('#tkKpis').innerHTML = [
+      kpi('Parked now', parks.filter((p) => pkStatusOf(p.id) === 'active').length, 'cars in the free parking', '#22c55e'),
+      kpi('Awaiting approval', kids.filter((k) => kdStatusOf(k.id) === 'pending').length, 'play-area requests', '#f59e0b'),
+      kpi('Playing now', kids.filter((k) => kdStatusOf(k.id) === 'playing').length, 'children in the play area', '#3b82f6'),
+      kpi('Requests today', kids.filter((k) => LH.dateKey(new Date(k.ts)) === day).length, 'play-area tokens', '#a78bfa')
+    ].join('');
+    $('#parkList').innerHTML = parks.length ? parks.sort((a, b) => b.ts - a.ts).slice(0, 200).map((p) => {
+      const s = pkStatusOf(p.id), st = PKS[s] || PKS.active;
+      return `<article class="fbcard" data-tk="${esc(p.id)}">
+        <div class="fb-top"><span class="oid">${esc(p.id)}</span><span class="badge" style="background:${st.color}">${esc(st.label)}</span><span class="muted fb-date">since ${esc(tkDay(p.ts))}</span></div>
+        <div class="fb-who"><b>${esc(p.n)}</b><a href="tel:${esc(p.p)}">${esc(p.p)}</a>${p.veh ? `<span class="chip">${esc(p.veh)}</span>` : ''}</div>
+        <div class="acts"><button class="act" data-pkact="${s === 'active' ? 'out' : 'active'}" data-pkid="${esc(p.id)}">${s === 'active' ? 'Mark car out' : 'Re-open token'}</button></div>
+      </article>`;
+    }).join('') : `<p class="muted" style="padding:24px;text-align:center">No parking tokens yet. Turn parking tokens on above and customers can get one from the storefront.</p>`;
+    $('#kdList').innerHTML = kids.length ? kids.sort((a, b) => b.ts - a.ts).slice(0, 200).map((k) => {
+      const s = kdStatusOf(k.id), st = KDS[s], m = kdMeta[k.id] || {};
+      const btn = (act, label, cls) => `<button class="act ${cls}" data-kdact="${act}" data-kdid="${esc(k.id)}">${label}</button>`;
+      const acts = s === 'pending' ? btn('approved', 'Approve', '') + btn('declined', 'Decline', 'bad')
+        : s === 'approved' ? btn('playing', 'Start play', '') + btn('cancelled', 'Cancel token', 'bad')
+          : s === 'playing' ? btn('done', 'End play', '') : '';
+      const t = kdTime(k);
+      return `<article class="fbcard" data-tk="${esc(k.id)}">
+        <div class="fb-top"><span class="oid">${esc(k.id)}</span><span class="badge" style="background:${st.color}">${esc(st.label)}</span><span class="muted fb-date">requested ${esc(tkDay(k.ts))}</span></div>
+        <div class="fb-who"><b>${esc(k.n)}</b><a href="tel:${esc(k.p)}">${esc(k.p)}</a><span class="chip">${k.g} child${k.g === 1 ? '' : 'ren'}</span></div>
+        ${k.nt ? `<p class="fb-text">“${esc(k.nt)}”</p>` : ''}
+        ${t ? `<p class="ev-when">⏱ ${esc(t)}</p>` : ''}
+        ${m.r && (s === 'declined' || s === 'cancelled') ? `<p class="muted">Reason: ${esc(m.r)}</p>` : ''}
+        ${acts ? `<div class="acts">${acts}</div>` : ''}
+      </article>`;
+    }).join('') : `<p class="muted" style="padding:24px;text-align:center">No play-area requests yet. Turn the kids play area on above and parents can request a token from the storefront.</p>`;
+    renderTkState();
+  }
+
+  async function setPkStatus(id, s) {
+    const p = parkk.get(id);
+    if (!p || !LH.PARK_NEXT[pkStatusOf(id)].includes(s)) return;
+    if (!LH.getRelay().ops) { toast('Still connecting. Try again in a moment.', 'bad'); return; }
+    const prev = pkMeta[id];
+    pkMeta[id] = { s, sts: Date.now() };
+    saveTkMeta(); renderPerks();
+    try { await LH.publishAdmin({ k: 'pkst', id, s }); toast(`${id}: ${PKS[s].label}`, 'ok'); }
+    catch (err) {
+      if (prev) pkMeta[id] = prev; else delete pkMeta[id];
+      saveTkMeta(); renderPerks();
+      toast('Could not update the parking token.', 'bad');
+    }
+  }
+
+  async function setKdStatus(id, s, reason = '') {
+    const k = kidk.get(id);
+    if (!k || !LH.KIDS_NEXT[kdStatusOf(id)].includes(s)) return;
+    if (!LH.getRelay().ops) { toast('Still connecting. Try again in a moment.', 'bad'); return; }
+    const prev = kdMeta[id];
+    kdMeta[id] = { ...(prev || {}), s, r: reason, sts: Date.now(), ...(s === 'playing' ? { ps: Date.now() } : {}), ...(s === 'done' ? { pe: Date.now() } : {}) };
+    saveTkMeta(); renderPerks(); renderTkBadge();
+    try { await LH.publishAdmin({ k: 'kdst', id, s, r: reason }); toast(`${id}: ${KDS[s].short}`, 'ok'); }
+    catch (err) {
+      if (prev) kdMeta[id] = prev; else delete kdMeta[id];
+      saveTkMeta(); renderPerks(); renderTkBadge();
+      toast('Could not update the play-area token.', 'bad');
+    }
+  }
+
+  function askKdReason(id, s) {
+    const reasons = s === 'declined' ? ['The play area is full', 'We are closing soon', 'Unable to take more children right now'] : ['Cancelled at the customer\'s request', 'The play area is closed today', 'The token was no longer needed'];
+    openModal(`<h3>${s === 'declined' ? 'Decline' : 'Cancel'} play-area token ${esc(id)}</h3><div class="reason-list">${reasons.map((r) => `<button data-kdreason="${esc(r)}">${esc(r)}</button>`).join('')}</div><button class="btn ghost" data-modal-close style="width:100%">Back</button>`);
+    $('#modalCard').onclick = (ev) => {
+      const b = ev.target.closest('[data-kdreason]');
+      if (b) { closeModal(); setKdStatus(id, s, b.dataset.kdreason); }
+    };
+  }
+
   async function setEvStatus(id, s, reason = '') {
     const e = evk.get(id);
     if (!e || !LH.EVENT_NEXT[evStatusOf(id)].includes(s)) return;
@@ -1412,10 +1581,10 @@
     $('#connInfo').innerHTML = row('Orders channel', i.orders ? '🟢 connected' : '🟠 reconnecting') + row('Status channel', i.ops ? '🟢 connected' : '🟠 reconnecting') + row('Queued messages', i.queued || 0) + row('Orders stored', orders.size);
   }
 
-  function renderAll() { renderKpis(); renderFbBadge(); renderEvBadge(); renderBoard(); renderConfig(); renderConn(); if ($('#tab-analytics').classList.contains('on')) renderAnalytics(); if ($('#tab-history').classList.contains('on')) renderHistory(); if ($('#tab-deliveries').classList.contains('on')) renderDeliveries(); if ($('#tab-events').classList.contains('on')) renderEvents(); if ($('#tab-feedback').classList.contains('on')) { renderFeedback(); markFbSeen(); renderFbBadge(); } }
+  function renderAll() { renderKpis(); renderFbBadge(); renderEvBadge(); renderTkBadge(); renderBoard(); renderConfig(); renderConn(); if ($('#tab-analytics').classList.contains('on')) renderAnalytics(); if ($('#tab-history').classList.contains('on')) renderHistory(); if ($('#tab-deliveries').classList.contains('on')) renderDeliveries(); if ($('#tab-events').classList.contains('on')) renderEvents(); if ($('#tab-perks').classList.contains('on')) renderPerks(); if ($('#tab-feedback').classList.contains('on')) { renderFeedback(); markFbSeen(); renderFbBadge(); } }
 
   /* ---------- UI wiring ---------- */
-  const TABS = { orders: ['Live orders', 'Real-time kitchen board'], deliveries: ['Deliveries', 'Customer locations and live rider tracking'], events: ['Event bookings', 'Parties, celebrations and meetups at the cafe'], analytics: ['Analytics', 'Sales and performance insights'], menu: ['Menu & stock', 'Control availability on the storefront instantly'], history: ['Order history', 'Search, filter and export'], feedback: ['Customer feedback', 'Star ratings and comments about orders, products and service'], settings: ['Settings', 'Alerts, connection and data'] };
+  const TABS = { orders: ['Live orders', 'Real-time kitchen board'], deliveries: ['Deliveries', 'Customer locations and live rider tracking'], events: ['Event bookings', 'Parties, celebrations and meetups at the cafe'], perks: ['Perks & tokens', 'Free parking and the kids play area'], analytics: ['Analytics', 'Sales and performance insights'], menu: ['Menu & stock', 'Control availability on the storefront instantly'], history: ['Order history', 'Search, filter and export'], feedback: ['Customer feedback', 'Star ratings and comments about orders, products and service'], settings: ['Settings', 'Alerts, connection and data'] };
   function showTab(name) {
     if (!TABS[name]) name = 'orders';
     const was = $('.tab.on');
@@ -1431,6 +1600,7 @@
     if (name === 'history') renderHistory();
     if (name === 'deliveries') renderDeliveries();
     if (name === 'events') renderEvents();
+    if (name === 'perks') renderPerks();
     if (name === 'feedback') { fbNewSince = fbSeen; renderFeedback(); markFbSeen(); renderFbBadge(); }
     history.replaceState(null, '', `#${name}`);
     if (started) scrollTo({ top: 0, behavior: 'auto' });
@@ -1539,6 +1709,26 @@
       if (!b) return;
       const act = b.dataset.evact;
       if (act === 'declined' || act === 'cancelled') askEvReason(b.dataset.evid, act); else if (act === 'move') askMove(b.dataset.evid); else setEvStatus(b.dataset.evid, act);
+    });
+    ['parkToggle', 'kidsToggle'].forEach((id) => $(`#${id}`).addEventListener('change', async () => {
+      const park = $('#parkToggle').checked, kids = $('#kidsToggle').checked;
+      $('#parkLbl').textContent = park ? 'On' : 'Off';
+      $('#kidsLbl').textContent = kids ? 'On' : 'Off';
+      if (!LH.getRelay().ops) { toast('Still connecting. Try again in a moment.', 'bad'); renderPerks(); return; }
+      try {
+        await LH.publishAdmin({ k: 'perkcfg', park, kids });
+        toast(`Parking tokens ${park ? 'on' : 'off'} · Kids play area ${kids ? 'on' : 'off'}`, 'ok');
+      } catch (err) { toast('Could not publish the change.', 'bad'); renderPerks(); }
+    }));
+    $('#parkList').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pkact]');
+      if (b) setPkStatus(b.dataset.pkid, b.dataset.pkact);
+    });
+    $('#kdList').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-kdact]');
+      if (!b) return;
+      const act = b.dataset.kdact;
+      if (act === 'declined' || act === 'cancelled') askKdReason(b.dataset.kdid, act); else setKdStatus(b.dataset.kdid, act);
     });
     const seg = (sel, set) => $(sel).addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (!b) return; $$('button', $(sel)).forEach((x) => x.classList.toggle('on', x === b)); set(b.dataset.v); });
     seg('#boardSvc', (v) => { boardSvc = v; renderBoard(); });

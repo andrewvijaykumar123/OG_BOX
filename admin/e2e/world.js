@@ -71,6 +71,28 @@ class Db {
   }
 
   eventsOn() { const c = this.docs.get('config/events'); return !!c && c.on === true; }
+  perksOn(kind) { const c = this.docs.get('config/perks'); return !!c && c[kind] === true; }
+
+  // Mirrors validParking() in firestore.rules, written independently of core.js so a drift is caught.
+  validParking(d, id, uid) {
+    const all = ['id', 'uid', 'at', 'n', 'p', 'veh'];
+    if (Object.keys(d).some((k) => !all.includes(k)) || !['id', 'uid', 'at', 'n', 'p'].every((k) => k in d)) return false;
+    if (d.id !== id || d.uid !== uid || !d.at || !d.at.__serverTs) return false;
+    if (typeof d.n !== 'string' || !d.n.length || d.n.length > 40 || /[<>]/.test(d.n)) return false;
+    if (typeof d.p !== 'string' || !/^[+0-9]{10,16}$/.test(d.p)) return false;
+    return !('veh' in d) || (typeof d.veh === 'string' && d.veh.length <= 16 && !/[<>]/.test(d.veh));
+  }
+
+  // Mirrors validKids() in firestore.rules.
+  validKids(d, id, uid) {
+    const all = ['id', 'uid', 'at', 'n', 'p', 'g', 'nt'];
+    if (Object.keys(d).some((k) => !all.includes(k)) || !['id', 'uid', 'at', 'n', 'p', 'g'].every((k) => k in d)) return false;
+    if (d.id !== id || d.uid !== uid || !d.at || !d.at.__serverTs) return false;
+    if (typeof d.n !== 'string' || !d.n.length || d.n.length > 40 || /[<>]/.test(d.n)) return false;
+    if (typeof d.p !== 'string' || !/^[+0-9]{10,16}$/.test(d.p)) return false;
+    if (!Number.isInteger(d.g) || d.g < 1 || d.g > 6) return false;
+    return !('nt' in d) || (typeof d.nt === 'string' && d.nt.length <= 80 && !/[<>]/.test(d.nt));
+  }
 
   /* Mirrors cancelOk() and the status create/update rules: own order, 5 minutes (+5 s) after it was placed, still pending or accepted. */
   validCancel(op, id, uid, d) {
@@ -93,6 +115,15 @@ class Db {
       return admin || (op === 'get' && signedIn && (this.docs.get(p) || {}).uid === uid);
     }
     if (col === 'evstatus') return op === 'get' ? signedIn : admin;
+    if (col === 'parking') {
+      if (op === 'create') return signedIn && !this.noPerkRules && this.perksOn('park') && /^PK-[A-Z0-9]{6,10}$/.test(id) && this.validParking(data, id, uid);
+      return admin || (op === 'get' && signedIn && (this.docs.get(p) || {}).uid === uid);
+    }
+    if (col === 'kids') {
+      if (op === 'create') return signedIn && !this.noPerkRules && this.perksOn('kids') && /^KD-[A-Z0-9]{6,10}$/.test(id) && this.validKids(data, id, uid);
+      return admin || (op === 'get' && signedIn && (this.docs.get(p) || {}).uid === uid);
+    }
+    if (col === 'pstatus' || col === 'kstatus') return op === 'get' ? signedIn : admin;
     if (col === 'feedback') {
       if (op === 'create') return signedIn && /^(?:OG|LH)-[A-Z0-9]{6,10}$/.test(id) && this.validFeedback(data, id, uid);
       return admin;

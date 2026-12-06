@@ -201,3 +201,36 @@ test('bad menu input is refused or cleaned', () => {
   assert.deepEqual(LH.getMenuDoc().dcat, ['salads']);
   fresh();
 });
+
+test('parking tokens validate their shape', () => {
+  const ok = LH.validateParking({ id: 'PK-ABCDEF1234', ts: Date.now(), n: 'Anita', p: '9876543210', veh: 'TN 09 AB 1234' });
+  assert.ok(ok && ok.veh === 'TN 09 AB 1234');
+  assert.equal(LH.validateParking({ id: 'PK-ABCDEF1234', n: 'Anita', p: '98' }), null, 'phone too short');
+  assert.equal(LH.validateParking({ id: 'EV-ABCDEF1234', n: 'Anita', p: '9876543210' }), null, 'wrong prefix');
+  assert.equal(LH.validateParking({ id: 'PK-ABCDEF1234', p: '9876543210' }), null, 'name required');
+  assert.ok(!LH.validateParking({ id: 'PK-ABCDEF1234', n: '<b>X</b>', p: '9876543210' }).n.includes('<'), 'tags are stripped');
+  assert.ok(LH.validParkingId('PK-ABCDEF1234') && !LH.validParkingId('PK-X'));
+});
+
+test('play-area tokens validate and the play time is measurable', () => {
+  const k = LH.validateKids({ id: 'KD-ABCDEF1234', ts: Date.now(), n: 'Anita', p: '9876543210', g: 2, nt: 'Arjun' });
+  assert.ok(k && k.g === 2 && k.nt === 'Arjun');
+  assert.equal(LH.validateKids({ id: 'KD-ABCDEF1234', n: 'Anita', p: '9876543210', g: 0 }), null, 'at least one child');
+  assert.equal(LH.validateKids({ id: 'KD-ABCDEF1234', n: 'Anita', p: '9876543210', g: LH.KIDS_MAX + 1 }), null, 'too many children');
+  const ps = 1795600000000, pe = ps + 83 * 60000;
+  assert.equal(LH.playMs({ ps, pe }, pe + 3600000), 83 * 60000, 'an ended session uses pe - ps');
+  assert.equal(LH.playMs({}), 0, 'no start, no time');
+  assert.ok(LH.playMs({ ps }, ps + 60000) === 60000, 'a running session measures up to now');
+  assert.equal(LH.durStr(0), 'under a minute');
+  assert.equal(LH.durStr(83 * 60000), '1 h 23 min');
+  assert.equal(LH.durStr(5 * 60000), '5 min');
+});
+
+test('token statuses only move along the allowed paths', () => {
+  assert.deepEqual(LH.KIDS_NEXT.pending, ['approved', 'declined', 'cancelled']);
+  assert.deepEqual(LH.KIDS_NEXT.approved, ['playing', 'cancelled']);
+  assert.deepEqual(LH.KIDS_NEXT.playing, ['done']);
+  assert.deepEqual(LH.PARK_NEXT.active, ['out']);
+  assert.deepEqual(LH.PARK_NEXT.out, ['active']);
+  assert.ok(Object.hasOwn(LH.KIDS_STATUS, 'done') && Object.hasOwn(LH.PARK_STATUS, 'active'));
+});

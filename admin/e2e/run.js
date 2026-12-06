@@ -828,6 +828,102 @@ async function until(fn, ms = 8000, step = 60) {
     await A.page.click('#nav [data-tab="orders"]');
   });
 
+  /* ---------------- Free perks: parking and kids play-area tokens ---------------- */
+  await scenario('perks: parking tokens, kids play-area approval and the play timer', async () => {
+    const kidsStatus = (id) => (db.docs.get(`kstatus/${id}`) || {}).s;
+    const parkStatus = (id) => (db.docs.get(`pstatus/${id}`) || {}).s;
+    const s = await newShop();
+    const s2 = await newShop();
+    check('perks button is hidden while both perks are off', await s.page.isHidden('#perksBtn'));
+    const earlyPk = await s.page.evaluate(() => window.LH.publishParking({ n: 'X', p: '9876500000' }).then(() => 'sent', (e) => e.code || e.message));
+    check('rules refuse parking tokens while parking is off', earlyPk === 'permission-denied');
+
+    await A.page.click('#nav [data-tab="perks"]');
+    check('admin perks tab starts with both switches off', (await A.page.textContent('#parkLbl')).trim() === 'Off' && (await A.page.textContent('#kidsLbl')).trim() === 'Off');
+    await setSwitch(A, '#parkToggle', true);
+    await setSwitch(A, '#kidsToggle', true);
+    check('both perks are published', !!(await until(() => (db.docs.get('config/perks') || {}).park === true && (db.docs.get('config/perks') || {}).kids === true)));
+    check('storefront shows the perks button live', !!(await until(() => s.page.isVisible('#perksBtn'))));
+
+    await s.page.click('#perksBtn');
+    await s.page.waitForSelector('#pkForm');
+    await s.page.fill('#pkName', 'Anita');
+    await s.page.fill('#pkPhone', '9876501234');
+    await s.page.fill('#pkVeh', 'TN 09 AB 1234');
+    await s.page.click('#pkSend');
+    await s.page.waitForSelector('#modal:not([hidden]) .pay-note b', { timeout: 8000 });
+    const pkId = (await s.page.textContent('#modalCard .pay-note b')).trim();
+    check('a parking token is issued with the plate', /^PK-/.test(pkId) && (db.docs.get(`parking/${pkId}`) || {}).veh === 'TN 09 AB 1234');
+    await closeModal(s);
+
+    await s.page.click('#perksBtn');
+    await s.page.click('#perksBody [data-tkv="kids"]');
+    await s.page.waitForSelector('#kdForm');
+    await s.page.fill('#kdName', 'Anita');
+    await s.page.fill('#kdPhone', '9876501234');
+    await s.page.fill('#kdCount', '2');
+    await s.page.fill('#kdNote', 'Arjun');
+    await s.page.click('#kdSend');
+    await s.page.waitForSelector('#modal:not([hidden]) .pay-note b', { timeout: 8000 });
+    const kdId = (await s.page.textContent('#modalCard .pay-note b')).trim();
+    check('a play-area request is stored and waits for approval', /^KD-/.test(kdId) && (db.docs.get(`kids/${kdId}`) || {}).g === 2 && kidsStatus(kdId) === undefined);
+    await closeModal(s);
+
+    await A.page.click('#nav [data-tab="perks"]');
+    await A.page.waitForSelector(`#kdList [data-tk="${kdId}"]`);
+    check('admin sees the request and the parking token', (await A.page.textContent('#navKd')).trim() === '1' && (await A.page.locator(`#parkList [data-tk="${pkId}"]`).count()) === 1);
+    await A.page.click(`#kdList [data-kdid="${kdId}"][data-kdact="approved"]`);
+    check('approval is published', !!(await until(() => kidsStatus(kdId) === 'approved')));
+    check('parent sees Approved live', !!(await until(async () => {
+      await s.page.click('#perksBtn');
+      await s.page.click('#perksBody [data-tkv="mine"]');
+      const t = await s.page.textContent(`.order-card[data-tk="${kdId}"]`);
+      await s.page.click('#perksDrawer [data-close]');
+      return /Approved/.test(t);
+    }, 8000)));
+
+    await A.page.waitForSelector(`#kdList [data-kdid="${kdId}"][data-kdact="playing"]`);
+    await A.page.click(`#kdList [data-kdid="${kdId}"][data-kdact="playing"]`);
+    check('starting the session publishes the play start', !!(await until(() => kidsStatus(kdId) === 'playing' && Number((db.docs.get(`kstatus/${kdId}`) || {}).ps) > 0)));
+    // Backdate the start so a real play time is measurable, then end the session from the console.
+    db.docs.set(`kstatus/${kdId}`, { ...(db.docs.get(`kstatus/${kdId}`) || {}), ps: Date.now() - 83 * 60000 });
+    db.flush();
+    await A.page.waitForSelector(`#kdList [data-kdid="${kdId}"][data-kdact="done"]`);
+    await A.page.click(`#kdList [data-kdid="${kdId}"][data-kdact="done"]`);
+    check('ending the session publishes the play end', !!(await until(() => kidsStatus(kdId) === 'done' && Number((db.docs.get(`kstatus/${kdId}`) || {}).pe) > 0)));
+    check('the parent sees the total play time', !!(await until(async () => {
+      await s.page.click('#perksBtn');
+      await s.page.click('#perksBody [data-tkv="mine"]');
+      const t = await s.page.textContent(`.order-card[data-tk="${kdId}"]`);
+      await s.page.click('#perksDrawer [data-close]');
+      return /Total time in the play area/.test(t) && /1 h 2[23] min/.test(t);
+    }, 8000)));
+
+    await A.page.click(`#parkList [data-pkid="${pkId}"][data-pkact="out"]`);
+    check('marking the car out is published', !!(await until(() => parkStatus(pkId) === 'out')));
+
+    const kd2 = LH.newKidsId();
+    const sent2 = await s.page.evaluate((x) => window.LH.publishKids({ id: x, n: 'Ravi', p: '9000011111', g: 1 }), kd2);
+    check('a second request is stored', !!sent2 && db.docs.has(`kids/${kd2}`));
+    await A.page.waitForSelector(`#kdList [data-tk="${kd2}"]`);
+    await A.page.click(`#kdList [data-kdid="${kd2}"][data-kdact="declined"]`);
+    await A.page.click('#modalCard [data-kdreason]');
+    check('declining records the reason', !!(await until(() => kidsStatus(kd2) === 'declined' && ((db.docs.get(`kstatus/${kd2}`) || {}).r || '').length > 0)));
+
+    await setSwitch(A, '#parkToggle', false);
+    check('turning parking off is published', !!(await until(() => (db.docs.get('config/perks') || {}).park === false)));
+    const off = await s.page.evaluate(() => window.LH.publishParking({ n: 'X', p: '9876500000' }).then(() => 'sent', (e) => e.code || e.message));
+    check('rules refuse parking tokens once parking is off', off === 'permission-denied');
+    await s.page.click('#perksBtn');
+    await s.page.click('#perksBody [data-tkv="park"]');
+    check('the storefront says parking tokens are off', /Parking tokens are off/.test(await s.page.textContent('#perksBody')));
+    await s.page.click('#perksDrawer [data-close]');
+
+    await setSwitch(A, '#kidsToggle', false);
+    check('with both perks off a new visitor has no perks button', !!(await until(() => s2.page.isHidden('#perksBtn'))));
+    await A.page.click('#nav [data-tab="orders"]');
+  });
+
   /* ---------------- Closed store ---------------- */
   await scenario('closed kitchen and sold-out items', async () => {
     const s = await newShop();

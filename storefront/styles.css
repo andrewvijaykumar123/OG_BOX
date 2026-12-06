@@ -377,3 +377,9 @@ h1 em{font-style:italic;background:linear-gradient(100deg,var(--accent),var(--ac
 @keyframes cxDraw{to{stroke-dashoffset:0}}
 .cx-cancelled{animation:cxFlash 1.2s ease-out}
 @keyframes cxFlash{from{background:rgba(248,113,113,.45);transform:scale(1.03)}}
+
+/* ---------- Free amenities: hero strip and marquee tiles ---------- */
+.amen{display:flex;flex-wrap:wrap;gap:.5rem;list-style:none;margin:1rem 0 0;padding:0}
+.amen li{display:inline-flex;align-items:center;gap:.4rem;padding:.4rem .85rem;border-radius:999px;background:var(--tint);border:1px solid var(--line2);font-size:.85rem;color:var(--muted)}
+.amen li b{color:var(--text);font-weight:600}
+.mq-amen .mq-price{color:var(--accent2);letter-spacing:.08em}

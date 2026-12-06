@@ -155,6 +155,65 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Free perks: parking tokens and kids play-area tokens. Both are switched on from the console (config/perks).
+    function perksOn(kind) {
+      let path = /databases/$(database)/documents/config/perks;
+      return exists(path) && get(path).data.get(kind, false) == true;
+    }
+
+    // A parking token: name, phone and an optional vehicle number (the plate shown at the parking area).
+    function validParking(d, id) {
+      return d.keys().hasOnly(['id', 'uid', 'at', 'n', 'p', 'veh'])
+        && d.keys().hasAll(['id', 'uid', 'at', 'n', 'p'])
+        && d.id == id
+        && d.uid == request.auth.uid
+        && d.at == request.time
+        && d.n is string && d.n.size() > 0 && d.n.size() <= 40 && d.n.matches('[^<>]*')
+        && d.p is string && d.p.matches('^[+0-9]{10,16}$')
+        && (!('veh' in d) || (d.veh is string && d.veh.size() <= 16 && d.veh.matches('[^<>]*')));
+    }
+
+    // A play-area token: the parent's name and phone plus how many children (1-6) and an optional note.
+    function validKids(d, id) {
+      return d.keys().hasOnly(['id', 'uid', 'at', 'n', 'p', 'g', 'nt'])
+        && d.keys().hasAll(['id', 'uid', 'at', 'n', 'p', 'g'])
+        && d.id == id
+        && d.uid == request.auth.uid
+        && d.at == request.time
+        && d.n is string && d.n.size() > 0 && d.n.size() <= 40 && d.n.matches('[^<>]*')
+        && d.p is string && d.p.matches('^[+0-9]{10,16}$')
+        && d.g is int && d.g >= 1 && d.g <= 6
+        && (!('nt' in d) || (d.nt is string && d.nt.size() <= 80 && d.nt.matches('[^<>]*')));
+    }
+
+    // Private: only the admin lists tokens. Customers create theirs while the amenity is on, and read back only their own by id.
+    match /parking/{id} {
+      allow get: if signedIn() && resource.data.uid == request.auth.uid;
+      allow read: if isAdmin();
+      allow create: if signedIn() && perksOn('park') && id.matches('PK-[A-Z0-9]{6,10}') && validParking(request.resource.data, id);
+      allow update, delete: if isAdmin();
+    }
+
+    match /kids/{id} {
+      allow get: if signedIn() && resource.data.uid == request.auth.uid;
+      allow read: if isAdmin();
+      allow create: if signedIn() && perksOn('kids') && id.matches('KD-[A-Z0-9]{6,10}') && validKids(request.resource.data, id);
+      allow update, delete: if isAdmin();
+    }
+
+    // Token statuses (car collected; play session approved/playing/finished), readable by id only and written by the admin.
+    match /pstatus/{id} {
+      allow get: if signedIn();
+      allow list: if isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /kstatus/{id} {
+      allow get: if signedIn();
+      allow list: if isAdmin();
+      allow write: if isAdmin();
+    }
+
     // A customer may cancel their own order within 5 minutes (5 s of slack) of placing it, while it is still pending or accepted.
     function cancelOk(id) {
       let order = get(/databases/$(database)/documents/orders/$(id)).data;
