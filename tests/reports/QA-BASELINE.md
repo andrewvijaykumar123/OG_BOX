@@ -14,7 +14,31 @@ Run date: 2026-12-08 · local Edge (Chromium) · static apps served from the rep
 | Production probe | `node tests/probe/prod-probe.mjs` | **32 / 32** |
 | Live storefront add flow | `node tests/e2e/add-item.mjs` | 3 adds → 1/2/3, no toasts, no errors |
 | Live console boot | `node tests/e2e/admin-load.mjs` | lock, theme wipe, no errors |
-| Functional E2E (fake Firebase) | `cd admin && node e2e/run.js` | see below |
+| Functional E2E (fake Firebase) | `cd admin && node e2e/run.js` | **298 / 298 checks, 0 failures** |
+
+Tail scenarios (the ones after the point where the suite used to abort) are run separately with
+`ONLY="fallback|events: the owner|menu:|push:|storage:|clear all|report recipients|signed in as the owner"`.
+
+## Fixes made during this QA pass
+
+### Product
+
+| # | Issue | Fix |
+|---|---|---|
+| 1 | Ticker showed text only (icons `display:none`) | ribbon rebuilt as chips with art + price |
+| 2 | `d` in “boxed” clipped | padding bleed on the italic gradient box |
+| 3 | “Something went wrong” on every add | `land()` used a renamed variable |
+| 4 | Two different palettes | one palette; `components.css` shared layer |
+| 5 | Off-scale radii 2/4/6px | tokenised `--r-*` |
+| 6 | **No CSP/security headers on the wire** (probe CSP-1, MEDIUM) | `_headers` on both Pages projects: CSP (with `worker-src`, `frame-ancestors`), HSTS, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, COOP. Probe now reports **no CSP note**, and the live app still loads Firestore + adds to cart with **zero CSP violations**. |
+
+### Test harness
+
+| # | Issue | Fix |
+|---|---|---|
+| 7 | E2E aborted with `TargetClosedError` after closing every console context | `world.ensureBrowser()` relaunches on demand; `open()` retries a detached browser; `scenario()` retries infra failures once; teardown is now exception-safe. The previously crashing scenario re-runs **4/4**. |
+| 8 | No layout coverage at all | new `tests/layout/audit.mjs` (244 checks) |
+
 
 ## Layout matrix — what it proves
 

@@ -98,10 +98,23 @@ async function until(fn, ms = 8000, step = 60) {
   async function scenario(name, fn) {
     if (process.env.ONLY && !new RegExp(process.env.ONLY, 'i').test(name)) return;
     const t = Date.now();
-    try { await fn(); console.log(`----  ${name} (${Date.now() - t} ms)`); } catch (e) {
+    const infra = (e) => /Target page, context or browser has been closed|Target closed|Protocol error/i.test(String(e && e.message));
+    try { await fn(); console.log(`----  ${name} (${Date.now() - t} ms)`); return; } catch (e) {
+      if (!infra(e)) {
+        failed++;
+        console.log(`FAIL  ${name}  [exception: ${String(e.message).split('\n')[0]}]`);
+        for (const h of world.pages.slice(-4)) { try { await h.page.screenshot({ path: path.join(OUT, `${name.replace(/\W+/g, '_')}-${h.kind}.png`) }); } catch (x) { /* page gone */ } }
+        return;
+      }
+      // The browser detached mid-scenario (heavy machine, many contexts). Reset the world's pages
+      // and retry once with a fresh browser instead of aborting the whole run.
+      console.log(`RETRY ${name}  [browser detached: ${String(e.message).split('\n')[0]}]`);
+      for (const h of world.pages.slice()) { try { await h.ctx.close(); } catch (x) { /* gone */ } }
+      world.pages.length = 0;
+    }
+    try { await fn(); console.log(`----  ${name} (${Date.now() - t} ms, retried)`); } catch (e) {
       failed++;
-      console.log(`FAIL  ${name}  [exception: ${String(e.message).split('\n')[0]}]`);
-      for (const h of world.pages.slice(-4)) { try { await h.page.screenshot({ path: path.join(OUT, `${name.replace(/\W+/g, '_')}-${h.kind}.png`) }); } catch (x) { /* page gone */ } }
+      console.log(`FAIL  ${name}  [exception after retry: ${String(e.message).split('\n')[0]}]`);
     }
   }
 

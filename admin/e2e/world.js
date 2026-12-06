@@ -224,8 +224,17 @@ async function createWorld({ shopDir, adminDir, port = 8130, headed = false } = 
     fs.createReadStream(file).pipe(r);
   }).listen(port, '127.0.0.1');
 
-  const browser = await chromium.launch({ channel: 'msedge', headless: !headed });
+  let browser = await chromium.launch({ channel: 'msedge', headless: !headed });
   let pageSeq = 0;
+
+  /* The suite closes whole contexts to simulate a device going away. On a loaded machine Edge can
+     detach entirely, which used to abort the run (TargetClosedError). Re-launch on demand instead. */
+  async function ensureBrowser() {
+    if (browser && browser.isConnected()) return browser;
+    try { await browser.close(); } catch (e) { /* already gone */ }
+    browser = await chromium.launch({ channel: 'msedge', headless: !headed });
+    return browser;
+  }
 
   async function relayRoute(route) {
     const req = route.request();
@@ -289,10 +298,21 @@ async function createWorld({ shopDir, adminDir, port = 8130, headed = false } = 
 
   /* kind: 'shop' | 'admin'. Each page gets its own browser context, like a separate phone. */
   async function open(kind, opts = {}) {
-    const ctx = await browser.newContext({
-      viewport: opts.viewport || { width: 390, height: 844 }, hasTouch: !!opts.mobile, isMobile: !!opts.mobile,
-      geolocation: opts.geo, permissions: opts.geo ? ['geolocation'] : [], serviceWorkers: 'block', acceptDownloads: true
-    });
+    await ensureBrowser();
+    let ctx;
+    try {
+      ctx = await browser.newContext({
+        viewport: opts.viewport || { width: 390, height: 844 }, hasTouch: !!opts.mobile, isMobile: !!opts.mobile,
+        geolocation: opts.geo, permissions: opts.geo ? ['geolocation'] : [], serviceWorkers: 'block', acceptDownloads: true
+      });
+    } catch (e) {
+      if (!/Target page, context or browser has been closed|Target closed/i.test(String(e && e.message))) throw e;
+      browser = await chromium.launch({ channel: 'msedge', headless: !headed });
+      ctx = await browser.newContext({
+        viewport: opts.viewport || { width: 390, height: 844 }, hasTouch: !!opts.mobile, isMobile: !!opts.mobile,
+        geolocation: opts.geo, permissions: opts.geo ? ['geolocation'] : [], serviceWorkers: 'block', acceptDownloads: true
+      });
+    }
     if (opts.init) await ctx.addInitScript(opts.init);
     await ctx.exposeBinding('__fbCall', ({ page }, op, a) => db.handle(page, op, a));
     await ctx.route((u) => u.hostname !== '127.0.0.1', (route) => {
@@ -328,8 +348,8 @@ async function createWorld({ shopDir, adminDir, port = 8130, headed = false } = 
   }
 
   async function close() {
-    for (const h of world.pages) await h.ctx.close().catch(() => {});
-    await browser.close();
+    for (const h of world.pages) { try { await h.ctx.close(); } catch (e) { /* already gone */ } }
+    try { await browser.close(); } catch (e) { /* already gone */ }
     server.close();
   }
 

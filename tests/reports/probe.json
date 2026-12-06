@@ -1,18 +1,18 @@
 {
-  "at": "2026-12-06T07:29:35.996Z",
+  "at": "2026-12-06T09:19:07.460Z",
   "headers": {
     "storefront": {
-      "content-security-policy": "",
+      "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://*.googleapis.com https://ogbox.andrewvijaykumar123.workers.dev; worker-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests",
       "x-content-type-options": "nosniff",
       "referrer-policy": "strict-origin-when-cross-origin",
-      "permissions-policy": "",
-      "strict-transport-security": "",
-      "x-frame-options": "",
+      "permissions-policy": "geolocation=(self), camera=(), microphone=(), payment=()",
+      "strict-transport-security": "max-age=31536000; includeSubDomains",
+      "x-frame-options": "DENY",
       "cache-control": "public, max-age=0, must-revalidate"
     },
     "admin": {
-      "content-security-policy": "",
-      "x-frame-options": "",
+      "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://*.googleapis.com https://ogbox.andrewvijaykumar123.workers.dev; worker-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests",
+      "x-frame-options": "DENY",
       "x-content-type-options": "nosniff",
       "referrer-policy": "strict-origin-when-cross-origin",
       "cache-control": "public, max-age=0, must-revalidate"
@@ -25,7 +25,7 @@
       "id": "SF-1",
       "name": "storefront serves the app shell",
       "ok": true,
-      "detail": "200 95ms",
+      "detail": "200 106ms",
       "severity": "HIGH"
     },
     {
@@ -53,7 +53,7 @@
       "id": "SF-5",
       "name": "service worker is served and versioned",
       "ok": true,
-      "detail": "200 lh-shell-v8",
+      "detail": "200 lh-shell-v13",
       "severity": "HIGH"
     },
     {
@@ -74,7 +74,7 @@
       "id": "AD-1",
       "name": "admin console serves the lock screen",
       "ok": true,
-      "detail": "200 50ms",
+      "detail": "200 81ms",
       "severity": "HIGH"
     },
     {
