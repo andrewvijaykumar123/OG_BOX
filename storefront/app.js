@@ -104,7 +104,7 @@
   /* ---------- Menu rendering ---------- */
   const cardHTML = (it) => `
     <article class="card reveal" data-id="${it.id}" data-cat="${it.cat}" style="--h:${MENU.find((c) => c.id === it.cat).hue % 360}">
-      <div class="card-top" data-dish tabindex="0" role="button" aria-label="Details: ${esc(it.name)}">
+      <div class="card-top" data-dish tabindex="0" role="button">
         <div class="emoji" aria-hidden="true">${it.icon}</div>
         <div><h3>${esc(it.name)}</h3>
           <div class="meta"><i class="dd ${it.diet}" title="${DIET[it.diet]}"></i>${it.best ? '<span class="tag">Bestseller</span>' : ''}<span class="tag out" hidden>Sold out</span></div></div>
@@ -324,6 +324,9 @@
     const n = cartCount();
     const total = cartTotal();
     $('#cartCount').textContent = n;
+    // The accessible name must contain the visible text ("Cart 0"), so screen-reader users and
+    // voice-control users say what they see (WCAG 2.5.3).
+    $('#cartBtn').setAttribute('aria-label', `Cart ${n} — open cart`);
     $('#barCount').textContent = n;
     $('#barTotal').textContent = fmt(total);
     $('#cartBar').hidden = n === 0 || $('#cartDrawer').classList.contains('open');

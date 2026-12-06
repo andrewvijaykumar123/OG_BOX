@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-06T06:12:06.547Z",
+  "at": "2026-12-06T06:33:02.912Z",
   "headers": {
     "storefront": {
       "content-security-policy": "",
@@ -25,7 +25,7 @@
       "id": "SF-1",
       "name": "storefront serves the app shell",
       "ok": true,
-      "detail": "200 426ms",
+      "detail": "200 105ms",
       "severity": "HIGH"
     },
     {
@@ -74,7 +74,7 @@
       "id": "AD-1",
       "name": "admin console serves the lock screen",
       "ok": true,
-      "detail": "200 397ms",
+      "detail": "200 37ms",
       "severity": "HIGH"
     },
     {
@@ -163,9 +163,9 @@
     },
     {
       "id": "FS-1",
-      "name": "public read of shop settings allowed (404 = no doc)",
+      "name": "public read of shop settings allowed (200 once configured, 404 before)",
       "ok": true,
-      "detail": "HTTP 404",
+      "detail": "HTTP 200",
       "severity": "HIGH"
     },
     {

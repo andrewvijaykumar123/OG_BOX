@@ -4,7 +4,31 @@
   const mq = matchMedia('(prefers-reduced-motion: reduce)');
   const fine = matchMedia('(hover: hover) and (pointer: fine)');
   const coarse = matchMedia('(pointer: coarse)');
-  const M = { get reduce() { return mq.matches; } };
+
+  /* ---------- Motion preference ----------
+     Sources, in order: ?motion=on|off in the URL (saved), the saved choice, then the device.
+     Data-saver and very small devices start calm; the OS "reduce motion" setting always wins. */
+  let chosen = null;
+  try {
+    const q = new URLSearchParams(location.search).get('motion');
+    if (q === 'on' || q === 'off') { chosen = q; localStorage.setItem('lh.motion', q); }
+    else { const saved = localStorage.getItem('lh.motion'); if (saved === 'on' || saved === 'off') chosen = saved; }
+  } catch (e) { /* storage blocked: fall back to the device */ }
+  const lean = (navigator.connection && navigator.connection.saveData) || (navigator.hardwareConcurrency || 8) <= 2;
+  let motionPref = chosen || (lean ? 'off' : 'on');
+  try { document.documentElement.dataset.motion = motionPref; } catch (e) { /* ignore */ }
+
+  const M = {
+    get reduce() { return motionPref === 'off' || mq.matches; },
+    get motion() { return mq.matches ? 'off' : motionPref; },
+    /* Turn decorative motion on/off at runtime; the choice survives reloads. */
+    setMotion(v) {
+      motionPref = v === 'off' ? 'off' : 'on';
+      try { localStorage.setItem('lh.motion', motionPref); } catch (e) { /* ignore */ }
+      try { document.documentElement.dataset.motion = motionPref; } catch (e) { /* ignore */ }
+      return M.motion;
+    }
+  };
 
   /* ---------- Springs, rendered as CSS linear() easings ---------- */
   const canLinear = typeof CSS !== 'undefined' && CSS.supports && CSS.supports('transition-timing-function', 'linear(0, 1)');

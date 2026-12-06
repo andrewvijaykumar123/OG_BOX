@@ -62,7 +62,7 @@ h1 em{background-image:var(--gold-text);-webkit-background-clip:text;background-
 .btn.primary:hover{box-shadow:0 1rem 2.4rem rgba(255,61,119,.42),inset 0 1px 0 rgba(255,255,255,.4)}
 
 /* breathing live pill */
-.live-pill.up i{animation:pulse 1.8s infinite,ogBreath 2.8s ease-in-out infinite}
+.live-pill.up i{animation:ogBreath 2.8s ease-in-out infinite}
 @keyframes ogBreath{50%{opacity:.5}}
 
 /* marquee tick + selection */

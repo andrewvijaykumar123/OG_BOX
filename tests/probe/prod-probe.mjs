@@ -70,7 +70,7 @@ check('WK-9', 'worker responses are no-store and nosniff', has(junk.headers, 'ca
 
 /* ---------- Firestore rules (anonymous) ---------- */
 const fsChecks = [
-  ['FS-1', 'config/store', 404, 'public read of shop settings allowed (404 = no doc)'],
+  ['FS-1', 'config/store', 'allowed', 'public read of shop settings allowed (200 once configured, 404 before)'],
   ['FS-2', 'orders', 403, 'orders are not listable by the public'],
   ['FS-3', 'mail', 403, 'sent-email log is admin only'],
   ['FS-4', 'reportcfg/recipients', 403, 'report recipients are owner only'],
@@ -78,7 +78,7 @@ const fsChecks = [
 ];
 for (const [id, p, want, why] of fsChecks) {
   const x = await req(`${FS}/${p}?pageSize=1`);
-  check(id, why, want === 404 ? x.status === 404 : x.status === 403, 'HTTP ' + x.status);
+  check(id, why, want === 'allowed' ? (x.status === 200 || x.status === 404) : x.status === 403, 'HTTP ' + x.status);
 }
 
 /* ---------- Firestore rules: unauthenticated writes must all be refused ---------- */

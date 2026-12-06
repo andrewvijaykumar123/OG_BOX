@@ -2,7 +2,7 @@
    tracker light, hero headline wipe, signature reveal. Reduced-motion + fail-safe. */
 (() => {
   'use strict';
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const reduce = !!(window.LHM && window.LHM.reduce) || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const fine = matchMedia('(hover: hover) and (pointer: fine)').matches;
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
