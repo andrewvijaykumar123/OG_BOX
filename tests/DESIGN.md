@@ -52,6 +52,26 @@ Pink is gone from the palette; red/amber are reserved for alerts.
 `motion.js` overwrites the spring values at runtime; the registry in `tests/motion/MOTION.md`
 decides who may animate what.
 
+## Composition (P2)
+
+- **Hero** is a two-column bento: copy left (eyebrow, display headline, lead, CTAs, stats), the isometric cube right as the hero object (`.float-layer`), with a radial halo and a slow ambient drift (`.hero::after`). Below 1080px it stacks, cube first-class at 140–200px.
+- **Dish cards are media-first**: a full-width `.emoji` tile (16/10, 21/9 for bestsellers), then name + diet/bestseller chips, description, then price + stepper. Bestsellers span two grid columns at ≥1300px (`.card.is-best`).
+- **Category rail**: at ≥1280px the chip bar becomes a sticky vertical rail in a 13.5rem column, menu content in the second column.
+- **Signature** stays a scroll-snap rail, now with a right-edge fade so it reads as continuing.
+- **Drawers** are side sheets on desktop and bottom sheets (grab handle, 88dvh cap) below 720px.
+
+## Console (P3)
+
+- **KPI sparklines**: each of *Orders today* and *Sales today* carries a 7-day inline SVG area+line (`last7()` → `spark()`), rendered from the same live order map.
+- **Prep timer ring**: every order card shows a ring whose dash offset is elapsed ÷ target prep time (`LH.getCfg().prep`), coloured by the column status.
+- **Board drag**: picked-up cards lift (scale, rotate, shadow) and columns highlight on hover.
+- Charts stay bar-based with the `ogBarGrow` scale-Y draw; an area chart is the next increment.
+
+## First paint & empty state
+
+- `#menuRoot` ships a `.skeleton-grid` (six shimmer tiles) that is replaced the moment the menu renders — no blank shell.
+- `.empty` carries the box mark above the "nothing matches" message.
+
 ## Rules
 
 1. New component? Take size, radius, shadow and colour from tokens — never literals.
