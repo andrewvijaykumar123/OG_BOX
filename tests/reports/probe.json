@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-06T06:39:30.327Z",
+  "at": "2026-12-06T07:29:35.996Z",
   "headers": {
     "storefront": {
       "content-security-policy": "",
@@ -25,7 +25,7 @@
       "id": "SF-1",
       "name": "storefront serves the app shell",
       "ok": true,
-      "detail": "200 104ms",
+      "detail": "200 95ms",
       "severity": "HIGH"
     },
     {
@@ -53,7 +53,7 @@
       "id": "SF-5",
       "name": "service worker is served and versioned",
       "ok": true,
-      "detail": "200 lh-shell-v7",
+      "detail": "200 lh-shell-v8",
       "severity": "HIGH"
     },
     {
@@ -74,7 +74,7 @@
       "id": "AD-1",
       "name": "admin console serves the lock screen",
       "ok": true,
-      "detail": "200 51ms",
+      "detail": "200 50ms",
       "severity": "HIGH"
     },
     {

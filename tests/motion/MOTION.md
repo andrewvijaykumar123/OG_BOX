@@ -1,0 +1,63 @@
+# OG Box — motion system v2
+
+**One runtime, one owner per property.** `motion.js` (identical in `storefront/` and `admin/`)
+is the only animation engine. `brand.css` holds every brand motion rule. There are no other
+motion layers: `motion-extra.js/css` and `cinematic.js/css` were removed and folded in.
+
+## Rules
+
+1. **CSS owns states** (hover, focus, active, `:popover-open`, scroll-timeline where supported).
+2. **`LHM` owns events** (add to cart, order success, new order, tab change, toasts).
+3. **One writer per element + property.** Long-lived effects call `LHM.own(el, prop)` first;
+   a second caller gets `false` and must back off. Never animate a property that CSS is
+   already transitioning on the same element.
+4. **Compositor only.** `transform`, `opacity`, `clip-path`, `filter`. No layout properties,
+   no `box-shadow` tweening, no infinite `requestAnimationFrame` loops.
+5. **Reduced motion is not optional.** Every effect checks `LHM.reduce`; `brand.css` mirrors it
+   for `prefers-reduced-motion` and `[data-motion="off"]`, and content is never left hidden.
+
+## Registry
+
+| Effect | Owner | Trigger | Properties | Token |
+|---|---|---|---|---|
+| Reveal (cards, categories, signature, hero mask) | `LHM.reveal` | IntersectionObserver + MutationObserver (debounced) | opacity, transform, clip-path | `--expo` |
+| Card tilt + spotlight | `LHM.tilt` | pointermove (fine pointers) | `--mx/--my/--rx/--ry` | `.25s` |
+| Scroll progress | `LHM.progress` → `#ogprogress` | CSS scroll-timeline, else rAF | transform | — |
+| Count-up | `LHM.count` | IO + rAF once per element | text | 1100 ms |
+| Fly to cart | `LHM.fly` | add to cart | transform, opacity | 620–950 ms |
+| Cart land | `LHM.sequence('cart-land')` | fly finished | transform | 700 ms |
+| Order success | `LHM.sequence('celebrate')` | confirmation dialog opens | transform, canvas particles | ~1.4 s |
+| New order (console) | `LHM.sequence('arrive')` | board render, once per id | transform, opacity | spring |
+| Board reorder | `LHM.flip` | render | transform (composite add) | `--spring-glide` |
+| Tab change | `LHM.sequence('tab')` | nav | transform, opacity | `--spring-snap` |
+| Toasts | `LHM.dismiss` + `LHM.flip` | timeout / close | transform, opacity | 300 ms |
+| Press feedback | ink ripple (pointerdown) + `:active` scale | pointerdown | transform, opacity | 650 ms |
+| Theme + console wipe | `LHM.wipe` | theme toggle, unlock | clip-path | 700 ms |
+| Splash | `LHM` (once per session) | first load | opacity | 800 ms |
+| Hero levitation | `LHM.parallax` | pointermove + scroll (rAF-throttled) | transform, opacity | — |
+| Status pulse / tracker flow | `brand.css` | CSS | transform, opacity, background-position | 1.8–2.4 s |
+
+## Removed duplicates (why v2 exists)
+
+| Duplicate | Was |
+|---|---|
+| Two fly-to-cart animations | `app.js flyTo` + `cinematic.js flyToCart` → two glyphs per add |
+| Two count-ups | `app.js` rAF + `cinematic.js` IO writing the same `[data-count]` |
+| Two tilt writers | `app.js` (px) + `motion-extra.js` (%) on the same custom properties |
+| Two scroll progress drivers | `box.js` rAF + `luxe.css` scroll-timeline |
+| Five reveal systems | `.reveal/.in`, `.cat/.og-in`, `.signature/.og-in`, `.card.reveal` timeline, hero wipe |
+| Four pulse loops | `pulse`, `pulse2`, `ogBreath`, `cxBeat` |
+| Four sheens | button sweep, `og-shimmer`, `cxSheen`, board `.arrive` sweep |
+| Tracker rule conflict | `cinematic.css` vs `luxe.css` on `.tracker .st.done::before` |
+| Triple tab enter | `.tab.on` keyframe + `LHM.rise` + `LHM.stagger` |
+| Quadruple celebration | modal transition + `og-pop` + cube spin + confetti |
+| Four pointer followers | cursor box (forever rAF), magnetic pull, hero parallax, tilt ×2 |
+
+## Verifying
+
+```powershell
+node tests\motion\smoke.mjs        # local: one progress bar, one fly per add, brand tokens, reduced motion
+node admin\mailer\test.js          # unit
+node admin\worker\test.js          # worker
+node tests\a11y\axe-audit.mjs https://ogbox.pages.dev/ https://ogbox-admin.pages.dev/
+```

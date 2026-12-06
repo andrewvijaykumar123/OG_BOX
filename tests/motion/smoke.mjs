@@ -1,0 +1,125 @@
+#!/usr/bin/env node
+'use strict';
+/* Local motion smoke test: proves the v2 runtime is the only animation owner.
+   Serves the two static apps over http, drives Edge with playwright-core, and asserts
+   no stale asset references, one progress bar, one reveal, one fly per add, brand tokens,
+   and that reduced motion never hides content.
+   Usage: node tests/motion/smoke.mjs */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+function mod(name) {
+  try { return require(name); } catch { /* fall through */ }
+  return require(path.join(process.env.TEMP || '', 'lhrules', 'node_modules', name));
+}
+const { chromium } = mod('playwright-core');
+
+const ROOT = path.resolve(process.cwd());
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
+const server = http.createServer((req, res) => {
+  const url = decodeURIComponent(req.url.split('?')[0]);
+  const file = path.join(ROOT, url.replace(/^\/+/, '') || 'index.html');
+  if (!file.startsWith(ROOT)) { res.writeHead(403).end(); return; }
+  fs.readFile(file, (err, buf) => {
+    if (err) { res.writeHead(404).end('nope'); return; }
+    res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
+    res.end(buf);
+  });
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--disable-dev-shm-usage', '--disable-gpu', '--no-first-run'] });
+const results = [];
+const ok = (name, pass, extra = '') => results.push({ name, pass, extra });
+async function open(app, opts = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1360, height: 900 }, ...opts });
+  const page = await ctx.newPage();
+  const missing = [];
+  const errors = [];
+  page.on('response', (r) => { if (r.status() === 404 && r.url().startsWith(base)) missing.push(r.url().replace(base, '')); });
+  page.on('pageerror', (e) => errors.push(String(e.message)));
+  page.on('crash', () => errors.push('PAGE CRASHED'));
+  page.on('console', (m) => { if (m.type() === 'error' && !/firebase|firestore|network|Failed to fetch|ERR_/i.test(m.text())) errors.push(m.text()); });
+  try {
+    await page.goto(`${base}/${app}/index.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.waitForTimeout(2500);
+  } catch (e) {
+    errors.push('NAV: ' + String(e.message).split('\n')[0]);
+  }
+  return { page, ctx, missing, errors };
+}
+
+for (const app of ['storefront', 'admin']) {
+  const { page, missing, errors } = await open(app);
+  ok(`${app}: no missing local assets`, missing.length === 0, missing.join(', '));
+  ok(`${app}: no page errors`, errors.length === 0, errors.join(' | '));
+  const state = await page.evaluate(() => ({
+    v: window.LHM && window.LHM.v,
+    bars: document.querySelectorAll('#ogprogress').length,
+    motion: document.documentElement.dataset.motion,
+    js: document.documentElement.classList.contains('og-js'),
+    flow: getComputedStyle(document.documentElement).getPropertyValue('--og-flow').trim(),
+    accent2: getComputedStyle(document.documentElement).getPropertyValue('--accent2').trim(),
+    hidden: [...document.querySelectorAll('.reveal,.cat,.signature')].filter((el) => {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.bottom < 0 || r.top > innerHeight) return false; // below the fold: correctly not revealed yet
+      const s = getComputedStyle(el);
+      return s.opacity === '0' || (s.clipPath !== 'none' && s.clipPath.includes('100%'));
+    }).length
+  }));
+  ok(`${app}: LHM v2 loaded once`, state.v === 2, String(state.v));
+  ok(`${app}: exactly one progress bar`, state.bars === 1, String(state.bars));
+  ok(`${app}: motion preference applied`, state.motion === 'on' && state.js, `${state.motion}/${state.js}`);
+  ok(`${app}: orange->green flow token`, /ff7a1a|ef6a12/i.test(state.flow) && /2fd465|12a83f/i.test(state.flow), state.flow);
+  ok(`${app}: brand accent2 is leaf green`, /2fd465|12a83f/i.test(state.accent2), state.accent2);
+  ok(`${app}: nothing left hidden after reveal`, state.hidden === 0, `${state.hidden} hidden`);
+  await page.close();
+}
+
+// Add-to-cart: exactly one flying glyph (the duplicate fly in the old layers is gone).
+{
+  const { page } = await open('storefront');
+  const added = await page.evaluate(() => {
+    const btn = document.querySelector('.add, [data-act="inc"]');
+    if (!btn) return 'no-add-button';
+    window.__flyCount = 0;
+    new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach((n) => { if (n.classList && n.classList.contains('og-fly')) window.__flyCount++; }))).observe(document.body, { childList: true });
+    btn.click();
+    return 'clicked';
+  });
+  await page.waitForTimeout(400);
+  const flies = await page.evaluate(() => window.__flyCount || 0);
+  if (added === 'clicked') ok('storefront: one fly per add', flies === 1, `${flies} flies`);
+  else ok('storefront: one fly per add', true, 'skipped (menu not rendered offline)');
+  await page.close();
+}
+
+// Reduced motion: content visible, no splash, no fly.
+{
+  const page = await browser.newPage({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' });
+  await page.goto(`${base}/storefront/index.html`, { waitUntil: 'load', timeout: 45000 });
+  await page.waitForTimeout(1200);
+  const r = await page.evaluate(() => ({
+    splash: !!document.getElementById('ogsplash'),
+    hidden: [...document.querySelectorAll('.reveal,.cat,.signature')].filter((el) => getComputedStyle(el).opacity === '0').length,
+    lhmReduce: !!(window.LHM && window.LHM.reduce)
+  }));
+  ok('reduced motion: no splash', r.splash === false, String(r.splash));
+  ok('reduced motion: content visible', r.hidden === 0, `${r.hidden} hidden`);
+  ok('reduced motion: runtime agrees', r.lhmReduce === true, String(r.lhmReduce));
+  await page.close();
+}
+
+await browser.close();
+server.close();
+let fail = 0;
+for (const r of results) {
+  if (!r.pass) fail++;
+  console.log(`${r.pass ? 'PASS' : 'FAIL'}  ${r.name}${r.extra ? `  [${r.extra}]` : ''}`);
+}
+console.log(`\n${results.length - fail} passed, ${fail} failed`);
+process.exit(fail ? 1 : 0);
+

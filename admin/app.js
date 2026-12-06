@@ -151,7 +151,7 @@
     // Unlocking opens the console as a circle growing out of the laurel.
     if (from) {
       const x = from.left + from.width / 2, y = from.top + from.height / 2;
-      LHM.play($('#app'), [{ clipPath: `circle(0px at ${x}px ${y}px)` }, { clipPath: `circle(${Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y))}px at ${x}px ${y}px)` }], { duration: 900, easing: LHM.EXPO });
+      LHM.wipe($('#app'), x, y);
       LHM.haptic([10, 40, 18]);
     }
     addEventListener('resize', moveInk, { passive: true });
@@ -810,10 +810,7 @@
       const id = c.dataset.id;
       if (celebrated.has(id) || !c.offsetParent) return;
       celebrated.add(id);
-      c.classList.add('arrive');
-      LHM.play(c, [{ transform: 'translateY(-3.5rem) scale(.82) rotate(-3deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { spring: 'bounce' });
-      setTimeout(() => { if (c.isConnected) LHM.burstAt(c, { count: 34, speed: 7, size: 3, life: 48 }); }, 260);
-      LHM.haptic([30, 50, 30]);
+      LHM.sequence('arrive', c);
     });
   }
   function paintBoard() {

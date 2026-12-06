@@ -1,0 +1,83 @@
+/* OG Box — brand motion layer v2 (single owner). Replaces motion-extra.css + cinematic.css.
+   Tokens, the one reveal, tilt, splash, fly, flow/sweep, tracker flow, progress, bars.
+   Every animation here animates transform/opacity only, and all of them stop for
+   reduced motion (OS setting) or when the user turns motion off ([data-motion="off"]). */
+:root{
+  --og-cream:#f7ecdc;--og-ink:#171310;
+  --og-orange:#ff7a1a;--og-ember:#f4511e;--og-leaf:#2fd465;--og-leaf-deep:#00a844;
+  --og-flow:linear-gradient(100deg,var(--og-orange) 0%,var(--og-leaf) 100%);
+  --dur-1:.16s;--dur-2:.26s;--dur-3:.42s;--dur-4:.7s;
+}
+[data-theme=light]{--og-flow:linear-gradient(100deg,#ef6a12 0%,#12a83f 100%)}
+
+/* ---------- 1. Reveal: one mechanism, driven by motion.js ---------- */
+.og-js .cat{opacity:0;transform:translateY(1.4rem)}
+.og-js .cat.in{opacity:1;transform:none;transition:opacity .6s var(--expo,cubic-bezier(.16,1,.3,1)),transform .6s var(--expo,cubic-bezier(.16,1,.3,1))}
+.og-js .cat.in .card{animation:ogRise .62s var(--expo,cubic-bezier(.16,1,.3,1)) both}
+.og-js .cat.in .card:nth-child(2){animation-delay:.05s}
+.og-js .cat.in .card:nth-child(3){animation-delay:.1s}
+.og-js .cat.in .card:nth-child(4){animation-delay:.15s}
+.og-js .cat.in .card:nth-child(5){animation-delay:.2s}
+.og-js .cat.in .card:nth-child(6){animation-delay:.25s}
+@keyframes ogRise{from{opacity:0;transform:translateY(1rem) scale(.98)}to{opacity:1;transform:none}}
+
+.og-js .signature{opacity:0;transform:translateY(1.5rem);transition:opacity .7s var(--expo,cubic-bezier(.16,1,.3,1)),transform .7s var(--expo,cubic-bezier(.16,1,.3,1))}
+.og-js .signature.in{opacity:1;transform:none}
+
+/* Hero headline rises out of a mask (the one masked reveal) */
+.og-js .hero h1.reveal{clip-path:inset(0 100% 0 0)}
+.og-js .hero h1.reveal.in{clip-path:inset(0 0 0 0);transition:clip-path .9s var(--expo,cubic-bezier(.16,1,.3,1))}
+
+/* ---------- 2. Card tilt (fine pointers only; one writer in motion.js) ---------- */
+@media (hover:hover) and (pointer:fine){
+  .card{transform:perspective(1000px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transform-style:preserve-3d;transition:transform .25s cubic-bezier(.22,.8,.24,1),box-shadow .4s}
+  .card:hover{transform:perspective(1000px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg)) translateY(-5px)}
+}
+
+/* ---------- 3. Launch splash (cube assembles once per session) ---------- */
+#ogsplash{position:fixed;inset:0;z-index:300;display:grid;place-items:center;background:var(--bg,#0b0b0f);transition:opacity .5s var(--expo,cubic-bezier(.16,1,.3,1)),visibility .5s}
+#ogsplash.hide{opacity:0;visibility:hidden}
+#ogsplash .lbl{margin-top:1.1rem;font-family:var(--mono,monospace);letter-spacing:.32em;text-transform:uppercase;font-size:.72rem;color:var(--accent);text-align:center}
+
+/* ---------- 4. Fly-to-target (one implementation, used by cart and checkout) ---------- */
+.og-fly{position:fixed;z-index:210;pointer-events:none;line-height:1;filter:drop-shadow(0 8px 14px rgba(0,0,0,.4));will-change:transform,opacity}
+
+/* ---------- 5. Brand flow + the one sweep ---------- */
+.og-flow{background-image:var(--og-flow)}
+@keyframes ogFlow{to{background-position:200% 0}}
+.tracker .st.done::before{background:var(--og-flow);background-size:200% 100%;animation:ogFlow 2.4s linear infinite}
+.og-sweep{position:relative;overflow:hidden}
+.og-sweep::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.18) 50%,transparent 70%);transform:translateX(-120%);transition:transform .9s var(--expo,cubic-bezier(.16,1,.3,1))}
+.og-sweep:hover::after{transform:translateX(120%)}
+
+/* ---------- 6. Numbers and bars ---------- */
+.bars .bar-col>div{transform-origin:bottom;animation:ogBarGrow .7s var(--expo,cubic-bezier(.16,1,.3,1)) both}
+@keyframes ogBarGrow{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+
+/* ---------- 7. Scroll progress: one bar, CSS scroll-timeline where available ---------- */
+#ogprogress{position:fixed;left:0;top:0;height:3px;width:100%;z-index:200;transform:scaleX(0);transform-origin:0 50%;background:var(--og-flow);box-shadow:0 0 12px rgba(255,122,26,.45);pointer-events:none}
+@supports (animation-timeline:scroll()){
+  #ogprogress{animation:ogGrow linear both;animation-timeline:scroll(root block)}
+  @keyframes ogGrow{to{transform:scaleX(1)}}
+}
+
+/* ---------- 8. Motion off: respect the OS setting and the saved choice ---------- */
+@media (prefers-reduced-motion:reduce){
+  .og-js .cat,.signature,.hero h1.reveal{opacity:1!important;transform:none!important;clip-path:none!important;transition:none!important}
+  .card,.card:hover{transform:none!important}
+  .bars .bar-col>div,#ogsplash,.og-fly{animation:none!important}
+  #ogsplash{display:none!important}
+  .tracker .st.done::before{animation:none}
+  #ogprogress{animation:none;transition:none}
+  .og-sweep::after{display:none}
+}
+html[data-motion="off"] .og-js .cat,
+html[data-motion="off"] .signature,
+html[data-motion="off"] .hero h1.reveal{opacity:1!important;transform:none!important;clip-path:none!important;transition:none!important}
+html[data-motion="off"] .card,
+html[data-motion="off"] .card:hover{transform:none!important}
+html[data-motion="off"] .bars .bar-col>div,
+html[data-motion="off"] .og-fly,
+html[data-motion="off"] #ogsplash{animation:none!important}
+html[data-motion="off"] #ogsplash{display:none!important}
+html[data-motion="off"] .tracker .st.done::before{animation:none}

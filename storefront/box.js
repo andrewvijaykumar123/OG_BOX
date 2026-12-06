@@ -1,6 +1,6 @@
-/* OG Box — motion & identity helper (identical in storefront & admin).
-   Adds the signature 3D box, scroll progress, card spotlight and topbar state.
-   All effects are additive, guarded, and respect prefers-reduced-motion. */
+/* OG Box — identity helper (identical in storefront & admin).
+   Mounts the signature 3D box and keeps the topbar edge state. Scroll progress is owned
+   by motion.js (one bar, one loop), so it is not duplicated here. */
 (() => {
   'use strict';
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -22,41 +22,14 @@
   }
 
   window.OGBOX = window.OGBOX || {};
-  window.OGBOX.open = (x, y) => {
+  // The cube opens on its own; the celebration sequence (motion.js) supplies the confetti once.
+  window.OGBOX.open = () => {
     const cube = document.querySelector('.float-layer .cube');
     if (cube && !reduce) {
       cube.classList.remove('open'); void cube.offsetWidth; cube.classList.add('open');
       setTimeout(() => cube.classList.remove('open'), 1400);
     }
-    try { if (window.LHM && LHM.confetti) LHM.confetti(x, y); } catch (e) { /* ignore */ }
   };
-
-  function progress() {
-    let el = document.getElementById('ogprogress');
-    if (!el) { el = document.createElement('div'); el.id = 'ogprogress'; document.body.appendChild(el); }
-    const doc = document.documentElement;
-    let raf = 0;
-    const draw = () => {
-      raf = 0;
-      const max = doc.scrollHeight - doc.clientHeight;
-      el.style.transform = 'scaleX(' + (max > 0 ? Math.min(1, doc.scrollTop / max) : 0) + ')';
-    };
-    const on = () => { if (!raf) raf = requestAnimationFrame(draw); };
-    addEventListener('scroll', on, { passive: true });
-    addEventListener('resize', on, { passive: true });
-    draw();
-  }
-
-  function spotlight() {
-    if (matchMedia('(hover: none)').matches) return;
-    document.addEventListener('pointermove', (e) => {
-      const el = e.target && e.target.closest && e.target.closest('.card');
-      if (!el) return;
-      const r = el.getBoundingClientRect();
-      el.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100).toFixed(1) + '%');
-      el.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100).toFixed(1) + '%');
-    }, { passive: true });
-  }
 
   function topbar() {
     const tb = document.getElementById('topbar');
@@ -66,7 +39,7 @@
     on();
   }
 
-  function init() { mountBox(); progress(); spotlight(); topbar(); }
+  function init() { mountBox(); topbar(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
 })();

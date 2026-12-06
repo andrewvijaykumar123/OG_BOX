@@ -2,7 +2,7 @@
 :root{
   --bg:#07070c;--bg2:#0d0d15;--card:#12121c;--card2:#1a1a28;
   --line:rgba(255,106,61,.16);--line2:rgba(255,106,61,.36);--tint:rgba(255,106,61,.12);
-  --text:#f5f1ea;--muted:#9a97a8;--accent:#ff6a3d;--accent2:#ff3d77;--gold-hi:#ffb199;--on-gold:#1a0c08;
+  --text:#f5f1ea;--muted:#9a97a8;--accent:#ff6a3d;--accent2:#2fd465;--gold-hi:#ffb199;--on-gold:#1a0c08;
   --energy:#e8ff5a;--mono:ui-monospace,SFMono-Regular,'Cascadia Mono',Consolas,monospace;
   --glass:rgba(7,7,12,.82);--ogglow:0 0 0 1px rgba(255,106,61,.10),0 20px 55px rgba(0,0,0,.5);
   color-scheme:dark;
@@ -10,7 +10,7 @@
 [data-theme=light]{
   --bg:#faf8f4;--bg2:#f0ece4;--card:#ffffff;--card2:#f4f0e9;
   --line:rgba(20,18,28,.12);--line2:rgba(20,18,28,.26);--tint:rgba(224,80,42,.10);
-  --text:#161320;--muted:#5f5a6b;--accent:#e0502a;--accent2:#c02a55;--gold-hi:#ff6a3d;--on-gold:#ffffff;
+  --text:#161320;--muted:#5f5a6b;--accent:#e0502a;--accent2:#12a83f;--gold-hi:#ff6a3d;--on-gold:#ffffff;
   --glass:rgba(250,248,244,.86);--ogglow:0 0 0 1px rgba(20,18,28,.06),0 14px 38px rgba(20,18,28,.10);
   color-scheme:light;
 }
@@ -61,9 +61,7 @@ h1 em{background-image:var(--gold-text);-webkit-background-clip:text;background-
 .btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2))}
 .btn.primary:hover{box-shadow:0 1rem 2.4rem rgba(255,61,119,.42),inset 0 1px 0 rgba(255,255,255,.4)}
 
-/* breathing live pill */
-.live-pill.up i{animation:ogBreath 2.8s ease-in-out infinite}
-@keyframes ogBreath{50%{opacity:.5}}
+/* breathing live pill is owned by brand.css/styles.css (one pulse) */
 
 /* marquee tick + selection */
 .marquee span::before{color:var(--accent2)}
@@ -74,7 +72,6 @@ h1 em{background-image:var(--gold-text);-webkit-background-clip:text;background-
 .sig-eyebrow::after{content:"";position:absolute;left:0;bottom:-.35rem;width:2.5rem;height:1px;background:var(--accent);animation:ogLine 2.4s ease-in-out infinite alternate}
 @keyframes ogLine{to{width:5rem}}
 
-/* shimmer utility */
-.og-shimmer{background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.12) 50%,transparent 70%);background-size:200% 100%;animation:shimmer 1.6s linear infinite}
+/* shimmer utility is the single .og-sweep in brand.css */
 
 @media (prefers-reduced-motion: reduce){.ogbox3d .cube{animation:none}#ogprogress{transition:none}.sig-eyebrow::after{animation:none}}

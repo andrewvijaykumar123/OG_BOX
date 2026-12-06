@@ -1,9 +1,15 @@
-/* OG Box motion kit: springs, FLIP layout glides, particle bursts and haptics. Identical in the storefront and the admin console. */
+/* OG Box — motion runtime v2. The ONLY animation engine: one owner per element/property.
+   Springs, FLIP, particles, fly-to-target, reveal, count-up, scroll progress, wipes,
+   named sequences (celebrate / arrive / tab / cart-land), splash, tilt, parallax, press.
+   Reduced motion and the saved motion preference are honoured everywhere. */
 (() => {
   'use strict';
+  if (window.LHM && window.LHM.v === 2) return; // never initialise twice
   const mq = matchMedia('(prefers-reduced-motion: reduce)');
   const fine = matchMedia('(hover: hover) and (pointer: fine)');
   const coarse = matchMedia('(pointer: coarse)');
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 
   /* ---------- Motion preference ----------
      Sources, in order: ?motion=on|off in the URL (saved), the saved choice, then the device.
@@ -17,8 +23,10 @@
   const lean = (navigator.connection && navigator.connection.saveData) || (navigator.hardwareConcurrency || 8) <= 2;
   let motionPref = chosen || (lean ? 'off' : 'on');
   try { document.documentElement.dataset.motion = motionPref; } catch (e) { /* ignore */ }
+  document.documentElement.classList.add('og-js');
 
   const M = {
+    v: 2,
     get reduce() { return motionPref === 'off' || mq.matches; },
     get motion() { return mq.matches ? 'off' : motionPref; },
     /* Turn decorative motion on/off at runtime; the choice survives reloads. */
@@ -29,6 +37,20 @@
       return M.motion;
     }
   };
+
+  /* ---------- Ownership registry: one writer per element + property ----------
+     Any long-lived effect claims its property first. A second effect asking for the same
+     element/property gets false and backs off, so nothing animates twice. */
+  const claims = new WeakMap();
+  M.own = (el, prop) => {
+    if (!el) return false;
+    let set = claims.get(el);
+    if (!set) { set = new Set(); claims.set(el, set); }
+    if (set.has(prop)) return false;
+    set.add(prop);
+    return true;
+  };
+  M.release = (el, prop) => { const set = el && claims.get(el); if (set) set.delete(prop); };
 
   /* ---------- Springs, rendered as CSS linear() easings ---------- */
   const canLinear = typeof CSS !== 'undefined' && CSS.supports && CSS.supports('transition-timing-function', 'linear(0, 1)');
@@ -89,9 +111,12 @@
     return { entered, moved };
   };
 
-  /* ---------- Particles: one shared canvas, one animation loop, nothing left running ---------- */
+  /* ---------- Particles: one shared canvas, one loop, nothing left running ----------
+     kind 'spark' = glowing dots, 'confetti' = tumbling leaf, 'droplet' = splash,
+     'steam' = soft rising wisps. */
   let cv = null, cx = null, parts = [], looping = false;
-  const GOLD = ['#ffb199', '#ff6a3d', '#ff3d77', '#f4ece0', '#ff9d7a'];
+  const GOLD = ['#ffb199', '#ff7a1a', '#ff3d77', '#f7ecdc', '#ff9d7a'];
+  const LEAF = ['#ff7a1a', '#ffb199', '#2fd465', '#a7f3c4', '#f7ecdc'];
   function canvas() {
     if (cv) return cx;
     cv = document.createElement('canvas');
@@ -109,21 +134,30 @@
     parts = parts.filter((p) => --p.life > 0);
     parts.forEach((p) => {
       p.vx *= p.drag; p.vy = p.vy * p.drag + p.g; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      const t = p.life / p.max;
+      if (p.kind === 'steam') {
+        cx.globalAlpha = 0.42 * t;
+        cx.fillStyle = p.c;
+        cx.beginPath();
+        cx.arc(p.x + Math.sin(p.life / 9) * 7, p.y, p.s * (1.2 + (1 - t) * 2.6), 0, 6.283);
+        cx.fill();
+        return;
+      }
       cx.globalAlpha = Math.min(1, p.life / 18);
       cx.fillStyle = p.c;
-      if (p.kind === 'spark') { cx.beginPath(); cx.arc(p.x, p.y, p.s * (p.life / p.max), 0, 6.283); cx.fill(); }
+      if (p.kind === 'spark') { cx.beginPath(); cx.arc(p.x, p.y, p.s * t, 0, 6.283); cx.fill(); }
+      else if (p.kind === 'droplet') { cx.beginPath(); cx.ellipse(p.x, p.y, p.s * 0.55 * t, p.s * 1.15 * t, p.r, 0, 6.283); cx.fill(); }
       else { cx.save(); cx.translate(p.x, p.y); cx.rotate(p.r); cx.scale(1, Math.cos(p.r * 2)); cx.fillRect(-p.s / 2, -p.s / 3, p.s, p.s * 0.66); cx.restore(); }
     });
     cx.globalAlpha = 1;
     if (parts.length) requestAnimationFrame(frame);
     else { looping = false; cx.clearRect(0, 0, innerWidth, innerHeight); }
   }
-  // kind 'spark' = soft glowing dots; 'confetti' = tumbling gold leaf.
   M.burst = (x, y, o = {}) => {
     if (M.reduce || document.visibilityState !== 'visible') return;
     canvas();
     const n = Math.min(o.count || 18, 160 - parts.length);
-    const colors = o.colors || GOLD;
+    const colors = o.colors || (o.kind === 'steam' ? ['#f7ecdc', '#e9dcc6'] : o.leaf ? LEAF : GOLD);
     for (let i = 0; i < n; i++) {
       const a = (o.angle ?? -Math.PI / 2) + (Math.random() - 0.5) * (o.spread ?? Math.PI * 2);
       const v = (o.speed || 6) * (0.45 + Math.random() * 0.75);
@@ -134,9 +168,194 @@
   };
   M.burstAt = (el, o) => { if (!el) return; const r = el.getBoundingClientRect(); M.burst(r.left + r.width / 2, r.top + r.height / 2, o); };
   M.confetti = (x = innerWidth / 2, y = innerHeight * 0.38) => {
-    M.burst(x, y, { kind: 'confetti', count: 90, speed: 15, spread: Math.PI * 1.1, gravity: 0.32, drag: 0.965, size: 9, life: 120 });
-    M.burst(x, y, { count: 30, speed: 9, gravity: 0.05, size: 3.2, life: 50 });
+    M.burst(x, y, { kind: 'confetti', count: 90, speed: 15, spread: Math.PI * 1.1, gravity: 0.32, drag: 0.965, size: 9, life: 120, leaf: true });
+    M.burst(x, y, { count: 30, speed: 9, gravity: 0.05, size: 3.2, life: 50, leaf: true });
   };
+  // Brand motifs from the logo: a splash of droplets, and steam rising off a hot dish.
+  M.splashAt = (el) => M.burstAt(el, { kind: 'droplet', count: 16, speed: 6.5, spread: Math.PI * 0.9, gravity: 0.3, size: 3.4, life: 44, leaf: true });
+  M.steamAt = (el) => M.burstAt(el, { kind: 'steam', count: 10, speed: 1.1, spread: Math.PI * 0.5, gravity: -0.05, drag: 0.99, size: 5, life: 90 });
+
+  /* ---------- Fly to target: the ONE fly (cart adds and the checkout hand-off) ----------
+     Accepts an element or a DOMRect as either end, so callers can measure first. */
+  const flying = new WeakSet();
+  M.fly = (from, to, opts = {}) => {
+    if (M.reduce || !from || !to) return null;
+    const srcEl = from.nodeType ? from : null;
+    if (srcEl && flying.has(srcEl)) return null;
+    const a = srcEl ? srcEl.getBoundingClientRect() : from;
+    const b = typeof to.getBoundingClientRect === 'function' ? to.getBoundingClientRect() : to;
+    if (!a || !a.width || !b || !b.width) return null;
+    if (srcEl) { flying.add(srcEl); setTimeout(() => flying.delete(srcEl), 900); }
+    const label = (opts.label || (srcEl ? srcEl.textContent || '' : '')).trim().slice(0, 2) || '📦';
+    const el = document.createElement('div');
+    el.className = 'og-fly';
+    el.setAttribute('aria-hidden', 'true');
+    const inner = document.createElement('span');
+    inner.style.display = 'inline-block';
+    inner.textContent = label;
+    el.appendChild(inner);
+    el.style.left = `${a.left + a.width / 2}px`;
+    el.style.top = `${a.top + a.height / 2}px`;
+    el.style.fontSize = `${Math.min(a.width || 34, 40)}px`;
+    document.body.appendChild(el);
+    const dx = b.left + b.width / 2 - (a.left + a.width / 2);
+    const dy = b.top + b.height / 2 - (a.top + a.height / 2);
+    const lift = Math.min(-70, dy * 0.35 - 110);
+    const ms = Math.min(950, 620 + Math.hypot(dx, dy) * 0.25);
+    if (opts.burst !== false) M.burst(a.left + a.width / 2, a.top + a.height / 2, { count: 10, speed: 3.6, size: 2.2, life: 28 });
+    el.animate([{ transform: 'translate(-50%,-50%)' }, { transform: `translate(calc(-50% + ${dx}px),-50%)` }], { duration: ms, easing: 'cubic-bezier(.35,0,.65,1)', fill: 'forwards' });
+    const anim = inner.animate([
+      { transform: 'translateY(0) scale(.5) rotate(0deg)', opacity: 0, easing: 'cubic-bezier(.15,.7,.35,1)' },
+      { transform: `translateY(${lift}px) scale(1.5) rotate(-14deg)`, opacity: 1, offset: 0.4, easing: 'cubic-bezier(.65,0,.9,.45)' },
+      { transform: `translateY(${dy}px) scale(.3) rotate(32deg)`, opacity: 0.7 }
+    ], { duration: ms, fill: 'forwards' });
+    const land = () => { el.remove(); M.sequence('cart-land', toEl); };
+    anim.finished.then(land, land);
+    return anim;
+  };
+
+  /* ---------- Reveal: the ONE scroll-reveal (cards, categories, signature, [data-reveal]) ---------- */
+  let ro = null, revealSafe = 0;
+  const REVEAL = '.reveal:not(.in),.cat:not(.in),.signature:not(.in),[data-reveal]:not(.in)';
+  M.reveal = (scope = document) => {
+    const els = $$(REVEAL, scope);
+    if (els.length) {
+      if (M.reduce || !('IntersectionObserver' in window)) { els.forEach((el) => el.classList.add('in')); }
+      else {
+        if (!ro) ro = new IntersectionObserver((es) => es.forEach((en) => { if (!en.isIntersecting) return; en.target.classList.add('in'); ro.unobserve(en.target); }), { rootMargin: '0px 0px -6% 0px', threshold: 0.06 });
+        els.forEach((el) => { if (M.own(el, 'reveal')) ro.observe(el); });
+      }
+    }
+    if (!M._mo && 'MutationObserver' in window && document.body) {
+      let t = 0;
+      M._mo = new MutationObserver(() => { clearTimeout(t); t = setTimeout(() => M.reveal(), 120); });
+      M._mo.observe(document.body, { childList: true, subtree: true });
+    }
+    clearTimeout(revealSafe);
+    revealSafe = setTimeout(() => $$(REVEAL).forEach((el) => el.classList.add('in')), 2600);
+  };
+
+  /* ---------- Count-up: the ONE number animation ---------- */
+  M.count = (el, ms = 1100) => {
+    if (!el) return;
+    const to = Number(el.dataset.count) || 0;
+    if (el.dataset.counted) { if (el.textContent !== String(to)) el.textContent = String(to); return; }
+    el.dataset.counted = '1';
+    if (M.reduce || !M.own(el, 'count')) { el.textContent = String(to); return; }
+    const t0 = performance.now();
+    const step = (t) => { const p = Math.min(1, (t - t0) / ms); el.textContent = String(Math.round(to * (1 - Math.pow(1 - p, 3)))); if (p < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  };
+  M.countAll = (scope = document) => $$('[data-count]', scope).forEach((el) => M.count(el));
+
+  /* ---------- Scroll progress: one bar, CSS scroll-timeline where possible ---------- */
+  M.progress = () => {
+    if (!M.own(document.documentElement, 'progress')) return;
+    let el = document.getElementById('ogprogress');
+    if (!el) { el = document.createElement('div'); el.id = 'ogprogress'; el.setAttribute('aria-hidden', 'true'); document.body.appendChild(el); }
+    if (typeof CSS !== 'undefined' && CSS.supports && CSS.supports('animation-timeline', 'scroll()')) return; // brand.css owns it
+    let raf = 0;
+    const draw = () => { raf = 0; const d = document.documentElement; const max = d.scrollHeight - d.clientHeight; el.style.transform = `scaleX(${max > 0 ? Math.min(1, d.scrollTop / max) : 0})`; };
+    const on = () => { if (!raf) raf = requestAnimationFrame(draw); };
+    addEventListener('scroll', on, { passive: true });
+    addEventListener('resize', on, { passive: true });
+    draw();
+  };
+
+  /* ---------- Tilt + spotlight: one pointer writer for --mx/--my/--rx/--ry ---------- */
+  M.tilt = () => {
+    if (M.reduce || !fine.matches || !M.own(document.documentElement, 'tilt')) return;
+    let cur = null;
+    document.addEventListener('pointermove', (e) => {
+      const card = e.target.closest && e.target.closest('.card');
+      if (card !== cur) {
+        if (cur) { cur.style.removeProperty('--rx'); cur.style.removeProperty('--ry'); }
+        cur = card;
+      }
+      if (!card) return;
+      const r = card.getBoundingClientRect();
+      card.style.setProperty('--mx', `${(e.clientX - r.left).toFixed(1)}px`);
+      card.style.setProperty('--my', `${(e.clientY - r.top).toFixed(1)}px`);
+      card.style.setProperty('--ry', `${(((e.clientX - r.left) / r.width - 0.5) * 7).toFixed(2)}deg`);
+      card.style.setProperty('--rx', `${(-((e.clientY - r.top) / r.height - 0.5) * 7).toFixed(2)}deg`);
+    }, { passive: true });
+    document.addEventListener('pointerout', (e) => {
+      const card = e.target.closest && e.target.closest('.card');
+      if (card && !card.contains(e.relatedTarget)) { card.style.removeProperty('--rx'); card.style.removeProperty('--ry'); }
+    }, { passive: true });
+  };
+
+  /* ---------- Hero box: levitation parallax, one loop ---------- */
+  M.parallax = () => {
+    const box = $('.float-layer .ogbox3d');
+    if (!box || M.reduce || !M.own(box, 'parallax')) return;
+    let raf = 0, px = 0, py = 0;
+    const draw = () => {
+      raf = 0;
+      box.style.transform = `translate3d(${(px * 16).toFixed(1)}px,${(py * 12).toFixed(1)}px,0)`;
+      box.style.opacity = String(Math.max(0.35, 0.92 - window.scrollY / 900));
+    };
+    addEventListener('pointermove', (e) => { px = e.clientX / innerWidth - 0.5; py = e.clientY / innerHeight - 0.5; if (!raf) raf = requestAnimationFrame(draw); }, { passive: true });
+    addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(draw); }, { passive: true });
+    draw();
+  };
+
+  /* ---------- Wipe: the ONE circle transition (theme toggle and console tab change) ---------- */
+  M.wipe = (target, x, y, mutate) => {
+    const el = target || document.documentElement;
+    if (M.reduce) { if (mutate) mutate(); return null; }
+    const cx = x ?? innerWidth / 2, cy = y ?? innerHeight / 2;
+    const r = Math.hypot(Math.max(cx, innerWidth - cx), Math.max(cy, innerHeight - cy));
+    if (el === document.documentElement && document.startViewTransition) {
+      const t = document.startViewTransition(() => { if (mutate) mutate(); });
+      t.ready.then(() => document.documentElement.animate(
+        { clipPath: [`circle(0 at ${cx}px ${cy}px)`, `circle(${r}px at ${cx}px ${cy}px)`] },
+        { duration: 700, easing: 'cubic-bezier(.22,.8,.24,1)', pseudoElement: '::view-transition-new(root)' }
+      )).catch(() => {});
+      return t;
+    }
+    if (mutate) mutate();
+    if (el && el.animate) el.animate({ clipPath: [`circle(0 at ${cx}px ${cy}px)`, `circle(${r}px at ${cx}px ${cy}px)`] }, { duration: 700, easing: 'cubic-bezier(.22,.8,.24,1)' });
+    return null;
+  };
+
+  /* ---------- Named sequences: each element runs each sequence once at a time ---------- */
+  const seqs = new WeakMap();
+  M.sequence = (name, el, opts = {}) => {
+    if (!el || M.reduce) return null;
+    if (seqs.get(el) === name) return null;
+    seqs.set(el, name);
+    setTimeout(() => { if (seqs.get(el) === name) seqs.delete(el); }, 1400);
+    if (name === 'cart-land') {
+      M.play(el, [{ transform: 'scale(1)' }, { transform: 'scale(1.2,.84)', offset: 0.18 }, { transform: 'scale(.92,1.08)', offset: 0.42 }, { transform: 'scale(1.04,.97)', offset: 0.7 }, { transform: 'scale(1)' }], { duration: 700, easing: 'ease-out' });
+      return M.burstAt(el, { count: 16, speed: 5, size: 2.6, life: 34 });
+    }
+    if (name === 'celebrate') {
+      // The logo comes alive: the cube opens, confetti and a wax seal spark.
+      const cube = $('.float-layer .cube');
+      if (cube) { cube.classList.remove('open'); void cube.offsetWidth; cube.classList.add('open'); setTimeout(() => cube.classList.remove('open'), 1400); }
+      const card = $('#modalCard');
+      if (card) M.stagger($$(':scope > :not(.lhm-seal)', card), [{ transform: 'translateY(1.2rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: 260, gap: 70, spring: 'snap' });
+      M.confetti(innerWidth / 2, innerHeight * 0.3);
+      M.haptic([14, 70, 28]);
+      const seal = $('.lhm-seal');
+      if (seal) setTimeout(() => { if (seal.isConnected) M.burstAt(seal, { count: 30, speed: 7, size: 3, life: 42 }); }, 900);
+      return null;
+    }
+    if (name === 'arrive') {
+      el.classList.add('arrive');
+      M.play(el, [{ transform: 'translateY(-3.5rem) scale(.82) rotate(-3deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { spring: 'bounce' });
+      M.haptic([30, 50, 30]);
+      setTimeout(() => { if (el.isConnected) M.burstAt(el, { count: 34, speed: 7, size: 3, life: 48 }); }, 260);
+      return null;
+    }
+    if (name === 'tab') {
+      if (opts.title) M.rise(opts.title);
+      return M.stagger(opts.items || $$(':scope > *', el), [{ transform: 'translateY(1.2rem) scale(.98)', opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: 60, gap: 40, max: 12, spring: 'snap' });
+    }
+    return null;
+  };
+  M.celebrate = () => M.sequence('celebrate', document.body);
 
   /* ---------- Haptics (phones only) ---------- */
   M.haptic = (p = 10) => { try { if (coarse.matches && navigator.vibrate) navigator.vibrate(p); } catch (e) { /* unsupported */ } };
@@ -153,7 +372,22 @@
     if (a) a.finished.then(gone, gone); else el.remove();
   };
 
-  /* ---------- Touch feedback: an ink ripple from the pointer and a magnetic pull on primary buttons ---------- */
+  /* ---------- Launch splash: the cube assembles, once per session ---------- */
+  function splash() {
+    if (M.reduce) return;
+    try { if (sessionStorage.getItem('ogSplash')) return; sessionStorage.setItem('ogSplash', '1'); } catch (e) { return; }
+    const el = document.createElement('div');
+    el.id = 'ogsplash';
+    el.setAttribute('aria-hidden', 'true');
+    el.innerHTML = '<div style="display:grid;place-items:center">' +
+      '<div class="ogbox3d" style="--s:96px"><div class="cube"><span class="f f1"></span><span class="f f2"></span><span class="f f3"></span><span class="f f4"></span><span class="f f5"></span><span class="f f6"></span></div><div class="ogbox-shadow"></div></div>' +
+      '<div class="lbl">OG&nbsp;Box</div></div>';
+    document.documentElement.appendChild(el);
+    setTimeout(() => el.classList.add('hide'), 800);
+    setTimeout(() => el.remove(), 2200);
+  }
+
+  /* ---------- Pointer feedback: ink ripple + magnetic pull on primary buttons ---------- */
   const PRESS = '.btn,.add,.act,.chip,.cart-btn,.icon-btn,.seg button,.diet button,#nav button,.cp-item,.step button,.cart-bar button,.pay-btn';
   document.addEventListener('pointerdown', (e) => {
     if (M.reduce || e.button > 0) return;
@@ -185,5 +419,35 @@
     if (t && !t.contains(e.relatedTarget)) t.style.translate = '';
   }, { passive: true });
 
+  /* ---------- Start ---------- */
+  function init() {
+    splash();
+    M.reveal();
+    M.countAll();
+    M.tilt();
+    M.parallax();
+    M.progress();
+    // Order confirmation: the one celebration, fired when a confirmation dialog opens.
+    ['#confirmationModal', '#modal'].forEach((sel) => {
+      const d = $(sel);
+      if (!d || !('MutationObserver' in window)) return;
+      let wasOpen = false;
+      const check = () => {
+        const open = sel === '#modal' ? !d.hidden : !d.classList.contains('hidden');
+        if (open && !wasOpen && (sel === '#modal' ? !!$('.lhm-seal', d) : true)) M.celebrate();
+        wasOpen = open;
+      };
+      new MutationObserver(check).observe(d, { attributes: true, attributeFilter: ['class', 'hidden', 'style'] });
+      check();
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+  else init();
+
   window.LHM = M;
 })();
+
+
+
+
+

@@ -138,7 +138,7 @@
     $$('.card').forEach((card) => updateCard(card.dataset.id));
     buildSignature();
     watchCats();
-    observeReveal();
+    LHM.reveal();
   }
 
   function updateCard(id) {
@@ -217,7 +217,7 @@
     updateCard(id);
     renderCartUI();
     if (delta > 0) {
-      if (from && from.width) flyTo(from, ITEMS.get(id).icon);
+      if (from && from.width) LHM.fly(from, $('#cartBtn'), { label: ITEMS.get(id).icon });
       else LHM.pop($('#cartCount'), 1.4);
       LHM.haptic(12);
     }
@@ -226,39 +226,8 @@
     if (canSheet && sheet.dataset.id === id) LHM.pop($('.step b', sheet), 1.45);
   }
 
-  // The dish leaps along a gravity arc into the cart: x and y run on separate easings, which is what makes it a curve.
-  function flyTo(a, icon) {
-    const cart = $('#cartBtn');
-    const b = cart.getBoundingClientRect();
-    const el = document.createElement('div');
-    el.className = 'fly';
-    el.setAttribute('aria-hidden', 'true');
-    const inner = document.createElement('span');
-    inner.style.display = 'inline-block';
-    inner.textContent = icon;
-    el.appendChild(inner);
-    el.style.left = `${a.left + a.width / 2}px`;
-    el.style.top = `${a.top + a.height / 2}px`;
-    document.body.appendChild(el);
-    const dx = b.left + b.width / 2 - (a.left + a.width / 2);
-    const dy = b.top + b.height / 2 - (a.top + a.height / 2);
-    const lift = Math.min(-70, dy * 0.35 - 110);
-    const ms = Math.min(950, 620 + Math.hypot(dx, dy) * 0.25);
-    LHM.burst(a.left + a.width / 2, a.top + a.height / 2, { count: 10, speed: 3.6, size: 2.2, life: 28 });
-    el.animate([{ transform: 'translate(-50%,-50%)' }, { transform: `translate(calc(-50% + ${dx}px),-50%)` }], { duration: ms, easing: 'cubic-bezier(.35,0,.65,1)', fill: 'forwards' });
-    const fly = inner.animate([
-      { transform: 'translateY(0) scale(.5) rotate(0deg)', opacity: 0, easing: 'cubic-bezier(.15,.7,.35,1)' },
-      { transform: `translateY(${lift}px) scale(1.5) rotate(-14deg)`, opacity: 1, offset: 0.4, easing: 'cubic-bezier(.65,0,.9,.45)' },
-      { transform: `translateY(${dy}px) scale(.3) rotate(32deg)`, opacity: 0.7 }
-    ], { duration: ms, fill: 'forwards' });
-    const land = () => {
-      el.remove();
-      LHM.play(cart, [{ transform: 'scale(1)' }, { transform: 'scale(1.2,.84)', offset: 0.18 }, { transform: 'scale(.92,1.08)', offset: 0.42 }, { transform: 'scale(1.04,.97)', offset: 0.7 }, { transform: 'scale(1)' }], { duration: 700, easing: 'ease-out' });
-      LHM.pop($('#cartCount'), 1.6);
-      LHM.burstAt(cart, { count: 16, speed: 5, size: 2.6, life: 34 });
-    };
-    fly.finished.then(land, () => el.remove());
-  }
+  // The dish leaps into the cart: one implementation, LHM.fly (see motion.js).
+
 
   /* ---------- Dish sheet (Popover API: top layer, Esc and tap-outside close it) ---------- */
   const sheet = $('#dishSheet');
@@ -677,10 +646,7 @@
       ${pushBox(o.id)}
       <div class="row-btns"><button class="btn ghost" id="trackNow">Track my order</button><button class="btn ghost" data-modal-close>Keep browsing</button></div>`);
     pushWire(o.id);
-    LHM.stagger($$('#modalCard > :not(.lhm-seal)'), [{ transform: 'translateY(1.2rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: 260, gap: 70, spring: 'snap' });
-    LHM.haptic([14, 70, 28]);
-    LHM.confetti(innerWidth / 2, innerHeight * 0.3);
-    setTimeout(() => { const s = $('#modalCard .lhm-seal'); if (s && s.offsetParent) LHM.burstAt(s, { count: 30, speed: 7, size: 3, life: 42 }); }, 1000);
+    LHM.sequence('celebrate', $('#modalCard'));
     $('#trackNow').addEventListener('click', () => { closeModal(); openDrawer('ordersDrawer'); });
     const copy = $('#copyUpi');
     if (copy) copy.addEventListener('click', async () => {
@@ -1396,10 +1362,7 @@
   }
 
   /* ---------- Visual flourishes ---------- */
-  function observeReveal() {
-    const io = new IntersectionObserver((entries) => entries.forEach((e) => { if (e.isIntersecting) { e.target.classList.add('in'); io.unobserve(e.target); } }), { rootMargin: '0px 0px -6% 0px', threshold: 0.05 });
-    $$('.reveal:not(.in)').forEach((el) => io.observe(el));
-  }
+  // Reveals are owned by motion.js (LHM.reveal); there is exactly one observer.
 
   function buildMarquee() {
     const shown = [...ITEMS.values()].filter((i) => !i.hide);
@@ -1422,31 +1385,14 @@
     $('#floaters').innerHTML = emojis.map((e, i) => `<span style="--x:${(i * 83) % 96}%;--y:${(i * 37 + 8) % 80}%;--s:${28 + (i % 4) * 14}px;--d:${4 + (i % 5)}s;--b:${i % 3 ? 0 : '2px'}">${e}</span>`).join('');
     buildMarquee();
     syncMenuText();
-    $$('[data-count]').forEach((el) => {
-      const target = Number(el.dataset.count);
-      const start = performance.now();
-      const tick = (t) => { const p = Math.min(1, (t - start) / 1400); el.textContent = Math.round(target * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(tick); };
-      requestAnimationFrame(tick);
-    });
+    // Real counts are known now: re-run the one number animation with live values.
+    $$('[data-count]').forEach((el) => { delete el.dataset.counted; LHM.release(el, 'count'); });
+    LHM.countAll();
     requestAnimationFrame(() => $$('.hero .reveal').forEach((el) => el.classList.add('in')));
   }
 
-  const tilt = !reduceMotion && matchMedia('(hover: hover) and (pointer: fine)').matches;
-  document.addEventListener('pointermove', (e) => {
-    const card = e.target.closest && e.target.closest('.card');
-    if (!card) return;
-    const r = card.getBoundingClientRect();
-    card.style.setProperty('--mx', `${e.clientX - r.left}px`);
-    card.style.setProperty('--my', `${e.clientY - r.top}px`);
-    if (tilt) {
-      card.style.setProperty('--ry', `${((e.clientX - r.left) / r.width - 0.5) * 7}deg`);
-      card.style.setProperty('--rx', `${-((e.clientY - r.top) / r.height - 0.5) * 7}deg`);
-    }
-  }, { passive: true });
-  document.addEventListener('pointerout', (e) => {
-    const card = tilt && e.target.closest && e.target.closest('.card');
-    if (card && !card.contains(e.relatedTarget)) { card.style.removeProperty('--rx'); card.style.removeProperty('--ry'); }
-  }, { passive: true });
+  // Card tilt and the spotlight are owned by motion.js (one pointer writer).
+
 
   window.addEventListener('scroll', () => $('#topbar').classList.toggle('scrolled', scrollY > 10), { passive: true });
 

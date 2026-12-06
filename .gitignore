@@ -24,3 +24,7 @@ service-account*.json
 Thumbs.db
 .vscode/
 *.swp
+
+# local scratch copies of the app (not part of the build)
+_source/
+_deploy/

@@ -198,9 +198,8 @@ h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s}
 .badge{border-radius:2px;filter:saturate(.75);font-family:var(--caps);font-weight:600;font-size:.6rem;letter-spacing:.14em;text-transform:uppercase}
 .tracker .st{font-family:var(--caps);font-weight:500;font-size:.54rem;letter-spacing:.1em;text-transform:uppercase}
 .tracker .st.done i{background:var(--accent);border-color:var(--accent);color:var(--on-gold)}
-.tracker .st.done::before{background:var(--accent)}
 .tracker .st.now i{background:var(--bg2);border-color:var(--accent);color:var(--accent)}
-@keyframes pulse2{0%{transform:scale(1);opacity:.55}80%,100%{transform:scale(2.6);opacity:0}}
+/* the "done" connector flow and the status pulse live in brand.css / styles.css (one each) */
 .stars button.on,.stars button:hover{color:var(--accent)}
 .cx{--rgb:255,106,61}
 .cx[data-lvl=warn]{--rgb:226,150,80}
@@ -387,18 +386,7 @@ p,.lead,.desc{text-wrap:pretty}
 ::view-transition-old(root),::view-transition-new(root){animation:none;mix-blend-mode:normal}
 ::view-transition-old(root){z-index:1}::view-transition-new(root){z-index:2}
 
-/* ---------- Scroll-driven motion (only where the browser supports it) ---------- */
-.progress{position:fixed;top:0;left:0;right:0;height:2px;z-index:80;background:var(--gold);transform:scaleX(0);transform-origin:0 50%;pointer-events:none}
-@supports (animation-timeline:scroll()){
-  .progress{animation:progress linear both;animation-timeline:scroll(root block)}
-  @keyframes progress{to{transform:scaleX(1)}}
-}
-@supports (animation-timeline:view()){
-  .card.reveal{opacity:1;transform:none;transition:transform .5s var(--ease),border-color .4s,box-shadow .5s var(--ease);animation:cardIn linear backwards;animation-timeline:view();animation-range:entry 0% entry 70%}
-  @keyframes cardIn{from{opacity:0;transform:translateY(2.5rem) scale(.96)}}
-  .hero-inner{animation:heroDrift linear both;animation-timeline:view();animation-range:exit 0% exit 100%}
-  @keyframes heroDrift{to{transform:translateY(4rem);opacity:.15}}
-}
+/* ---------- Theme switch grows out of the toggle (View Transitions) ---------- */
 
 /* ---------- Dish cards: container queries, a travelling gold edge and a pointer tilt ---------- */
 @property --ang{syntax:'<angle>';initial-value:0deg;inherits:false}
@@ -510,7 +498,7 @@ p,.lead,.desc{text-wrap:pretty}
 .drawer.open{transition:transform .75s var(--spring-soft),visibility 0s}
 .cart-bar{animation:lhmRise .7s var(--spring)}
 @keyframes lhmRise{from{transform:translateY(110%)}}
-.fly{transition:none;will-change:transform,opacity;filter:drop-shadow(0 .4rem .6rem rgba(0,0,0,.35))}
+/* fly styling lives in brand.css (.og-fly) */
 
 /* Hero headline: words rise out of a mask */
 .lhm-w{display:inline-block;overflow:hidden;vertical-align:bottom;padding:0 .12em .16em;margin:0 -.12em -.16em}
