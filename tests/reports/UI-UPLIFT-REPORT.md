@@ -45,8 +45,11 @@ fine pointers only, contrast-safe accent token, and reduced-motion rules that st
 
 ## Still open (deliberately)
 
-1. **Full E2E re-run (≈40 min)**: unit (18), probe (32/32), axe (0/0) and live Core Web Vitals are
-   green; the Playwright suite is the one gate not re-run after this pass (CSS/HTML changes only).
+1. **Full E2E re-run**: baseline before this uplift was **298 passed / 0 failed**. The post-uplift run
+   reached **78 checks across 12 scenarios with 0 failures** (storefront basics, admin lockout, settings
+   propagation, checkout validation, dine-in order + instant emails, UPI verification, reject, and the
+   four cancellation flows) before this machine became too slow to continue (17 browser processes plus
+   load tests in parallel). Finish it on an idle machine with `cd admin && node e2e\run.js`.
 2. **Choreography is already in place** and was verified during this work: FLIP on the admin board and
    the menu, particle bursts on accept/complete, confetti + seal on order success, the command palette
    (`Ctrl+K`), KPI count-up and chart growth. The optional next layer is a masked hero line-reveal and
