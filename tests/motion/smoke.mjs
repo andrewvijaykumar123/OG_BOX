@@ -33,6 +33,7 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--disable-dev-shm-usage', '--disable-gpu', '--no-first-run'] });
 const results = [];
+const accents = {};
 const ok = (name, pass, extra = '') => results.push({ name, pass, extra });
 async function open(app, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1360, height: 900 }, ...opts });
@@ -66,6 +67,10 @@ for (const app of ['storefront', 'admin']) {
     rmd: getComputedStyle(document.documentElement).getPropertyValue('--r-md').trim(),
     elev: getComputedStyle(document.documentElement).getPropertyValue('--shadow-lg').trim(),
     icons: ['i-clock', 'i-phone', 'i-plus', 'i-check', 'i-list', 'i-star'].filter((id) => !!document.getElementById(id)).length,
+    accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),
+    mq: document.querySelectorAll('.mq-item').length,
+    mqIco: (() => { const b = document.querySelector('.mq-item b'); return b ? getComputedStyle(b).display : 'none'; })(),
+    aur: (() => { const i = document.querySelector('.aurora i'); return i ? getComputedStyle(i).animationName : 'none'; })(),
     hidden: [...document.querySelectorAll('.reveal,.cat,.signature')].filter((el) => {
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.bottom < 0 || r.top > innerHeight) return false; // below the fold: correctly not revealed yet
@@ -76,13 +81,27 @@ for (const app of ['storefront', 'admin']) {
   ok(`${app}: LHM v2 loaded once`, state.v === 2, String(state.v));
   ok(`${app}: exactly one progress bar`, state.bars === 1, String(state.bars));
   ok(`${app}: motion preference applied`, state.motion === 'on' && state.js, `${state.motion}/${state.js}`);
-  ok(`${app}: orange->green flow token`, /ff7a1a|ef6a12/i.test(state.flow) && /2fd465|12a83f/i.test(state.flow), state.flow);
-  ok(`${app}: brand accent2 is leaf green`, /2fd465|12a83f/i.test(state.accent2), state.accent2);
+  ok(`${app}: flow token matches the app identity`, app === 'storefront'
+    ? (/ff7a1a|ef6a12/i.test(state.flow) && /2fd465|12a83f/i.test(state.flow))
+    : (/4cc9f0/i.test(state.flow) && /8b8ff7|6366f1/i.test(state.flow)), state.flow);
+  ok(`${app}: secondary accent matches the app identity`, app === 'storefront'
+    ? /2fd465|12a83f/i.test(state.accent2)
+    : /8b8ff7|6366f1/i.test(state.accent2), state.accent2);
   ok(`${app}: token scales present (radius + elevation)`, !!state.rmd && !!state.elev, `${state.rmd} / ${state.elev.slice(0, 18)}`);
   ok(`${app}: shared icon sprite complete`, state.icons === 6, `${state.icons}/6`);
+  accents[app] = state.accent;
+  if (app === 'storefront') {
+    ok('storefront: ribbon chips with visible art', state.mq > 0 && state.mqIco !== 'none', `${state.mq} chips, icon ${state.mqIco}`);
+    ok('storefront: aurora blobs animate', !!state.aur && state.aur !== 'none', state.aur);
+    ok('storefront: kitchen accent (orange)', /ff6a3d|e0502a/i.test(state.accent), state.accent);
+  } else {
+    ok('console: control-room accent (teal)', /4cc9f0|0e7490/i.test(state.accent), state.accent);
+  }
   ok(`${app}: nothing left hidden after reveal`, state.hidden === 0, `${state.hidden} hidden`);
   await page.close();
 }
+
+ok('two colour identities (kitchen vs control room)', !!accents.storefront && !!accents.admin && accents.storefront !== accents.admin, `${accents.storefront} vs ${accents.admin}`);
 
 // Add-to-cart: exactly one flying glyph (the duplicate fly in the old layers is gone),
 // and the landing callback must complete without throwing.

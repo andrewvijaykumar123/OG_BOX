@@ -62,3 +62,35 @@
   --shadow-lg:0 1.25rem 3rem rgba(20,18,28,.14);
   color-scheme:light;
 }
+
+/* ---------- Console identity: "control room" ----------
+   The storefront stays the kitchen (orange -> leaf). The console goes graphite + teal + violet.
+   Semantic status colours (ok / late / ready) never change, and the brand mark keeps the
+   orange gradient so it still reads as OG Box. */
+[data-app="console"]{
+  --bg:#0b0e14;--bg2:#10151f;--card:#121826;--card2:#1a2333;
+  --line:rgba(76,201,240,.16);--line2:rgba(76,201,240,.34);--tint:rgba(76,201,240,.10);
+  --text:#e9eef7;--muted:#93a0b8;
+  --accent:#4cc9f0;--accent2:#8b8ff7;--accent-ink:#7fd7f7;--gold-hi:#ffb199;
+  --og-flow:linear-gradient(100deg,#4cc9f0 0%,#8b8ff7 100%);
+  --gold-text:linear-gradient(100deg,#4cc9f0 0%,#8b8ff7 55%,#4cc9f0 100%);
+  --glass:rgba(11,14,20,.84);
+  --ogglow:0 0 0 1px rgba(76,201,240,.10),0 20px 55px rgba(0,0,0,.5);
+}
+[data-app="console"][data-theme="light"]{
+  --bg:#f5f8fb;--bg2:#e9eef5;--card:#ffffff;--card2:#eef3f9;
+  --line:rgba(11,18,32,.12);--line2:rgba(11,18,32,.26);--tint:rgba(14,116,144,.10);
+  --text:#101a2a;--muted:#54627a;
+  --accent:#0e7490;--accent2:#6366f1;--accent-ink:#0e7490;--gold-hi:#ff6a3d;
+  --og-flow:linear-gradient(100deg,#0e7490 0%,#6366f1 100%);
+  --gold-text:linear-gradient(100deg,#0e7490 0%,#6366f1 55%,#0e7490 100%);
+  --glass:rgba(245,248,251,.88);
+  --ogglow:0 0 0 1px rgba(20,18,28,.06),0 14px 38px rgba(20,18,28,.10);
+  --shadow-sm:0 .25rem .75rem rgba(20,18,28,.10);
+  --shadow-md:0 .75rem 1.75rem rgba(20,18,28,.12);
+  --shadow-lg:0 1.25rem 3rem rgba(20,18,28,.14);
+}
+/* The mark is the brand: keep it orange even in the control room. */
+[data-app="console"] .logo span,
+[data-app="console"] .brand-mark{background:var(--gold)}
+

@@ -2,11 +2,8 @@
 /* Palette + theme tokens live in tokens.css (loaded first). */
 
 /* richer aurora depth */
-.aurora{background:
-  radial-gradient(ellipse 70% 50% at 50% -10%,rgba(255,106,61,.16),transparent 60%),
-  radial-gradient(ellipse 50% 40% at 100% 100%,rgba(47,212,101,.14),transparent 60%),
-  radial-gradient(ellipse 45% 45% at 0% 100%,rgba(232,255,90,.05),transparent 60%),
-  var(--bg)}
+/* Backdrop colour comes from the three aurora blobs (luxe.css). */
+.aurora{background:var(--bg)}
 
 /* luminous glass surfaces */
 .card,.panel,.kpi,.lock-card,.modal-card,.drawer,.order-card,.ev-card,.dv-info,.cfg-panel{box-shadow:inset 0 1px 0 rgba(255,255,255,.05),var(--ogglow)}

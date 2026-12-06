@@ -72,6 +72,33 @@ decides who may animate what.
 - `#menuRoot` ships a `.skeleton-grid` (six shimmer tiles) that is replaced the moment the menu renders — no blank shell.
 - `.empty` carries the box mark above the "nothing matches" message.
 
+## Kitchen ribbon (the menu ticker)
+
+`.marquee` is a 4.4rem reserved lane (no CLS) with:
+- a **masked mouth** (`linear-gradient` mask so chips fade at both edges),
+- a 2px **brand-flow underline** animated with `ogFlow`,
+- chips: `.mq-item` = emoji tile + name (Sora) + price (mono, accent), tinted by the section's ramp hue,
+- speed derived from width (~85px/s → `--mq-dur`), so menu edits never change the feel,
+- pause on hover **and** focus-within; reduced motion swaps to a native horizontal scroll lane.
+
+## Animated backdrop
+
+`.aurora` is `var(--bg)` plus **three drifting blobs** (`.aurora i`): brand accent, secondary accent and ember, blurred, transform-only, 34–42 s alternate. Static under reduced motion; the grain overlay stays on `.aurora::after`.
+
+## Two colour identities
+
+`<html data-app="storefront">` (kitchen) vs `<html data-app="console">` (control room), branched in `tokens.css`:
+
+| Role | Storefront | Console |
+|---|---|---|
+| Surface / card | ink `#07070c` / `#12121c` | graphite `#0b0e14` / `#121826` |
+| Light | cream `#faf8f4` | cool paper `#f5f8fb` |
+| Accent | orange `#ff6a3d` | teal `#4cc9f0` (light `#0e7490`) |
+| Secondary | leaf `#2fd465` | violet `#8b8ff7` (light `#6366f1`) |
+| Flow | orange→green | teal→violet |
+
+Status colours stay semantic in both apps, and `.logo span`/`.brand-mark` are pinned to `--gold` so the console still carries the OG Box orange mark. Both palettes were axe-checked: **0 violations, 44/32 passes**.
+
 ## Rules
 
 1. New component? Take size, radius, shadow and colour from tokens — never literals.

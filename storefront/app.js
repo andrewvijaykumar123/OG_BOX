@@ -1379,8 +1379,15 @@
   function buildMarquee() {
     const shown = [...ITEMS.values()].filter((i) => !i.hide);
     const names = shown.filter((i) => i.best).concat(shown.filter((i, n) => n % 7 === 0));
-    const row = names.map((i) => `<span><b>${i.icon}</b>${esc(i.name)}</span>`).join('');
-    $('#marquee').innerHTML = row + row;
+    // A kitchen pass: each dish is a chip with its art, name and price, tinted by its section hue.
+    const row = names.map((i) => `<span class="mq-item" style="--h:${hueOf(i.cat)}"><b aria-hidden="true">${i.icon}</b><span class="mq-name">${esc(i.name)}</span><span class="mq-price">${fmt(i.price)}</span></span>`).join('');
+    const lane = $('#marquee');
+    lane.innerHTML = row + row;
+    // Constant speed no matter how long the menu gets: ~85px/s, measured once the lane is laid out.
+    requestAnimationFrame(() => {
+      const half = lane.scrollWidth / 2;
+      if (half > 0) lane.style.setProperty('--mq-dur', `${Math.max(24, Math.round(half / 85))}s`);
+    });
   }
 
   // Item and category counts in the hero follow the live menu.
