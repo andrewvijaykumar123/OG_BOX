@@ -333,7 +333,7 @@
 
   /* Emails are sent by GitHub Actions. The relay (worker/relay.js) starts a run for any signed-in admin device; without it a per-device GitHub token is used, else a 15-minute schedule picks changes up. */
   const MAIL_RELAY = 'https://ogbox.andrewvijaykumar123.workers.dev';
-  const GH_REPO = 'andrewvijaykumars/og-box';
+  const GH_REPO = 'andrewvijaykumar123/OG_BOX';
   let kickTimer = null;
   let mailErr = '';
   async function dispatchWorkflow(file, inputs) {

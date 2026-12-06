@@ -84,7 +84,7 @@ service cloud.firestore {
       // A customer can read the order they placed: the push relay uses that, with the customer's own token, to check a new-order report is genuine.
       allow get: if signedIn() && resource.data.uid == request.auth.uid;
       allow read: if isAdmin();
-      allow create: if signedIn() && storeOpen() && id.matches('LH-[A-Z0-9]{6,10}') && validOrder(request.resource.data, id);
+      allow create: if signedIn() && storeOpen() && id.matches('(OG|LH)-[A-Z0-9]{6,10}') && validOrder(request.resource.data, id);
       allow update, delete: if isAdmin();
     }
 
@@ -105,7 +105,7 @@ service cloud.firestore {
 
     match /feedback/{id} {
       allow read: if isAdmin();
-      allow create: if signedIn() && id.matches('LH-[A-Z0-9]{6,10}') && validFeedback(request.resource.data, id);
+      allow create: if signedIn() && id.matches('(OG|LH)-[A-Z0-9]{6,10}') && validFeedback(request.resource.data, id);
       allow update, delete: if isAdmin();
     }
 
@@ -177,7 +177,7 @@ service cloud.firestore {
     }
     match /mailq/{id} {
       allow read, delete: if isAdmin();
-      allow create: if isAdmin() && id.matches('LH-[A-Z0-9]{6,10}_[pcorx]');
+      allow create: if isAdmin() && id.matches('(OG|LH)-[A-Z0-9]{6,10}_[pcorx]');
       allow update: if false;
     }
 

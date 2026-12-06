@@ -94,11 +94,11 @@ class Db {
     }
     if (col === 'evstatus') return op === 'get' ? signedIn : admin;
     if (col === 'feedback') {
-      if (op === 'create') return signedIn && /^LH-[A-Z0-9]{6,10}$/.test(id) && this.validFeedback(data, id, uid);
+      if (op === 'create') return signedIn && /^(?:OG|LH)-[A-Z0-9]{6,10}$/.test(id) && this.validFeedback(data, id, uid);
       return admin;
     }
     if (col === 'orders') {
-      if (op === 'create') return signedIn && this.cfg().open !== false && /^LH-[A-Z0-9]{6,10}$/.test(id) && this.validOrder(data, id, uid);
+      if (op === 'create') return signedIn && this.cfg().open !== false && /^(?:OG|LH)-[A-Z0-9]{6,10}$/.test(id) && this.validOrder(data, id, uid);
       return admin || (op === 'get' && signedIn && (this.docs.get(p) || {}).uid === uid);
     }
     if (col === 'status') return op === 'get' ? signedIn : admin || ((op === 'create' || op === 'update') && this.validCancel(op, id, uid, data));
@@ -109,7 +109,7 @@ class Db {
       if (op === 'get' || op === 'list' || op === 'delete') return true;
       return id === 'recipients' && Object.keys(data).every((k) => ['to', 'ts', 'by'].includes(k)) && Array.isArray(data.to) && data.to.length <= 10 && Number.isInteger(data.ts);
     }
-    if (col === 'mailq') return op === 'update' ? false : admin && (op !== 'create' || /^LH-[A-Z0-9]{6,10}_[pcorx]$/.test(id));
+    if (col === 'mailq') return op === 'update' ? false : admin && (op !== 'create' || /^(?:OG|LH)-[A-Z0-9]{6,10}_[pcorx]$/.test(id));
     return false;
   }
 

@@ -84,6 +84,17 @@ test('validateOrder accepts a good order and rejects bad input', () => {
   assert.equal(LH.validateOrder({ id: 'nope', ts, n: 'A', p: '9876543210', it: [['tea', 1]], svc: 'dine' }), null, 'id shape required');
 });
 
+test('order ids (invoice numbers) are OG Box branded; legacy LH- ids still read', () => {
+  const id = LH.newOrderId();
+  assert.match(id, /^OG-[A-Z0-9]{10}$/, 'new orders get an OG- invoice number');
+  const ts = Date.now();
+  const base = { ts, n: 'A', p: '9876543210', it: [['tea', 1]], svc: 'take' };
+  assert.equal(LH.validateOrder({ ...base, id }).id, id);
+  assert.equal(LH.validateOrder({ ...base, id: 'LH-ABCDEFGHIJ' }).id, 'LH-ABCDEFGHIJ', "Laural's Haven ids still open");
+  assert.equal(LH.validateOrder({ ...base, id: 'OGB-ABCDEFGHIJ' }), null, 'unknown prefixes are rejected');
+  assert.equal(LH.validateOrder({ ...base, id: 'OG-ABC' }), null, 'too short');
+});
+
 test('validateFeedback needs a 1-5 service rating', () => {
   assert.ok(LH.validateFeedback({ id: 'LH-ABCDEFGHIJ', sr: 5, n: 'Anita', svc: 'dine', ir: [] }));
   assert.equal(LH.validateFeedback({ id: 'LH-ABCDEFGHIJ', sr: 0 }), null);

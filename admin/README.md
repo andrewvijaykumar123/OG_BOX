@@ -26,7 +26,7 @@ The rider's location is stored on the order's `status/{id}` document, which anyo
 
 ## Invoices
 
-Every order that was not rejected has a professional invoice for OG Box (phone and Google Maps link, invoice number = order id, itemised bill, delivery charge, amount in words; no GST). Staff print it with the receipt button on an order card, the Deliveries panel or Order history; customers print or save it as PDF from **My orders**, and it is included in the delivered/complete email. The layout lives in `mailtpl.js` (`invoiceHtml`); the cafe details and GST note are the `CAFE` and `TAX_NOTE` constants at the top. `mailtpl.js` must be identical in both repos.
+Every order that was not rejected has a professional invoice for OG Box (phone and Google Maps link, invoice number = order id (`OG-XXXXXXXXXX`; older `LH-…` ids still print), itemised bill, delivery charge, amount in words; no GST). Staff print it with the receipt button on an order card, the Deliveries panel or Order history; customers print or save it as PDF from **My orders**, and it is included in the delivered/complete email. The layout lives in `mailtpl.js` (`invoiceHtml`); the cafe details and GST note are the `CAFE` and `TAX_NOTE` constants at the top. `mailtpl.js` must be identical in both repos.
 
 ## Customer feedback
 
@@ -51,12 +51,16 @@ Customers get an email within a few seconds when their order is received, confir
 One-time setup:
 
 1. Republish `firestore.rules` (adds the mail and mailq collections).
-2. In Cloudflare, redeploy the Worker with the contents of worker/relay.js and add the secret GMAIL_APP_PASSWORD (a Gmail app password for the sender account). The existing GH_TOKEN secret stays for the fallback.
+2. In Cloudflare, redeploy the Worker with the contents of worker/relay.js and add the secret GMAIL_APP_PASSWORD (a Gmail app password for the sender account, `andrewvijaykumar123@gmail.com`). The existing GH_TOKEN secret stays for the fallback.
+   `npx wrangler secret put GMAIL_APP_PASSWORD`, then `npx wrangler deploy`; add a `GMAIL_USER` secret too only if the shop sends from a different mailbox.
 3. Keep the admin console open on at least one device while the cafe takes orders; emails are sent from there.
+4. Safety net (recommended): add the repository secrets `GMAIL_APP_PASSWORD` and `FIREBASE_SERVICE_ACCOUNT` (the Firebase service-account JSON key for `ogbox-d0c4d`), so `.github/workflows/mailer.yml` (every 15 minutes) and `daily-report.yml` (nightly) pick up anything the open console missed.
+
+`node mailer/test.js` and `node worker/test.js` cover the templates, planner, SMTP client and relay offline; they need no credentials.
 
 ## Daily sales report recipients (owner only)
 
-The nightly report always goes to the owner (owner@ogbox.example) with the full order list as a CSV. Only the owner can add other recipients: Settings, Email notifications, "Daily report recipients (owner only)", then enter the owner password. Up to 10 addresses. Extra recipients get a separate sales summary: no CSV, and no customer names, phone numbers or addresses.
+The nightly report always goes to the owner (andrewvijaykumar123@gmail.com) with the full order list as a CSV. Only the owner can add other recipients: Settings, Email notifications, "Daily report recipients (owner only)", then enter the owner password. Up to 10 addresses. Extra recipients get a separate sales summary: no CSV, and no customer names, phone numbers or addresses.
 
 How it is enforced:
 

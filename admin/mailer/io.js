@@ -4,7 +4,10 @@ const admin = require('firebase-admin');
 const nodemailer = require('nodemailer');
 const { SHOP } = require('./lib');
 
-const SENDER = 'owner@ogbox.example';
+/* The mailbox the shop sends from. It must be the same Gmail account whose app password is stored as
+   GMAIL_APP_PASSWORD (Worker secret / GitHub Actions secret). Set GMAIL_USER to use a different mailbox
+   without editing this file; the Worker reads GMAIL_USER the same way. */
+const SENDER = (process.env.GMAIL_USER || 'andrewvijaykumar123@gmail.com').trim().toLowerCase();
 
 function need(name) {
   const v = process.env[name];

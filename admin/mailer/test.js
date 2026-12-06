@@ -182,7 +182,7 @@ const send = async (m) => { outbox.push(m); };
   await assert.rejects(() => lib.dailyReport({ store: withRecipients, send: ownerFail, LH, to: 'owner@example.com', day, log: () => {} }), 'the owner send failing still fails the run');
 
   // delivery: confirmation, then the invoice on delivery (ready and out add nothing), address carried through
-  const dd = (id, extra = {}) => doc(id, { svc: 'deliver', tbl: '', pay: 'counter', addr: '12 Test Street, Kelambakkam', lat: 12.8475, lng: 80.1964, ...extra });
+  const dd = (id, extra = {}) => doc(id, { svc: 'deliver', tbl: '', pay: 'counter', addr: '12 Test Street, Kelambakkam', lat: LH.SHOP.lat, lng: LH.SHOP.lng, ...extra });
   outbox.length = 0;
   const dOrders = [{ id: 'LH-DELIV1', data: dd('LH-DELIV1'), ts: T0 }];
   const dSt = { 'LH-DELIV1': { s: 'accepted' } }; const dMail = {};
@@ -198,7 +198,7 @@ const send = async (m) => { outbox.push(m); };
   assert.strictEqual(lib.toOrder(LH, 'LH-DELIV2', dd('LH-DELIV2', { lat: 13.5, lng: 80.2 }), T0), null, 'out of range rejected');
   // fee: free to 5 km, Rs 15/km to 10 km, Rs 20/km beyond; nothing past 15 km
   assert.deepStrictEqual([0, 4.9, 5, 6, 7.5, 10, 12, 15].map(LH.deliveryFee), [0, 0, 0, 15, 38, 75, 115, 175]);
-  const at = (km) => dd('LH-DELIV6', { lat: 12.847503 + km / 110.57, lng: 80.196458 });
+  const at = (km) => dd('LH-DELIV6', { lat: LH.SHOP.lat + km / 110.57, lng: LH.SHOP.lng });
   const o7 = lib.toOrder(LH, 'LH-DELIV6', at(7.5), T0);
   assert.ok(o7 && o7.fee >= 36 && o7.fee <= 39, 'fee added for 7.5 km');
   const v7 = LH.validateOrder({ ...at(7.5), ts: T0, it: [['tea', 2], ['veg-momos', 1]] }), v0 = LH.validateOrder({ ...dd('LH-DELIV6'), ts: T0, it: [['tea', 2], ['veg-momos', 1]] });

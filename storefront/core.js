@@ -319,8 +319,11 @@
   const cleanIcon = (v) => clean(v, 8).replace(/[&"'`=]/g, '');
   const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const randomString = (n) => Array.from(crypto.getRandomValues(new Uint8Array(n)), (x) => ALPHABET[x % ALPHABET.length]).join('');
-  const newOrderId = () => `LH-${randomString(10)}`;
-  const validId = (id) => typeof id === 'string' && /^LH-[A-Z0-9]{6,10}$/.test(id);
+  // Order id is also the invoice number printed on the bill: OG Box orders are OG-XXXXXXXXXX.
+  // LH- ids (orders placed before the OG Box rebrand) stay readable, so old bills and history never break.
+  const ID_RE = /^(?:OG|LH)-[A-Z0-9]{6,10}$/;
+  const newOrderId = () => `OG-${randomString(10)}`;
+  const validId = (id) => typeof id === 'string' && ID_RE.test(id);
   // Delivery code: 4 digits the customer hands to the delivery partner, who types it into the admin console to close the order.
   const validOtp = (s) => typeof s === 'string' && /^\d{4}$/.test(s);
   const newOtp = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');

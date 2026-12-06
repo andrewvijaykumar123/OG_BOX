@@ -31,11 +31,19 @@ npx wrangler pages deploy og-box\admin      --project-name ogbox-admin
 cd og-box\admin
 npx wrangler kv namespace create PUSH        # put the id in wrangler.toml
 node tools/gen-vapid.mjs                     # put public key in both fb-config.js
-npx wrangler secret put GMAIL_APP_PASSWORD
+npx wrangler secret put GMAIL_APP_PASSWORD   # sender Gmail app password (turns instant emails on)
 npx wrangler secret put GH_TOKEN
 npx wrangler secret put VAPID_PRIVATE_JWK
 npx wrangler deploy
 ```
+
+Emails need three credentials (none are in the repo):
+
+- `GMAIL_APP_PASSWORD` — Google app password for `andrewvijaykumar123@gmail.com`
+  (Worker secret **and** GitHub repo secret). Set `GMAIL_USER` too if another mailbox sends.
+- `FIREBASE_SERVICE_ACCOUNT` — the `ogbox-d0c4d` service-account JSON key (GitHub repo secret),
+  used by `.github/workflows/mailer.yml` and `daily-report.yml`.
+- `firestore.rules` republished, so the `mail` and `mailq` collections exist.
 
 ## C. Wire the backend (no affect on Laural's Haven)
 

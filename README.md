@@ -51,12 +51,27 @@ og-box/
 cd admin
 npx wrangler kv namespace create PUSH      # copy the id into wrangler.toml
 node tools/gen-vapid.mjs                   # keep the private key safe; put public key in fb-config.js
-npx wrangler secret put GMAIL_APP_PASSWORD # sender Gmail app password
+npx wrangler secret put GMAIL_APP_PASSWORD # sender Gmail app password — this is what turns emails on
 npx wrangler secret put GH_TOKEN           # fine-grained token for this repo (mailer workflows)
 npx wrangler secret put VAPID_PRIVATE_JWK  # the private JWK from gen-vapid
 npx wrangler deploy                        # -> https://ogbox.<account>.workers.dev
 ```
-Update `worker/relay.js` (`ADMIN_UIDS`, `ORIGIN`) and `fb-config.js` (`LH_PUSH.url`, `LH_PUSH.key`).
+Update `worker/relay.js` (`ADMIN_EMAIL`, `ORIGIN`) and `fb-config.js` (`LH_PUSH.url`, `LH_PUSH.key`).
+
+### Emails (same setup as Laural's Haven, separate credentials)
+
+Emails are sent from the mailbox in `SENDER` (`worker/relay.js`, `mailer/io.js`), today
+`andrewvijaykumar123@gmail.com`. To use another mailbox, set `GMAIL_USER` too (the Worker and
+both workflows read it). Two independent paths, both required for the full feature:
+
+| Path | What it sends | Needs |
+| --- | --- | --- |
+| Instant (`POST /send`, admin console open) | confirmation, invoice, rejection, cancellation within seconds | Worker secret `GMAIL_APP_PASSWORD` + published `mail`/`mailq` rules |
+| Scheduled (`.github/workflows/mailer.yml`, `daily-report.yml`) | safety net every 15 min + nightly owner report | repo secrets `GMAIL_APP_PASSWORD` and `FIREBASE_SERVICE_ACCOUNT` (the service-account JSON key) |
+
+`GMAIL_APP_PASSWORD` is a Google **app password** (Google Account → Security → 2-Step
+Verification → App passwords), not the account password. Settings → Email notifications in the
+admin console shows which path is live on that device.
 
 ## 3. Host on Cloudflare Pages (fully on Cloudflare)
 
@@ -77,6 +92,11 @@ The invoice + order emails live in `admin/mailtpl.js` (shared into the storefron
 copy). Edit the `SHOP`, `BRAND`, and `CAFE` constants (name, phone, map link) and `TAX_NOTE`
 there to change the invoice. Keep `core.js`, `mailtpl.js`, `map.js`, `motion.js`, `pwa.js`,
 `sw.js`, `styles.css`, `luxe.css` identical between `storefront/` and `admin/`.
+
+The invoice number **is** the order id, and OG Box order ids start with `OG-` (for example
+`OG-7KQ2M9XPR4`), so every bill, email subject and PDF is branded `OG-…`. Ids created before
+the rebrand still start with `LH-`; new orders never use that prefix, but the old ones keep
+opening (bill, history, feedback) because validation accepts both.
 
 ## 5. Tests
 

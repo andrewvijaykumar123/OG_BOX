@@ -101,7 +101,13 @@ function fakeServer(script) {
   const ok = await handleSend({ to: 'A@B.co', subject: 'Hello\r\nBcc: evil@x.com', text: 't', html: 'h' }, env, opener(srv.port));
   assert.strictEqual(ok[0], 204);
   assert.ok(!/^Bcc:/mi.test(srv.log.data), 'header injection is neutralised');
-  assert.strictEqual(srv.log.cmds[1], `AUTH PLAIN ${Buffer.from('\0owner@ogbox.example\0xyz').toString('base64')}`, 'spaces in the app password are removed');
+  assert.strictEqual(srv.log.cmds[1], `AUTH PLAIN ${Buffer.from('\0andrewvijaykumar123@gmail.com\0xyz').toString('base64')}`, 'spaces in the app password are removed');
+  srv.server.close();
+
+  // GMAIL_USER overrides the sender account without touching the code (so OG Box can move to another mailbox).
+  srv = await fakeServer({});
+  assert.strictEqual((await handleSend({ to: 'a@b.co', subject: 's', text: 't', html: 'h' }, { ...env, GMAIL_USER: 'shop@example.com' }, opener(srv.port)))[0], 204);
+  assert.strictEqual(srv.log.cmds[1], `AUTH PLAIN ${Buffer.from('\0shop@example.com\0xyz').toString('base64')}`);
   srv.server.close();
 
   // one address cannot be mailed more than a handful of times per window
@@ -173,15 +179,16 @@ async function pushTests({ worker, encryptPayload }) {
   // Fake Firebase tokens, Firestore, push services and KV.
   const rsa = await subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
   const rsaJwk = { ...(await subtle.exportKey('jwk', rsa.publicKey)), kid: 'k1' };
-  const token = async (sub, provider = 'anonymous') => {
+  const token = async (sub, provider = 'anonymous', email) => {
     const now = Math.floor(Date.now() / 1000);
     const head = b64u(Buffer.from(JSON.stringify({ alg: 'RS256', kid: 'k1' })));
-    const claims = b64u(Buffer.from(JSON.stringify({ aud: 'ogbox-cafe', iss: 'https://securetoken.google.com/ogbox-cafe', sub, iat: now - 5, exp: now + 3600, firebase: { sign_in_provider: provider } })));
+    const claims = b64u(Buffer.from(JSON.stringify({ aud: 'ogbox-d0c4d', iss: 'https://securetoken.google.com/ogbox-d0c4d', sub, iat: now - 5, exp: now + 3600, ...(email ? { email } : {}), firebase: { sign_in_provider: provider } })));
     const sig = await subtle.sign('RSASSA-PKCS1-v1_5', rsa.privateKey, new TextEncoder().encode(`${head}.${claims}`));
     return `${head}.${claims}.${b64u(new Uint8Array(sig))}`;
   };
   const ADMIN = '4FSqW048fSdUFMQZJ1OJVp7GLob2';
-  const adminTok = await token(ADMIN, 'password');
+  // The relay treats a password sign-in as admin only when the email is the OG Box owner's (see ADMIN_EMAIL in worker/relay.js).
+  const adminTok = await token(ADMIN, 'password', 'andrewvijaykumar123@gmail.com');
   const cust1 = await token('cust-1');
   const cust2 = await token('cust-2');
 

@@ -265,7 +265,7 @@ async function pushOne(env, sub, payload) {
 }
 
 const hashOf = async (s) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)))].slice(0, 16).map((x) => x.toString(16).padStart(2, '0')).join('');
-const ID_RE = { order: /^LH-[A-Z0-9]{6,10}$/, event: /^EV-[A-Z0-9]{6,10}$/ };
+const ID_RE = { order: /^(?:OG|LH)-[A-Z0-9]{6,10}$/, event: /^EV-[A-Z0-9]{6,10}$/ };
 const MAX_ADMIN_DEVICES = 25;
 const DAY = 86400;
 const SVC = { dine: 'Dine-in', take: 'Takeaway', deliver: 'Home delivery' };
