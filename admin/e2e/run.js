@@ -612,12 +612,14 @@ async function until(fn, ms = 8000, step = 60) {
     const doc = await until(() => db.docs.get(`feedback/${o.id}`));
     check('feedback is stored with service and product ratings', !!doc && doc.sr === 4 && doc.ir.includes(`${I(0)}:5`) && doc.ir.includes(`${I(1)}:2`) && doc.n === 'Ravi' && doc.svc === 'take');
     check('comment is stored without markup', !!doc && doc.c.startsWith('Tasty, but slow') && !/[<>]/.test(doc.c));
-    check('customer sees thanks and no rating button', !!(await until(() => s.page.locator(`.order-card[data-id="${o.id}"] .fb-done`).count())) && (await s.page.locator(`[data-rate="${o.id}"]`).count()) === 0 && (await s.page.isHidden('#modal')));
+    check('customer sees thanks and no rating button', !!(await until(() => s.page.locator(`.order-card[data-id="${o.id}"] .fb-done`).count())) && (await s.page.locator(`[data-rate="${o.id}"]`).count()) === 0 && !!(await until(() => s.page.isHidden('#modal'))));
     check('feedback cannot be sent twice for an order', (await rateTry(s, o.id)) === 'permission-denied');
 
     await A.page.waitForSelector('#navFb:not([hidden])');
     check('admin nav shows one new feedback', (await A.page.textContent('#navFb')).trim() === '1');
     await A.page.click('#nav [data-tab="feedback"]');
+    // The tab morph swaps the pane on the next frame (View Transition); wait for the render it owns.
+    await until(async () => (await A.page.textContent('#fbList')).includes(o.id));
     const kp = await A.page.textContent('#fbKpis');
     check('admin summary shows service and product averages', kp.includes('4.0 \u2605') && kp.includes('3.5 \u2605'), kp.replace(/\s+/g, ' ').slice(0, 120));
     const list = await A.page.textContent('#fbList');
@@ -862,6 +864,8 @@ async function until(fn, ms = 8000, step = 60) {
     await s.page.click('#perksBtn');
     await s.page.click('#perksBody [data-tkv="kids"]');
     await s.page.waitForSelector('#kdForm');
+    // The token throttle is shared with the parking token issued seconds ago (10 s); let it lapse.
+    await sleep(10250);
     await s.page.fill('#kdName', 'Anita');
     await s.page.fill('#kdPhone', '9876501234');
     await s.page.fill('#kdCount', '2');
@@ -977,11 +981,14 @@ async function until(fn, ms = 8000, step = 60) {
   /* ---------------- Analytics, history, CSV ---------------- */
   await scenario('analytics, history and CSV export', async () => {
     await A.page.click('#nav [data-tab="analytics"]');
+    // The tab morph swaps the pane on the next frame (View Transition); wait for its render.
+    await until(async () => (await A.page.locator('#aKpis .kpi').count()) >= 4);
     check('analytics KPIs render', (await A.page.locator('#aKpis .kpi').count()) >= 4 && (await A.page.locator('#dKpis .kpi').count()) >= 4);
     check('delivery analytics counts delivery orders', /[1-9]/.test(await A.page.locator('#dKpis .kpi').first().textContent()));
     await A.page.click('#anSvc [data-v="deliver"]');
     await A.page.click('#anSvc [data-v="all"]');
     await A.page.click('#nav [data-tab="history"]');
+    await until(async () => (await A.page.locator('#histBody tr').count()) >= 1);
     const rows = await A.page.locator('#histBody tr').count();
     check('history lists the orders', rows >= 6, `${rows} rows`);
     // Pills must never paint over each other: an inline chip with vertical padding overflows its

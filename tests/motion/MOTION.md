@@ -36,6 +36,18 @@ motion layers: `motion-extra.js/css` and `cinematic.js/css` were removed and fol
 | Splash | `LHM` (once per session) | first load | opacity | 800 ms |
 | Hero levitation | `LHM.parallax` | pointermove + scroll (rAF-throttled) | transform, opacity | — |
 | Status pulse / tracker flow | `brand.css` | CSS | transform, opacity, background-position | 1.8–2.4 s |
+| Overlay exits (modal, sheet, track view, cart bar, banner, push prompt) | `LHM.hide` | close actions | transform, opacity | 220–260 ms |
+| KPI number tween | `LHM.num` | value re-render | text (tabular-nums) | 700 ms |
+| Category chip ink | `moveChipInk` + `styles.css` | scroll spy, chip click, filter | transform, width/height¹ | `--spring` |
+| Admin tab morph | View Transitions, named `og-main` | `showTab` | cross-fade snapshots | 320 ms |
+| Sparkline draw-in | `brand.css` (`ogSparkDraw`) | KPI render (`pathLength="100"`) | stroke-dashoffset | 900 ms |
+| Meter / bar fills | `brand.css` (`ogFill`) + width/height transitions¹ | analytics render | transform, width, height | `--spring-soft` |
+| Board drag lift + drop settle | `luxe.css` `.ocard.dragging` + `LHM.pop` | HTML5 drag & drop | transform, opacity | spring |
+| Empty column breathing | `brand.css` (`ogBreath`) | CSS | transform | 2.8 s loop |
+| Order-tracker step pop | `LHM.pop` + `LHM.haptic` | status change while the orders drawer is open | transform | 520 ms |
+| Celebrate veil + second volley | `LHM.play(#ogflash)` + delayed `M.confetti` | `celebrate` | opacity, canvas | 700 ms |
+
+¹ Layout-property transitions (ink and meter/bar width/height) are the documented exception, following the existing `nav-ink` precedent: one small, low-frequency element each, never on scroll or pointer paths.
 
 ## Removed duplicates (why v2 exists)
 

@@ -75,3 +75,28 @@ html[data-motion="off"] .og-fly,
 html[data-motion="off"] #ogsplash{animation:none!important}
 html[data-motion="off"] #ogsplash{display:none!important}
 html[data-motion="off"] .tracker .st.done::before{animation:none}
+
+/* ---------- 9. v2.1: fills, draw-ins, breathing, flash veil ---------- */
+/* Analytics fills: first paint grows in, live re-renders morph instead of snapping.
+   The width/height transitions are the documented nav-ink exception (small, low-frequency). */
+.rank-row .meter i{transform-origin:0 50%;animation:ogFill .8s var(--expo,cubic-bezier(.16,1,.3,1)) both;transition:width .6s var(--spring-soft,cubic-bezier(.22,1,.36,1))}
+.bars .bar-col>div{transition:height .6s var(--spring-soft,cubic-bezier(.22,1,.36,1))}
+@keyframes ogFill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+/* KPI sparklines draw themselves in (the markup carries pathLength="100"). */
+.spark path{stroke-dasharray:100;stroke-dashoffset:100;animation:ogSparkDraw .9s var(--expo,cubic-bezier(.16,1,.3,1)) .12s forwards}
+@keyframes ogSparkDraw{to{stroke-dashoffset:0}}
+/* Empty board columns get a quietly breathing slot instead of bare text. */
+.col-empty::before{content:"";display:block;width:1.5rem;height:1.5rem;margin:0 auto .5rem;border-radius:50%;border:1.5px dashed var(--line2);animation:ogBreath 2.8s ease-in-out infinite}
+@keyframes ogBreath{50%{transform:scale(1.08)}}
+/* The celebrate pulse veil (created by motion.js; the Web Animations API drives the opacity). */
+#ogflash{position:fixed;inset:0;z-index:190;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 42%,rgba(255,177,153,.26),rgba(255,106,61,.08) 38%,transparent 66%)}
+@media (prefers-reduced-motion:reduce){
+  .rank-row .meter i{animation:none;transition:none}
+  .bars .bar-col>div{transition:none}
+  .spark path{animation:none;stroke-dashoffset:0}
+  .col-empty::before{animation:none}
+}
+html[data-motion="off"] .rank-row .meter i,
+html[data-motion="off"] .bars .bar-col>div{animation:none;transition:none}
+html[data-motion="off"] .spark path{animation:none;stroke-dashoffset:0}
+html[data-motion="off"] .col-empty::before{animation:none}

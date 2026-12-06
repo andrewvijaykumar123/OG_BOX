@@ -1,7 +1,7 @@
-/* OG Box — motion runtime v2. The ONLY animation engine: one owner per element/property.
-   Springs, FLIP, particles, fly-to-target, reveal, count-up, scroll progress, wipes,
-   named sequences (celebrate / arrive / tab / cart-land), splash, tilt, parallax, press.
-   Reduced motion and the saved motion preference are honoured everywhere. */
+/* OG Box — motion runtime v2.1. The ONLY animation engine: one owner per element/property.
+   Springs, FLIP, particles, fly-to-target, reveal, count-up, number tween, scroll progress,
+   wipes, exits (hide), named sequences (celebrate / arrive / tab / cart-land), splash, tilt,
+   parallax, press. Reduced motion and the saved motion preference are honoured everywhere. */
 (() => {
   'use strict';
   if (window.LHM && window.LHM.v === 2) return; // never initialise twice
@@ -81,6 +81,49 @@
   M.stagger = (els, frames, opts = {}) => [...els].slice(0, opts.max || 24).map((el, i) => M.play(el, frames, { ...opts, delay: (opts.delay || 0) + i * (opts.gap || 45) }));
   M.pop = (el, amt = 1.22) => M.play(el, [{ transform: 'scale(1)' }, { transform: `scale(${amt})`, offset: 0.25 }, { transform: 'scale(1)' }], { spring: 'snap', duration: 520, easing: 'ease-out' });
   M.rise = (el) => M.play(el, [{ transform: 'translateY(.55em)', opacity: 0, filter: 'blur(3px)' }, { transform: 'none', opacity: 1, filter: 'blur(0)' }], { spring: 'snap' });
+
+  /* ---------- Exit-then-hide: the ONE exit for overlays that toggle the hidden attribute ----------
+     Plays a short reverse-of-enter animation, then runs done() (which actually hides the element).
+     Code that re-opens the overlay mid-exit must clear el.dataset.ogHiding and cancel the element's
+     animations; the pending finished callback then backs off, so the re-open wins. */
+  M.hide = (el, done, o = {}) => {
+    const run = () => { if (done) done(); };
+    if (!el) { run(); return; }
+    if (M.reduce || !el.isConnected || !el.animate) { delete el.dataset.ogHiding; run(); return; }
+    if (el.dataset.ogHiding === '1') { delete el.dataset.ogHiding; run(); return; } // a second close finishes now
+    el.dataset.ogHiding = '1';
+    const a = el.animate(o.frames || [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(.6rem) scale(.965)' }], { duration: o.ms || 260, easing: o.ease || M.EXPO, fill: 'forwards' });
+    let called = false;
+    a.finished.then(() => {
+      if (called) return;
+      called = true;
+      if (el.dataset.ogHiding !== '1') return; // re-opened mid-exit: do not hide
+      delete el.dataset.ogHiding;
+      run();
+    }, () => { /* cancelled by a re-open: the opener owns the element now */ });
+  };
+
+  /* ---------- Number tween: the ONE text animation for values that re-render ----------
+     Tweens the numeric part of el.textContent to toText, preserving any prefix/suffix
+     (currency symbol, "×", "m"). Writes the exact literal at the end; direct-set when the
+     text is not numeric, when reduced motion is on, or when the ownership claim is refused. */
+  M.num = (el, toText, o = {}) => {
+    if (!el) return;
+    const s = String(toText == null ? '' : toText);
+    const m = s.match(/^([^\d-]*)(-?[\d.,]+)(.*)$/);
+    const to = m ? Number(m[2].replace(/[^\d.-]/g, '')) : NaN;
+    const from = Number(String(el.textContent || '').replace(/[^\d.-]/g, '')) || 0;
+    const write = () => { el.textContent = s; };
+    if (!m || !Number.isFinite(to) || M.reduce || to === from || !M.own(el, 'num')) { write(); return; }
+    const ms = o.ms || 700, t0 = performance.now();
+    const step = (t) => {
+      const p = Math.min(1, (t - t0) / ms);
+      if (p >= 1) { write(); return; }
+      el.textContent = m[1] + Math.round(from + (to - from) * (1 - Math.pow(1 - p, 3))).toLocaleString('en-IN') + m[3];
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
 
   /* ---------- FLIP: things glide to where a re-render puts them ---------- */
   // keyOf(el) names an element across renders; mutate() changes the DOM. New elements fly in, kept ones glide.
@@ -337,7 +380,12 @@
       const card = $('#modalCard');
       if (card) M.stagger($$(':scope > :not(.lhm-seal)', card), [{ transform: 'translateY(1.2rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: 260, gap: 70, spring: 'snap' });
       if (cube) M.splashAt(cube);
+      // A soft gold veil pulses once, then a second volley drifts in from the other side.
+      let veil = document.getElementById('ogflash');
+      if (!veil) { veil = document.createElement('div'); veil.id = 'ogflash'; veil.setAttribute('aria-hidden', 'true'); document.body.appendChild(veil); }
+      M.play(veil, [{ opacity: 0 }, { opacity: 0.85, offset: 0.35 }, { opacity: 0 }], { duration: 700, easing: 'ease-out' });
       M.confetti(innerWidth / 2, innerHeight * 0.3);
+      setTimeout(() => M.confetti(innerWidth * 0.72, innerHeight * 0.44), 420);
       M.haptic([14, 70, 28]);
       const seal = $('.lhm-seal');
       if (seal) setTimeout(() => { if (seal.isConnected) M.burstAt(seal, { count: 30, speed: 7, size: 3, life: 42 }); }, 900);
@@ -348,6 +396,9 @@
       M.play(el, [{ transform: 'translateY(-3.5rem) scale(.82) rotate(-3deg)', opacity: 0 }, { transform: 'none', opacity: 1 }], { spring: 'bounce' });
       M.haptic([30, 50, 30]);
       setTimeout(() => { if (el.isConnected) M.burstAt(el, { count: 34, speed: 7, size: 3, life: 48 }); }, 260);
+      // Hot off the kitchen: steam rises off the card and the New-column counter pulses.
+      setTimeout(() => { if (el.isConnected) M.steamAt(el); }, 420);
+      if (opts.pulse) setTimeout(() => M.pop(opts.pulse, 1.5), 320);
       return null;
     }
     if (name === 'tab') {

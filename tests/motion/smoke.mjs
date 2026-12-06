@@ -101,6 +101,8 @@ for (const app of ['storefront', 'admin']) {
       host.remove();
       return probe;
     })(),
+    hide: typeof (window.LHM && window.LHM.hide),
+    num: typeof (window.LHM && window.LHM.num),
     hidden: [...document.querySelectorAll('.reveal,.cat,.signature')].filter((el) => {
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.bottom < 0 || r.top > innerHeight) return false; // below the fold: correctly not revealed yet
@@ -123,6 +125,7 @@ for (const app of ['storefront', 'admin']) {
     ok('storefront: aurora blobs animate', !!state.aur && state.aur !== 'none', state.aur);
   }
   ok(`${app}: nothing left hidden after reveal`, state.hidden === 0, `${state.hidden} hidden`);
+  ok(`${app}: LHM.hide + LHM.num exposed`, state.hide === 'function' && state.num === 'function', `${state.hide}/${state.num}`);
   await page.close();
 }
 
@@ -181,6 +184,32 @@ ok('uniformity: .toast + .tag + .drawer identical', [probes.storefront.toast, pr
   await page.close();
 }
 
+// v2.1 surfaces: the category ink (storefront), and the spark draw-in + tab-morph name (admin).
+{
+  const { page } = await open('storefront');
+  const ink = await page.evaluate(() => {
+    const chips = document.querySelector('#chips');
+    return { inks: document.querySelectorAll('#chips .chip-ink').length, child: !!(chips && [...chips.children].some((c) => c.classList.contains('chip-ink'))) };
+  });
+  ok('storefront: one category ink inside #chips', ink.inks === 1 && ink.child, JSON.stringify(ink));
+  await page.close();
+}
+{
+  const { page } = await open('admin');
+  const s = await page.evaluate(() => {
+    const sparks = document.querySelectorAll('.spark');
+    const stroked = sparks.length ? [...sparks[0].querySelectorAll('path')].filter((p) => p.getAttribute('stroke') !== null) : [];
+    return {
+      sparks: sparks.length,
+      pathLength: stroked.length ? stroked.every((p) => p.getAttribute('pathLength') === '100') : true,
+      vtName: getComputedStyle(document.querySelector('.main')).viewTransitionName
+    };
+  });
+  ok('admin: sparkline draw-in contract (pathLength 100)', s.pathLength, `${s.sparks} sparks`);
+  ok('admin: content pane named for tab morphs', s.vtName === 'og-main', s.vtName);
+  await page.close();
+}
+
 // Reduced motion: content visible, no splash, no fly.
 {
   const page = await browser.newPage({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' });
@@ -189,11 +218,13 @@ ok('uniformity: .toast + .tag + .drawer identical', [probes.storefront.toast, pr
   const r = await page.evaluate(() => ({
     splash: !!document.getElementById('ogsplash'),
     hidden: [...document.querySelectorAll('.reveal,.cat,.signature')].filter((el) => getComputedStyle(el).opacity === '0').length,
-    lhmReduce: !!(window.LHM && window.LHM.reduce)
+    lhmReduce: !!(window.LHM && window.LHM.reduce),
+    hideSync: (() => { const d = document.createElement('div'); let hit = false; if (window.LHM) window.LHM.hide(d, () => { hit = true; }); return hit; })()
   }));
   ok('reduced motion: no splash', r.splash === false, String(r.splash));
   ok('reduced motion: content visible', r.hidden === 0, `${r.hidden} hidden`);
   ok('reduced motion: runtime agrees', r.lhmReduce === true, String(r.lhmReduce));
+  ok('reduced motion: LHM.hide completes synchronously', r.hideSync === true, String(r.hideSync));
   await page.close();
 }
 

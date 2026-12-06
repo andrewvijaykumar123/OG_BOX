@@ -402,3 +402,10 @@ h1 em{font-style:italic;background:linear-gradient(100deg,var(--accent),var(--ac
 .pk-nudge.out{animation:pknOut .3s ease both}
 @media (prefers-reduced-motion: reduce){.icon-btn.perk-attn::after,.icon-btn.perk-attn .ic,.amen li,.amen li::before,.pk-nudge,.icon-btn.bump{animation:none!important}}
 [data-motion="off"] .icon-btn.perk-attn::after,[data-motion="off"] .icon-btn.perk-attn .ic,[data-motion="off"] .amen li,[data-motion="off"] .amen li::before{animation:none!important}
+
+/* ---------- Category ink: one gold bar glides under the active chip (vertical in the rail) ---------- */
+#chips{position:relative}
+.chip-ink{position:absolute;left:0;top:0;width:0;height:2px;opacity:0;pointer-events:none;border-radius:2px;background:var(--accent);box-shadow:0 0 10px rgba(255,106,61,.55);will-change:transform;transition:transform .7s var(--spring,cubic-bezier(.3,1.35,.5,1)),width .7s var(--spring,cubic-bezier(.3,1.35,.5,1)),height .7s var(--spring,cubic-bezier(.3,1.35,.5,1)),opacity .25s}
+.chip-ink.on{opacity:1}
+@media (min-width:1280px){.chip-ink{box-shadow:none}}
+@media (prefers-reduced-motion:reduce){.chip-ink{transition:none}}

@@ -149,6 +149,7 @@
     buildSignature();
     watchCats();
     LHM.reveal();
+    moveChipInk();
   }
 
   function updateCard(id) {
@@ -193,6 +194,7 @@
       $('small', chip).textContent = n;
     });
     $('#emptyMsg').hidden = visible > 0;
+    moveChipInk();
   }
 
   $('#search').addEventListener('input', (e) => { filters.q = e.target.value; applyFilters(); });
@@ -205,8 +207,30 @@
   });
   $('#chips').addEventListener('click', (e) => {
     const chip = e.target.closest('.chip');
-    if (chip) document.getElementById(`cat-${chip.dataset.cat}`).scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+    if (chip) { document.getElementById(`cat-${chip.dataset.cat}`).scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' }); moveChipInk(); }
   });
+
+  /* ---------- Category ink: one gold bar that glides under the active chip ---------- */
+  // The spring lives in CSS (.chip-ink); this only measures and writes the target offsets.
+  function moveChipInk() {
+    const bar = $('#chips');
+    if (!bar) return;
+    let ink = $('.chip-ink', bar);
+    if (!ink) { ink = document.createElement('i'); ink.className = 'chip-ink'; ink.setAttribute('aria-hidden', 'true'); bar.appendChild(ink); }
+    const on = $('.chip.on:not([hidden])', bar);
+    if (!on) { ink.classList.remove('on'); return; }
+    ink.classList.add('on');
+    if (matchMedia('(min-width:1280px)').matches) {
+      // Vertical rail: a 2px gold edge at the chip's left.
+      ink.style.width = '2px';
+      ink.style.height = `${on.offsetHeight}px`;
+      ink.style.transform = `translate(${on.offsetLeft}px,${on.offsetTop}px)`;
+    } else {
+      ink.style.width = `${on.offsetWidth}px`;
+      ink.style.height = '2px';
+      ink.style.transform = `translate(${on.offsetLeft}px,${on.offsetTop + on.offsetHeight - 2}px)`;
+    }
+  }
 
   document.addEventListener('click', (e) => {
     const a = e.target.closest('a[href^="#"]');
@@ -308,7 +332,13 @@
     $('#cartBtn').setAttribute('aria-label', `Cart ${n} — open cart`);
     $('#barCount').textContent = n;
     $('#barTotal').textContent = fmt(total);
-    $('#cartBar').hidden = n === 0 || $('#cartDrawer').classList.contains('open');
+    const bar = $('#cartBar');
+    const hideBar = n === 0 || $('#cartDrawer').classList.contains('open');
+    if (hideBar) {
+      if (!bar.hidden && !bar.dataset.ogHiding) LHM.hide(bar, () => { bar.hidden = true; }, { frames: [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(110%)' }], ms: 240 });
+    } else if (bar.hidden) {
+      delete bar.dataset.ogHiding; bar.getAnimations().forEach((a) => a.cancel()); bar.hidden = false;
+    }
     // Never rebuild the checkout form while someone is typing in it.
     if ($('#cartDrawer').classList.contains('open') && !checkout) renderCartDrawer();
   }
@@ -358,12 +388,19 @@
     if (service === 'deliver') enterDelivery(); else updatePlaceBtn();
   }
 
+  // Cart <-> checkout is a content swap inside the drawer: the new step staggers in.
+  function animateStep() {
+    const body = $('#cartBody'), foot = $('#cartFoot');
+    if (body) LHM.stagger([...body.children], [{ transform: 'translateX(2.2rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: 40, gap: 40, max: 10, spring: 'snap' });
+    if (foot) LHM.rise(foot);
+  }
+
   $('#cartDrawer').addEventListener('click', (e) => {
     const t = e.target;
     const act = t.closest('[data-act]');
     if (act) { change(act.closest('.line').dataset.id, act.dataset.act === 'inc' ? 1 : -1); return; }
-    if (t.closest('#toCheckout')) { checkout = true; renderCartDrawer(); }
-    else if (t.closest('#backCart')) { checkout = false; renderCartDrawer(); }
+    if (t.closest('#toCheckout')) { checkout = true; renderCartDrawer(); animateStep(); }
+    else if (t.closest('#backCart')) { checkout = false; renderCartDrawer(); animateStep(); }
     else if (t.closest('#svcSeg button')) setService(t.closest('button').dataset.v);
     else if (t.closest('[data-switch]')) setService(t.closest('[data-switch]').dataset.switch);
     else if (t.closest('#geoBtn')) locate();
@@ -538,12 +575,19 @@
 
   /* ---------- Modal ---------- */
   function openModal(html) {
+    const m = $('#modal');
+    if (m.dataset.ogHiding) { delete m.dataset.ogHiding; m.getAnimations({ subtree: true }).forEach((a) => a.cancel()); }
     $('#modalCard').innerHTML = html;
-    $('#modal').hidden = false;
+    m.hidden = false;
     document.body.style.overflow = 'hidden';
     const f = $('#modalCard button'); if (f) f.focus();
   }
-  function closeModal() { $('#modal').hidden = true; if (!$('.drawer.open')) document.body.style.overflow = ''; }
+  // Closing plays a short reverse of the enter, then hides (re-opening mid-exit wins).
+  function closeModal() {
+    const m = $('#modal');
+    if (m.hidden || m.dataset.ogHiding) return;
+    LHM.hide(m, () => { m.hidden = true; if (!$('.drawer.open')) document.body.style.overflow = ''; }, { frames: [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.98) translateY(.5rem)' }], ms: 220 });
+  }
   $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' || e.target.closest('[data-modal-close]')) closeModal(); });
 
   /* ---------- Placing an order ---------- */
@@ -631,7 +675,11 @@
   const syncPush = () => { if (LH.pushPermission() === 'granted') activeIds().forEach((id) => LH.pushEnable('shop', id, false)); };
   function initPush() {
     const bar = $('#pushBar');
-    const show = () => { bar.hidden = LH.pushPermission() !== 'default' || Date.now() - store.get('pushBarX', 0) < 3 * 864e5; };
+    const show = () => {
+      const hide = LH.pushPermission() !== 'default' || Date.now() - store.get('pushBarX', 0) < 3 * 864e5;
+      if (!hide) { if (bar.dataset.ogHiding) { delete bar.dataset.ogHiding; bar.getAnimations().forEach((a) => a.cancel()); } bar.hidden = false; }
+      else if (!bar.hidden && !bar.dataset.ogHiding) LHM.hide(bar, () => { bar.hidden = true; }, { frames: [{ opacity: 1, transform: 'translate(-50%,0)' }, { opacity: 0, transform: 'translate(-50%,1rem)' }], ms: 240 });
+    };
     show();
     $('#pushBarOn').addEventListener('click', async () => {
       const p = await LH.pushAllow();
@@ -793,6 +841,7 @@
     const km = LH.distKm(r, o);
     return { r, km, min: LH.etaMin(km), age: Math.max(0, Date.now() - r.lts) };
   };
+  const shownStatus = new Map();
   function renderOrders() {
     const body = $('#ordersBody');
     if (!orders.length) {
@@ -829,6 +878,15 @@
       </article>`;
     }).join('') + (finished ? '<button class="btn ghost" style="width:100%" id="clearDone">Clear finished orders</button>' : '');
     cxSync();
+    // A live status change lands with a small pop and a tap, once per change, while the drawer is open.
+    const openNow = $('#ordersDrawer').classList.contains('open');
+    orders.forEach((o) => {
+      if (shownStatus.get(o.id) === o.status) return;
+      shownStatus.set(o.id, o.status);
+      if (!openNow || LHM.reduce) return;
+      const ico = $(`.order-card[data-id="${CSS.escape(o.id)}"] .tracker .st.now i`, body);
+      if (ico) { LHM.pop(ico, 1.35); LHM.haptic(10); }
+    });
   }
 
   /* Invoice (no GST) for the customer's own order, downloaded as a PDF; the print dialog is the fallback. */
@@ -1000,7 +1058,9 @@
     closeDrawers(true);
     trackId = id; userMoved = false;
     trackFocus = document.activeElement;
-    $('#trackView').hidden = false;
+    const tv = $('#trackView');
+    if (tv.dataset.ogHiding) { delete tv.dataset.ogHiding; tv.getAnimations({ subtree: true }).forEach((a) => a.cancel()); }
+    tv.hidden = false;
     document.body.style.overflow = 'hidden';
     $('#tvTitle').textContent = `Order ${o.id}`;
     renderTrack();
@@ -1022,15 +1082,14 @@
   }
 
   function closeTrack() {
-    if ($('#trackView').hidden) return;
+    const tv = $('#trackView');
+    if (tv.hidden || tv.dataset.ogHiding) return;
     trackToken++;
     clearInterval(trackTimer);
     if (trackCtl) { try { trackCtl.destroy(); } catch (e) { /* already gone */ } trackCtl = null; }
     $('#tvMap').innerHTML = '';
-    $('#trackView').hidden = true;
     trackId = null;
-    document.body.style.overflow = '';
-    if (trackFocus && trackFocus.focus) trackFocus.focus();
+    LHM.hide(tv, () => { tv.hidden = true; document.body.style.overflow = ''; if (trackFocus && trackFocus.focus) trackFocus.focus(); }, { frames: [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.985)' }], ms: 220 });
   }
   $('#tvClose').addEventListener('click', closeTrack);
   $('#tvFit').addEventListener('click', () => { userMoved = false; if (trackCtl) trackCtl.fit(); });
@@ -1647,12 +1706,18 @@
     $('span', pill).textContent = ops ? (queued ? `Sending ${queued}` : 'Live') : (queued ? `Offline - ${queued} queued` : 'Reconnecting');
   });
 
+  // Showing an announcement cancels any in-flight exit; hiding plays one first.
+  function showBanner(banner, text, cls) {
+    if (banner.dataset.ogHiding) { delete banner.dataset.ogHiding; banner.getAnimations().forEach((a) => a.cancel()); }
+    banner.hidden = false; banner.className = cls; banner.textContent = text;
+  }
+
   function applyCfg() {
     const cfg = LH.getCfg();
     const banner = $('#banner');
-    if (!cfg.open) { banner.hidden = false; banner.className = 'banner'; banner.textContent = "We're closed for orders right now. Browse the menu and come back soon!"; }
-    else if (cfg.note) { banner.hidden = false; banner.className = 'banner info'; banner.textContent = cfg.note; }
-    else banner.hidden = true;
+    if (!cfg.open) showBanner(banner, "We're closed for orders right now. Browse the menu and come back soon!", 'banner');
+    else if (cfg.note) showBanner(banner, cfg.note, 'banner info');
+    else if (!banner.hidden) { if (!banner.dataset.ogHiding) LHM.hide(banner, () => { banner.hidden = true; }, { frames: [{ opacity: 1, transform: 'translate(-50%,0)' }, { opacity: 0, transform: 'translate(-50%,-10px)' }], ms: 240 }); }
     $('#prepStat').textContent = `~${cfg.prep}m`;
     const dn = $('#delivNote');
     if (dn) dn.hidden = !cfg.del;
@@ -1728,10 +1793,14 @@
         $$('.chip').forEach((c) => c.classList.toggle('on', c.dataset.cat === current));
         const on = $('.chip.on');
         if (on) chipBar.scrollTo({ left: on.offsetLeft - (chipBar.clientWidth - on.offsetWidth) / 2, behavior: 'auto' });
+        moveChipInk();
       });
     }, { rootMargin: `-${Math.round((parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 140) + 8)}px 0px -65% 0px` });
     $$('.cat').forEach((s) => io.observe(s));
     catIO = io;
+    let inkT = 0;
+    addEventListener('resize', () => { clearTimeout(inkT); inkT = setTimeout(moveChipInk, 200); }, { passive: true });
+    moveChipInk();
     addEventListener('scroll', () => {
       if (innerHeight + scrollY < document.documentElement.scrollHeight - 4) return;
       const last = [...$$('.cat')].reverse().find((s) => !s.hidden && s.offsetParent);
@@ -1740,6 +1809,7 @@
       $$('.chip').forEach((c) => c.classList.toggle('on', c.dataset.cat === current));
       const on = $('.chip.on');
       if (on) chipBar.scrollTo({ left: on.offsetLeft - (chipBar.clientWidth - on.offsetWidth) / 2, behavior: 'auto' });
+      moveChipInk();
     }, { passive: true });
   }
 

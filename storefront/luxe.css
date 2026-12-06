@@ -486,8 +486,17 @@ p,.lead,.desc{text-wrap:pretty}
 @keyframes lhmPop{from{transform:translateY(1.5rem) scale(.9);opacity:0;filter:blur(6px)}}
 .modal{animation:lhmVeil .35s ease-out}
 @keyframes lhmVeil{from{opacity:0;backdrop-filter:blur(0)}}
-.sheet:popover-open{animation:lhmSheet .7s var(--spring)}
+@supports not (transition-behavior: allow-discrete){.sheet:popover-open{animation:lhmSheet .7s var(--spring)}}
 @keyframes lhmSheet{from{transform:translateY(3rem) scale(.94);opacity:0}}
+/* Where the browser supports discrete transitions, the dish sheet animates BOTH ways. */
+@supports (transition-behavior: allow-discrete){
+  .sheet{opacity:0;transform:translateY(2rem) scale(.97);transition:opacity .26s var(--ease),transform .5s var(--spring-soft),overlay .5s allow-discrete,display .5s allow-discrete}
+  .sheet:popover-open{opacity:1;transform:none;animation:none}
+  @starting-style{.sheet:popover-open{opacity:0;transform:translateY(2rem) scale(.97)}}
+  .sheet::backdrop{opacity:0;animation:none;transition:opacity .3s,overlay .3s allow-discrete,display .3s allow-discrete}
+  .sheet:popover-open::backdrop{opacity:1}
+  @starting-style{.sheet:popover-open::backdrop{opacity:0}}
+}
 .toast{animation:lhmToast .6s var(--spring);transform-origin:50% 100%}
 @keyframes lhmToast{from{transform:translateY(2rem) scale(.85);opacity:0;filter:blur(4px)}}
 .drawer{transition:transform .75s var(--spring-soft),visibility 0s .75s}
@@ -523,7 +532,7 @@ p,.lead,.desc{text-wrap:pretty}
 .ocard.fresh.held{animation:none}
 .ocard.arrive::after{content:"";position:absolute;top:0;right:0;bottom:0;left:0;border-radius:inherit;pointer-events:none;background:linear-gradient(100deg,transparent 35%,rgba(255,236,190,.42) 50%,transparent 65%) no-repeat;background-size:60% 100%;background-position:-120% 0;animation:lhmSweep 1.2s var(--expo) .3s forwards}
 @keyframes lhmSweep{to{background-position:240% 0}}
-.ocard.dragging{opacity:.35;transform:scale(.96);outline:1px dashed var(--accent);outline-offset:-1px}
+.ocard.dragging{opacity:.55;transform:scale(1.04) rotate(1.2deg);box-shadow:var(--shadow-lg);outline:1px dashed var(--accent);outline-offset:-1px;cursor:grabbing;z-index:3}
 .col.over{animation:lhmOver 1s ease-in-out infinite}
 @keyframes lhmOver{50%{box-shadow:0 0 0 .3rem var(--tint),0 0 2rem rgba(255,106,61,.18)}}
 .tab.on{animation:lhmTab .7s var(--spring-soft)}
@@ -543,8 +552,10 @@ p,.lead,.desc{text-wrap:pretty}
   .lhm-w>span{animation:none;transform:none}
   .lhm-seal circle,.lhm-seal path{animation:none;stroke-dashoffset:0}
   .lhm-seal svg,.ocard,.tab.on,.modal-card,.toast,.sheet:popover-open,.cart-bar,.col.over,.ocard.arrive::after{animation:none}
-  .nav-ink,.drawer,.drawer.open{transition:none}
+  .nav-ink,.drawer,.drawer.open,.sheet,.sheet::backdrop{transition:none}
 }
+html[data-motion="off"] .sheet,
+html[data-motion="off"] .sheet::backdrop{transition:none}
 
 /* ---------- Brand art tiles (P1) ----------
    Emoji is food art, not chrome: every tile gets the same brand treatment on the

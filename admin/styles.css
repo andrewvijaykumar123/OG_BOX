@@ -389,3 +389,14 @@ div.oc-links>a:hover,div.oc-links>button:hover{border-color:var(--accent);backgr
 .pk-nudge.out{animation:pknOut .3s ease both}
 @media (prefers-reduced-motion: reduce){.icon-btn.perk-attn::after,.icon-btn.perk-attn .ic,.amen li,.amen li::before,.pk-nudge,.icon-btn.bump{animation:none!important}}
 [data-motion="off"] .icon-btn.perk-attn::after,[data-motion="off"] .icon-btn.perk-attn .ic,[data-motion="off"] .amen li,[data-motion="off"] .amen li::before{animation:none!important}
+
+/* ---------- Tab morphs: the content pane cross-fades under the View Transitions API ---------- */
+.main{view-transition-name:og-main}
+::view-transition-old(og-main),::view-transition-new(og-main){animation-duration:.32s;animation-timing-function:var(--expo,cubic-bezier(.16,1,.3,1));mix-blend-mode:normal}
+::view-transition-old(og-main){animation-name:ogVtOut}
+::view-transition-new(og-main){animation-name:ogVtIn}
+@keyframes ogVtOut{to{opacity:0;transform:scale(.985)}}
+@keyframes ogVtIn{from{opacity:0;transform:scale(1.008)}}
+/* The theme toggle keeps owning the root wipe; the pane must not cross-fade under it. */
+html.vt-theme .main{view-transition-name:none}
+@media (prefers-reduced-motion:reduce){.main{view-transition-name:none}}

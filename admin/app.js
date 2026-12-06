@@ -24,7 +24,11 @@
     const x = r.left + r.width / 2;
     const y = r.top + r.height / 2;
     const end = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-    document.startViewTransition(next).ready.then(() => document.documentElement.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${end}px at ${x}px ${y}px)`] }, { duration: 700, easing: 'cubic-bezier(.22,.8,.24,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+    // The root wipe owns this transition: keep the content pane out of the snapshot tree.
+    document.documentElement.classList.add('vt-theme');
+    const t = document.startViewTransition(next);
+    t.ready.then(() => document.documentElement.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${end}px at ${x}px ${y}px)`] }, { duration: 700, easing: 'cubic-bezier(.22,.8,.24,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+    t.finished.then(() => document.documentElement.classList.remove('vt-theme'), () => document.documentElement.classList.remove('vt-theme'));
   });
 
   /* ---------- Toasts and modal ---------- */
@@ -35,8 +39,16 @@
     $('#toasts').appendChild(el);
     setTimeout(() => LHM.dismiss(el), 3800);
   }
-  const openModal = (html) => { $('#modalCard').innerHTML = html; $('#modal').hidden = false; const b = $('#modalCard button'); if (b) b.focus(); };
-  const closeModal = () => { $('#modal').hidden = true; };
+  const openModal = (html) => {
+    const m = $('#modal');
+    if (m.dataset.ogHiding) { delete m.dataset.ogHiding; m.getAnimations({ subtree: true }).forEach((a) => a.cancel()); }
+    $('#modalCard').innerHTML = html; m.hidden = false; const b = $('#modalCard button'); if (b) b.focus();
+  };
+  const closeModal = () => {
+    const m = $('#modal');
+    if (m.hidden || m.dataset.ogHiding) return;
+    LHM.hide(m, () => { m.hidden = true; }, { frames: [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.98) translateY(.5rem)' }], ms: 220 });
+  };
   $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' || e.target.closest('[data-modal-close]')) closeModal(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
 
@@ -178,6 +190,8 @@
       LHM.wipe($('#app'), x, y);
       LHM.haptic([10, 40, 18]);
     }
+    // The console settles in: the nav rail lands in a soft stagger, once per unlock.
+    LHM.stagger($$('#nav button'), [{ transform: 'translateY(1.2rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: 140, gap: 40, max: 9, spring: 'snap' });
     addEventListener('resize', moveInk, { passive: true });
     ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach((ev) => window.addEventListener(ev, () => touch(), { passive: true, capture: true }));
     const checkIdle = () => { if (idleLeft() <= 0) lock(); };
@@ -877,7 +891,7 @@
       const id = c.dataset.id;
       if (celebrated.has(id) || !c.offsetParent) return;
       celebrated.add(id);
-      LHM.sequence('arrive', c);
+      LHM.sequence('arrive', c, { pulse: $('#board .col[data-status="pending"] header em') });
     });
   }
   function paintBoard() {
@@ -927,6 +941,11 @@
       else toast('Move orders forward one step at a time.', 'bad');
     }
     renderBoard();
+    // The dropped card settles into its new column with a spring pop and a tap.
+    if (orders.has(id) && col.dataset.status === statusOf(id)) requestAnimationFrame(() => {
+      const card = $(`#board .ocard[data-id="${CSS.escape(id)}"]`);
+      if (card) { LHM.pop(card, 1.06); LHM.haptic([8, 26, 12]); }
+    });
   });
 
   /* ---------- KPIs and analytics ---------- */
@@ -946,7 +965,7 @@
     const w = 72, h = 26, step = w / Math.max(1, series.length - 1);
     const pts = series.map((v, i) => [i * step, h - (v / max) * (h - 5) - 2.5]);
     const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
-    return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><path d="${line} L${w} ${h} L0 ${h} Z" fill="${color}" opacity=".15"/><path d="${line}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><path d="${line} L${w} ${h} L0 ${h} Z" fill="${color}" opacity=".15"/><path d="${line}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" pathLength="100"/></svg>`;
   }
   const kpi = (label, value, sub, color, series) => `<div class="kpi" style="--c:${color}"><span>${label}</span><b>${value}</b><small>${sub}</small>${series ? spark(series, color) : ''}</div>`;
 
@@ -967,7 +986,12 @@
       kpi('Deliveries today', dToday.length, `${dOpen} in progress · ${fmt(dToday.reduce((s, o) => s + (o.fee || 0), 0))} fees`, '#8b5cf6'),
       kpi('Sales today', fmt(money(t)), `avg ${fmt(t.length ? Math.round(money(t) / t.length) : 0)}`, '#a78bfa', last7((o) => Number(o.total) || 0))
     ].join('');
-    if (prev.length) $$('#kpis .kpi b').forEach((b, i) => { if (b.textContent !== prev[i]) LHM.rise(b); });
+    if (prev.length) $$('#kpis .kpi b').forEach((b, i) => {
+      const next = b.textContent;
+      if (next === prev[i]) return;
+      b.textContent = prev[i]; // start from the value the eye already saw
+      LHM.num(b, next);
+    });
     const n = count('pending');
     const nc = $('#navCount'); nc.hidden = !n; nc.textContent = n;
     if (n && String(n) !== prevN) LHM.pop(nc, 1.5);
@@ -1588,22 +1612,33 @@
   function showTab(name) {
     if (!TABS[name]) name = 'orders';
     const was = $('.tab.on');
-    $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
-    $$('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${name}`));
-    moveInk();
-    if (started && was && was.id !== `tab-${name}`) {
+    const swap = () => {
+      $$('#nav button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
+      $$('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${name}`));
+      moveInk();
+      $('#tabTitle').textContent = TABS[name][0]; $('#tabSub').textContent = TABS[name][1];
+      if (name === 'analytics') renderAnalytics();
+      if (name === 'history') renderHistory();
+      if (name === 'deliveries') renderDeliveries();
+      if (name === 'events') renderEvents();
+      if (name === 'perks') renderPerks();
+      if (name === 'feedback') { fbNewSince = fbSeen; renderFeedback(); markFbSeen(); renderFbBadge(); }
+      history.replaceState(null, '', `#${name}`);
+      if (started) scrollTo({ top: 0, behavior: 'auto' });
+    };
+    const changed = started && was && was.id !== `tab-${name}`;
+    // Tab morphs: the content pane cross-fades under the View Transitions API; the
+    // title rise + content stagger are the fallback where the API is missing or motion is off.
+    if (changed && document.startViewTransition && !LHM.reduce && document.visibilityState === 'visible') {
+      const t = document.startViewTransition(swap);
+      if (t && t.updateCallbackDone && t.updateCallbackDone.catch) t.updateCallbackDone.catch(() => { /* swap failures must not surface as unhandled rejections */ });
+      return;
+    }
+    swap();
+    if (changed) {
       LHM.rise($('#tabTitle'));
       LHM.stagger($$(`#tab-${name} :is(.kpi, .panel, .mcat, .fbcard, .col, .ev-card)`), [{ transform: 'translateY(1.4rem) scale(.97)', opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: 60, gap: 40, max: 12, spring: 'snap' });
     }
-    $('#tabTitle').textContent = TABS[name][0]; $('#tabSub').textContent = TABS[name][1];
-    if (name === 'analytics') renderAnalytics();
-    if (name === 'history') renderHistory();
-    if (name === 'deliveries') renderDeliveries();
-    if (name === 'events') renderEvents();
-    if (name === 'perks') renderPerks();
-    if (name === 'feedback') { fbNewSince = fbSeen; renderFeedback(); markFbSeen(); renderFbBadge(); }
-    history.replaceState(null, '', `#${name}`);
-    if (started) scrollTo({ top: 0, behavior: 'auto' });
   }
 
   /* ---------- Quick actions (Ctrl/Cmd+K): jump to a tab, a product or a section ---------- */
