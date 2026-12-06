@@ -34,6 +34,7 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--disable-dev-shm-usage', '--disable-gpu', '--no-first-run'] });
 const results = [];
 const accents = {};
+const probes = {};
 const ok = (name, pass, extra = '') => results.push({ name, pass, extra });
 async function open(app, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1360, height: 900 }, ...opts });
@@ -71,6 +72,35 @@ for (const app of ['storefront', 'admin']) {
     mq: document.querySelectorAll('.mq-item').length,
     mqIco: (() => { const b = document.querySelector('.mq-item b'); return b ? getComputedStyle(b).display : 'none'; })(),
     aur: (() => { const i = document.querySelector('.aurora i'); return i ? getComputedStyle(i).animationName : 'none'; })(),
+    // Synthetic controls measured in-page, so the two apps can be compared value-for-value.
+    probe: (() => {
+      const host = document.createElement('div');
+      host.style.cssText = 'position:absolute;left:-9999px;top:0;visibility:hidden';
+      host.innerHTML = '<button class="btn">x</button><div class="card"></div><div class="search"></div><div class="toast"></div><div class="icon-btn"></div><span class="tag"></span><div class="drawer"></div>';
+      document.body.appendChild(host);
+      const m = (sel, props) => { const el = host.querySelector(sel); const cs = getComputedStyle(el); return props.map((p) => cs[p]).join('|'); };
+      const probe = {
+        btn: m('.btn', ['paddingTop', 'paddingLeft', 'fontSize', 'borderTopLeftRadius', 'minHeight']),
+        card: m('.card', ['borderTopLeftRadius']),
+        search: m('.search', ['height', 'borderTopLeftRadius']),
+        toast: m('.toast', ['borderTopLeftRadius']),
+        tag: m('.tag', ['borderTopLeftRadius']),
+        iconBtn: m('.icon-btn', ['width', 'height', 'borderTopLeftRadius']),
+        drawer: m('.drawer', ['borderTopLeftRadius']),
+        tokens: (() => {
+          const root = document.documentElement;
+          const was = root.dataset.theme;
+          const read = () => ['--accent', '--accent2', '--og-flow', '--r-md', '--fs-display']
+            .map((v) => getComputedStyle(root).getPropertyValue(v).trim()).join('|');
+          root.dataset.theme = 'dark'; const dark = read();
+          root.dataset.theme = 'light'; const light = read();
+          root.dataset.theme = was || 'dark';
+          return dark + '::' + light;
+        })()
+      };
+      host.remove();
+      return probe;
+    })(),
     hidden: [...document.querySelectorAll('.reveal,.cat,.signature')].filter((el) => {
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.bottom < 0 || r.top > innerHeight) return false; // below the fold: correctly not revealed yet
@@ -81,27 +111,27 @@ for (const app of ['storefront', 'admin']) {
   ok(`${app}: LHM v2 loaded once`, state.v === 2, String(state.v));
   ok(`${app}: exactly one progress bar`, state.bars === 1, String(state.bars));
   ok(`${app}: motion preference applied`, state.motion === 'on' && state.js, `${state.motion}/${state.js}`);
-  ok(`${app}: flow token matches the app identity`, app === 'storefront'
-    ? (/ff7a1a|ef6a12/i.test(state.flow) && /2fd465|12a83f/i.test(state.flow))
-    : (/4cc9f0/i.test(state.flow) && /8b8ff7|6366f1/i.test(state.flow)), state.flow);
-  ok(`${app}: secondary accent matches the app identity`, app === 'storefront'
-    ? /2fd465|12a83f/i.test(state.accent2)
-    : /8b8ff7|6366f1/i.test(state.accent2), state.accent2);
+  ok(`${app}: flow token is the brand flow`, /ff7a1a|ef6a12/i.test(state.flow) && /2fd465|12a83f/i.test(state.flow), state.flow);
+  ok(`${app}: secondary accent is leaf green`, /2fd465|12a83f/i.test(state.accent2), state.accent2);
   ok(`${app}: token scales present (radius + elevation)`, !!state.rmd && !!state.elev, `${state.rmd} / ${state.elev.slice(0, 18)}`);
   ok(`${app}: shared icon sprite complete`, state.icons === 6, `${state.icons}/6`);
   accents[app] = state.accent;
+  probes[app] = state.probe;
+  ok(`${app}: accent is the brand orange`, /ff6a3d|e0502a/i.test(state.accent), state.accent);
   if (app === 'storefront') {
     ok('storefront: ribbon chips with visible art', state.mq > 0 && state.mqIco !== 'none', `${state.mq} chips, icon ${state.mqIco}`);
     ok('storefront: aurora blobs animate', !!state.aur && state.aur !== 'none', state.aur);
-    ok('storefront: kitchen accent (orange)', /ff6a3d|e0502a/i.test(state.accent), state.accent);
-  } else {
-    ok('console: control-room accent (teal)', /4cc9f0|0e7490/i.test(state.accent), state.accent);
   }
   ok(`${app}: nothing left hidden after reveal`, state.hidden === 0, `${state.hidden} hidden`);
   await page.close();
 }
 
-ok('two colour identities (kitchen vs control room)', !!accents.storefront && !!accents.admin && accents.storefront !== accents.admin, `${accents.storefront} vs ${accents.admin}`);
+ok('uniformity: palette + scale tokens identical', probes.storefront.tokens === probes.admin.tokens, `${probes.storefront.tokens} vs ${probes.admin.tokens}`);
+ok('uniformity: .btn identical', probes.storefront.btn === probes.admin.btn, `${probes.storefront.btn} vs ${probes.admin.btn}`);
+ok('uniformity: .card identical', probes.storefront.card === probes.admin.card, `${probes.storefront.card} vs ${probes.admin.card}`);
+ok('uniformity: .search identical', probes.storefront.search === probes.admin.search, `${probes.storefront.search} vs ${probes.admin.search}`);
+ok('uniformity: .icon-btn identical', probes.storefront.iconBtn === probes.admin.iconBtn, `${probes.storefront.iconBtn} vs ${probes.admin.iconBtn}`);
+ok('uniformity: .toast + .tag + .drawer identical', [probes.storefront.toast, probes.storefront.tag, probes.storefront.drawer].join('|') === [probes.admin.toast, probes.admin.tag, probes.admin.drawer].join('|'), [probes.storefront.toast, probes.storefront.tag, probes.storefront.drawer].join('|') + ' vs ' + [probes.admin.toast, probes.admin.tag, probes.admin.drawer].join('|'));
 
 // Add-to-cart: exactly one flying glyph (the duplicate fly in the old layers is gone),
 // and the landing callback must complete without throwing.

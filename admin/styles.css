@@ -26,7 +26,7 @@ code{background:var(--card2);padding:1px 0.375rem;border-radius:0.375rem;font-si
 
 /* lock */
 .lock{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:1.25rem}
-.lock-card{width:min(25rem,100%);padding:2.125rem 1.75rem;border-radius:var(--r-lg);background:var(--glass);backdrop-filter:blur(1.25rem);border:1px solid var(--line);box-shadow:var(--shadow);text-align:center;display:grid;gap:0.875rem;animation:pop .6s cubic-bezier(.3,1.4,.5,1)}
+.lock-card{width:min(25rem,100%);padding:2.125rem 1.75rem;border-radius:var(--r-lg);background:var(--glass);backdrop-filter:blur(1.25rem);border:1px solid var(--line);box-shadow:var(--shadow);text-align:center;display:grid;gap:0.875rem;animation:lhmPop .62s var(--spring)}
 @keyframes pop{from{transform:translateY(1.875rem) scale(.94);opacity:0}}
 .lock-ico{font-size:2.6rem;animation:float 3s ease-in-out infinite alternate}
 @keyframes float{to{transform:translateY(-0.5rem)}}

@@ -1,0 +1,36 @@
+/* OG Box — shared component layer (byte-identical in the storefront and the console).
+   Loaded after luxe.css/editorial.css so it wins the cascade, and before brand.css so motion
+   still owns the top layer. Every control takes its shape, size and type from tokens.css:
+   if a value is not a token here, it is a bug. */
+
+/* ---------- Buttons ---------- */
+.btn{min-height:3rem;padding:.875rem 1.5rem;border-radius:var(--r-sm);gap:var(--sp-2);font-family:var(--caps);font-weight:600;font-size:var(--fs-caption);letter-spacing:var(--tracking-caps);text-transform:uppercase}
+.btn.sm{min-height:2.375rem;padding:.5rem .875rem;font-size:.66rem;border-radius:var(--r-xs)}
+.icon-btn{width:2.75rem;height:2.75rem;border-radius:var(--r-sm)}
+.cart-btn{height:2.75rem;padding:0 .9rem;border-radius:var(--r-sm);font-size:var(--fs-caption);letter-spacing:var(--tracking-caps)}
+.cart-btn b{border-radius:var(--r-xs)}
+.add,.act{min-height:2.5rem;padding:.5rem 1rem;border-radius:var(--r-sm);font-size:var(--fs-sm)}
+.chip{border-radius:var(--r-full);padding:.5rem .9rem;font-size:var(--fs-sm)}
+.seg button{border-radius:var(--r-full);padding:.45rem .9rem;font-size:var(--fs-sm)}
+.step button,.stepper button{width:2.25rem;height:2.25rem;border-radius:var(--r-xs)}
+
+/* ---------- Inputs: one height, one radius, one focus ring ---------- */
+.search,.pw,select,.stepper{height:3rem;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--card)}
+.search{padding:0 .9rem}
+.pw{padding:0 .5rem 0 .9rem}
+.search input,.pw input,.search textarea{background:none;border:0;height:100%;outline:0}
+select{padding:0 .75rem}
+.search:focus-within,.pw:focus-within,select:focus-visible{border-color:var(--accent);box-shadow:0 0 0 .2rem var(--tint)}
+
+/* ---------- Surfaces: radii from the scale only ---------- */
+.card,.sig,.kpi,.panel,.fbcard,.order-card,.ev-card,.mitem,.cfg-panel,.lock-card,.geo-box{border-radius:var(--r-md)}
+.modal-card{border-radius:var(--r-lg)}
+.drawer{border-radius:var(--r-lg) 0 0 var(--r-lg)}
+@media (max-width:720px){.drawer{border-radius:var(--r-lg) var(--r-lg) 0 0}}
+.toast{border-radius:var(--r-sm)}
+.tag,.badge{border-radius:var(--r-xs)}
+.live-pill{border-radius:var(--r-full)}
+
+/* ---------- Type parity ---------- */
+.card h3,.sig h3{font-family:var(--serif);font-size:var(--fs-lg);line-height:1.15}
+.kpi b,.stats b{font-family:var(--mono);font-variant-numeric:tabular-nums}

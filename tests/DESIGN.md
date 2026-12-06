@@ -85,19 +85,22 @@ decides who may animate what.
 
 `.aurora` is `var(--bg)` plus **three drifting blobs** (`.aurora i`): brand accent, secondary accent and ember, blurred, transform-only, 34–42 s alternate. Static under reduced motion; the grain overlay stays on `.aurora::after`.
 
-## Two colour identities
+## One design language
 
-`<html data-app="storefront">` (kitchen) vs `<html data-app="console">` (control room), branched in `tokens.css`:
+Both apps share **one palette, one shape/space/type scale and one component layer**. `data-app` stays on
+`<html>` as a structural hook only — it must never branch colour, shape or type, or the surfaces drift.
 
-| Role | Storefront | Console |
-|---|---|---|
-| Surface / card | ink `#07070c` / `#12121c` | graphite `#0b0e14` / `#121826` |
-| Light | cream `#faf8f4` | cool paper `#f5f8fb` |
-| Accent | orange `#ff6a3d` | teal `#4cc9f0` (light `#0e7490`) |
-| Secondary | leaf `#2fd465` | violet `#8b8ff7` (light `#6366f1`) |
-| Flow | orange→green | teal→violet |
+`components.css` (byte-identical in both apps, loaded after `luxe`/`editorial` and before `brand`) owns
+every shared control: buttons, icon buttons, inputs (one 3rem height, one focus ring), chips, segments,
+steppers, cards, KPI panels, toasts, tags/pills and drawers. Radii come from `--r-*` only — the old
+2px/4px/6px literals are gone.
 
-Status colours stay semantic in both apps, and `.logo span`/`.brand-mark` are pinned to `--gold` so the console still carries the OG Box orange mark. Both palettes were axe-checked: **0 violations, 44/32 passes**.
+The smoke test builds a synthetic control set (`btn · card · search · icon-btn · toast · tag · drawer`)
+in **both** apps, measures it, and also resolves the tokens in **both themes**. Any difference fails the
+build. Last run: `.btn 14|24|11.52|10|48` identical, `.card 16px`, `.search 48|10`, `.drawer 24`,
+and identical dark + light palettes.
+
+The lock screen's entrance now uses the same `lhmPop` spring as the storefront's modals.
 
 ## Rules
 

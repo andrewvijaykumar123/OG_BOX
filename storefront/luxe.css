@@ -110,7 +110,7 @@ h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s;p
 }
 
 /* ---------- Storefront menu ---------- */
-.search{border-radius:2px;background:transparent;border:0;border-bottom:1px solid var(--line2);padding:0 .25rem;transition:border-color .3s,box-shadow .3s}
+.search{border-radius:var(--r-sm);background:transparent;border:0;border-bottom:1px solid var(--line2);padding:0 .25rem;transition:border-color .3s,box-shadow .3s}
 .search:focus-within{border-color:var(--accent);box-shadow:0 1px 0 var(--accent)}
 .search .ic{color:var(--accent);width:1.1rem;height:1.1rem}
 .search input{text-overflow:ellipsis;min-width:0}
@@ -129,7 +129,7 @@ h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s;p
 .cat-ico,.emoji{border-radius:50%;background:radial-gradient(circle at 30% 25%,var(--tint),transparent 70%),var(--bg2);border:1px solid var(--line2);box-shadow:inset 0 0 0 .2rem var(--bg2),inset 0 0 0 calc(.2rem + 1px) var(--line)}
 .cat-ico{width:3.75rem;height:3.75rem;font-size:1.7rem}
 .grid{gap:1.1rem}
-.card{border-radius:6px;background:linear-gradient(180deg,var(--card),var(--bg2));padding:1.15rem;transition:transform .5s var(--ease),border-color .4s,box-shadow .5s var(--ease)}
+.card{border-radius:var(--r-md);background:linear-gradient(180deg,var(--card),var(--bg2));padding:1.15rem;transition:transform .5s var(--ease),border-color .4s,box-shadow .5s var(--ease)}
 .card::before{background:radial-gradient(26rem circle at var(--mx,50%) var(--my,0%),rgba(255,106,61,.12),transparent 45%)}
 .card:hover{border-color:var(--accent);transform:translateY(-4px);box-shadow:var(--shadow)}
 .card:hover .emoji{transform:scale(1.07)}
@@ -177,7 +177,7 @@ h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s;p
 .upi-box b{font-family:var(--serif);font-weight:600}
 .ev-ok{background:rgba(121,194,153,.12)}
 .ev-bad,.rej{background:rgba(229,131,122,.12)}
-.toast{border-radius:4px;border-left:3px solid var(--accent);background:var(--card2)}
+.toast{border-radius:var(--r-sm);border-left:3px solid var(--accent);background:var(--card2)}
 .toast.ok{border-left-color:var(--green)}.toast.bad{border-left-color:var(--red)}
 .trackview{background:var(--bg2)}
 .trackview h2{font-size:1.6rem}
@@ -216,7 +216,7 @@ h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s;p
 .lock-card h1{font-family:var(--caps);font-weight:600;font-size:1.45rem;letter-spacing:.24em;text-transform:uppercase}
 .lock-card h1 b{font-weight:600}
 .lock-card p{font-family:var(--caps);font-size:.62rem;letter-spacing:.24em;text-transform:uppercase}
-.pw{border-radius:2px}
+.pw{border-radius:var(--r-sm)}
 .pw input{min-width:0}
 .mitem .btn{flex:none}
 .mcat>header{flex-wrap:wrap}
@@ -436,7 +436,7 @@ p,.lead,.desc{text-wrap:pretty}
 .signature h2{font-size:clamp(2rem,4.4vw,3rem);margin:.3rem 0 1.3rem}
 .sig-row{display:flex;gap:1.1rem;overflow-x:auto;scroll-snap-type:x mandatory;padding:.4rem .2rem 1.2rem;margin-inline:-.2rem;scrollbar-width:none;overscroll-behavior-x:contain}
 .sig-row::-webkit-scrollbar{display:none}
-.sig{flex:0 0 min(17rem,78%);scroll-snap-align:start;display:flex;flex-direction:column;gap:.5rem;padding:1.3rem;border:1px solid var(--line2);border-radius:6px;background:radial-gradient(18rem circle at 100% 0%,hsl(var(--h) 70% 50%/.16),transparent 60%),linear-gradient(180deg,var(--card),var(--bg2))}
+.sig{flex:0 0 min(17rem,78%);scroll-snap-align:start;display:flex;flex-direction:column;gap:.5rem;padding:1.3rem;border:1px solid var(--line2);border-radius:var(--r-md);background:radial-gradient(18rem circle at 100% 0%,hsl(var(--h) 70% 50%/.16),transparent 60%),linear-gradient(180deg,var(--card),var(--bg2))}
 .sig-ico{font-size:2.6rem;line-height:1}
 .sig h3{font-size:1.45rem;line-height:1.1;margin:0}
 .sig p{margin:0;flex:1;color:var(--muted);font-size:.85rem;line-height:1.45}
