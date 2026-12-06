@@ -370,3 +370,22 @@ div.oc-links>a:hover,div.oc-links>button:hover{border-color:var(--accent);backgr
 .amen li{display:inline-flex;align-items:center;gap:.4rem;padding:.4rem .85rem;border-radius:999px;background:var(--tint);border:1px solid var(--line2);font-size:.85rem;color:var(--muted)}
 .amen li b{color:var(--text);font-weight:600}
 .mq-amen .mq-price{color:var(--accent2);letter-spacing:.08em}
+
+/* ---------- Free perks: attention for the ticket button, the chips and the nudge ---------- */
+@keyframes perkPing{0%{transform:scale(.78);opacity:.5}22%,100%{transform:scale(1.45);opacity:0}}
+@keyframes perkWiggle{0%,100%{transform:rotate(0)}2%{transform:rotate(-8deg)}4%{transform:rotate(7deg)}6%{transform:rotate(-5deg)}8%{transform:rotate(4deg)}10%{transform:rotate(-2deg)}12%{transform:rotate(0)}}
+.icon-btn.perk-attn{color:var(--accent)}
+.icon-btn.perk-attn::after{content:'';position:absolute;inset:0;border-radius:inherit;border:2px solid var(--accent);opacity:0;pointer-events:none;animation:perkPing 7s var(--ease,ease) infinite}
+.icon-btn.perk-attn .ic{animation:perkWiggle 7s var(--ease,ease) infinite;transform-origin:50% 50%}
+.icon-btn.bump{animation:bump .45s var(--ease,ease)}
+@keyframes amenPop{from{opacity:0;transform:translateY(.45rem) scale(.92)}to{opacity:1;transform:none}}
+@keyframes amenSheen{0%{transform:translateX(-130%)}16%,100%{transform:translateX(130%)}}
+.amen li{position:relative;overflow:hidden;animation:amenPop .55s var(--ease,ease) both;animation-delay:calc(var(--n,0) * 70ms + 150ms)}
+.amen li::before{content:'';position:absolute;top:0;bottom:0;left:0;width:45%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.3),transparent);transform:translateX(-130%);pointer-events:none;animation:amenSheen 6s ease-in-out infinite;animation-delay:calc(var(--n,0) * .55s + 1.2s)}
+@keyframes pknIn{from{opacity:0;transform:translateY(-.5rem) scale(.96)}to{opacity:1;transform:none}}
+@keyframes pknOut{to{opacity:0;transform:translateY(-.4rem)}}
+.pk-nudge{position:fixed;top:calc(env(safe-area-inset-top,0px) + 5rem);right:.75rem;z-index:45;display:flex;align-items:center;gap:.5rem;max-width:min(21rem,86vw);padding:.55rem .8rem;border:1px solid var(--line2);border-radius:var(--r-sm,10px);background:var(--bg2,var(--bg));color:var(--text);font:inherit;font-size:.82rem;line-height:1.3;text-align:left;box-shadow:0 1rem 2rem rgba(0,0,0,.35);cursor:pointer;animation:pknIn .5s var(--ease,ease) both}
+.pk-nudge b{color:var(--accent)}
+.pk-nudge.out{animation:pknOut .3s ease both}
+@media (prefers-reduced-motion: reduce){.icon-btn.perk-attn::after,.icon-btn.perk-attn .ic,.amen li,.amen li::before,.pk-nudge,.icon-btn.bump{animation:none!important}}
+[data-motion="off"] .icon-btn.perk-attn::after,[data-motion="off"] .icon-btn.perk-attn .ic,[data-motion="off"] .amen li,[data-motion="off"] .amen li::before{animation:none!important}

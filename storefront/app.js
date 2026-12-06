@@ -1314,6 +1314,10 @@
   let lastTok = 0;
   let pkView = 'park';
   const tkForm = { n: undefined, p: '', veh: '', g: 1, nt: '' };
+  // Attention for the perks entry: the ticket button pings until the drawer is first opened on this device.
+  let pkSeen = store.get('pkSeen', false) === true;
+  let pkNudged = store.get('pkNudged', false) === true;
+  let pkNudge = null;
 
   function tkSeg() {
     const mine = parkTok.length + kidsTok.length;
@@ -1479,17 +1483,69 @@
     if (e.target.closest('#pkSend')) sendParking();
     if (e.target.closest('#kdSend')) sendKids();
   });
+  // The ticket button pings gently until Perks & tokens has been opened once (never with reduced motion).
+  function perkAttention() {
+    const btn = $('#perksBtn');
+    if (!btn) return;
+    btn.classList.toggle('perk-attn', !LHM.reduce && !pkSeen && (perksOn().park || perksOn().kids));
+  }
+  // A cart-style pop when a token changes status, so parents notice without the drawer open.
+  function perkBump() {
+    const btn = $('#perksBtn');
+    if (!btn || LHM.reduce) return;
+    btn.classList.remove('bump');
+    void btn.offsetWidth;
+    btn.classList.add('bump');
+    setTimeout(() => btn.classList.remove('bump'), 520);
+  }
+  function hidePerkNudge() {
+    if (!pkNudge) return;
+    const el = pkNudge;
+    pkNudge = null;
+    el.classList.add('out');
+    setTimeout(() => el.remove(), 320);
+  }
+  // A one-time callout under the ticket button for first-time visitors, while at least one perk is on.
+  function showPerkNudge() {
+    if (pkSeen || pkNudged || pkNudge || LHM.reduce) return;
+    const on = perksOn();
+    if (!(on.park || on.kids)) return;
+    pkNudged = true;
+    store.set('pkNudged', true);
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'pk-nudge';
+    el.innerHTML = `🎟 <span><b>New:</b> free parking${on.kids ? " and kids' play area" : ''} tokens</span>`;
+    el.addEventListener('click', () => { hidePerkNudge(); openPerks(); });
+    document.body.appendChild(el);
+    pkNudge = el;
+    setTimeout(hidePerkNudge, 7000);
+  }
+
   const openPerks = () => {
     const on = perksOn();
     if (pkView === 'park' && !on.park) pkView = on.kids ? 'kids' : 'mine';
     if (pkView === 'kids' && !on.kids) pkView = on.park ? 'park' : 'mine';
+    if (!pkSeen) {
+      pkSeen = true;
+      store.set('pkSeen', true);
+      hidePerkNudge();
+      perkAttention();
+    }
     openDrawer('perksDrawer');
+    // A single spring jiggle of the ticket as the drawer opens.
+    const tbtn = $('#perksBtn');
+    if (tbtn) LHM.play(tbtn, [{ transform: 'none' }, { transform: 'scale(1.14) rotate(-8deg)' }, { transform: 'none' }], { duration: 500 });
   };
   $('#perksBtn').addEventListener('click', openPerks);
 
   function applyPerksCfg() {
     const on = perksOn();
-    $('#perksBtn').hidden = !(on.park || on.kids || parkTok.length || kidsTok.length);
+    const show = on.park || on.kids || parkTok.length || kidsTok.length;
+    $('#perksBtn').hidden = !show;
+    perkAttention();
+    if (!show) hidePerkNudge();
+    else showPerkNudge();
     if ($('#perksDrawer').classList.contains('open')) renderPerks();
   }
   LH.on('pkcfg', applyPerksCfg);
@@ -1502,6 +1558,7 @@
     t.status = s; t.statusTs = ts;
     saveParkTok();
     toast(`Parking token ${id}: ${PKS[s].label}`, 'ok');
+    perkBump();
     if ($('#perksDrawer').classList.contains('open') && pkView === 'mine') renderPerks();
     else $('#perksDot').hidden = false;
   });
@@ -1515,6 +1572,7 @@
     saveKidsTok();
     if (changed) {
       toast(`Play-area token ${id}: ${KDS[s].short}`, s === 'declined' || s === 'cancelled' ? 'bad' : 'ok');
+      perkBump();
       if (!$('#perksDrawer').classList.contains('open')) $('#perksDot').hidden = false;
     }
     if ($('#perksDrawer').classList.contains('open') && pkView === 'mine') renderPerks();

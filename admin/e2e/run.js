@@ -844,9 +844,12 @@ async function until(fn, ms = 8000, step = 60) {
     await setSwitch(A, '#kidsToggle', true);
     check('both perks are published', !!(await until(() => (db.docs.get('config/perks') || {}).park === true && (db.docs.get('config/perks') || {}).kids === true)));
     check('storefront shows the perks button live', !!(await until(() => s.page.isVisible('#perksBtn'))));
+    check('the ticket button pings before the first visit', !!(await until(async () => (await s.page.locator('#perksBtn.perk-attn').count()) === 1)));
+    check('a first-visit nudge points at the perks', !!(await until(async () => (await s.page.locator('.pk-nudge').count()) === 1)));
 
     await s.page.click('#perksBtn');
     await s.page.waitForSelector('#pkForm');
+    check('opening Perks stops the attention loop', !!(await until(async () => (await s.page.locator('#perksBtn.perk-attn').count()) === 0)));
     await s.page.fill('#pkName', 'Anita');
     await s.page.fill('#pkPhone', '9876501234');
     await s.page.fill('#pkVeh', 'TN 09 AB 1234');
