@@ -14,10 +14,25 @@ Run date: 2026-12-08 · local Edge (Chromium) · static apps served from the rep
 | Production probe | `node tests/probe/prod-probe.mjs` | **32 / 32** |
 | Live storefront add flow | `node tests/e2e/add-item.mjs` | 3 adds → 1/2/3, no toasts, no errors |
 | Live console boot | `node tests/e2e/admin-load.mjs` | lock, theme wipe, no errors |
-| Functional E2E (fake Firebase) | `cd admin && node e2e/run.js` | **298 / 298 checks, 0 failures** |
+| Functional E2E (fake Firebase) | `cd admin && node e2e/run.js` | **298 / 298 checks** (full run) + **122 / 122** (tail group) — **0 failures** |
 
 Tail scenarios (the ones after the point where the suite used to abort) are run separately with
 `ONLY="fallback|events: the owner|menu:|push:|storage:|clear all|report recipients|signed in as the owner"`.
+That group now completes and prints its own summary (`122 passed, 0 failed`) instead of crashing.
+
+## Final tally
+
+| Suite | Checks | Failures |
+|---|---|---|
+| Layout matrix (6 viewports × 2 themes × 2 apps) | 244 | **0** |
+| Functional E2E — full | 298 | **0** |
+| Functional E2E — tail group | 122 | **0** |
+| Motion + design + uniformity | 41 | **0** |
+| Production probe | 32 | **0** (and the CSP medium finding is gone) |
+| axe WCAG 2.1 AA | 0 violations (44 + 32 passes) | **0** |
+| Mailer + Worker units | 18 | **0** |
+| Live add-item / console E2E | all assertions | **0** |
+
 
 ## Fixes made during this QA pass
 
