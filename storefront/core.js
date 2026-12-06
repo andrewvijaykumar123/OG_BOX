@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const UPI = { phone: '9876543210' };
+  const UPI = { phone: '9003061876' };
 
   /* ---------- Menu (source: Order Page/OG Box Ordering Page.png, 50 items) ---------- */
   // diet: v = veg, e = egg, n = non-veg. A fourth value pins the id of a product that already existed, so its price history and old orders carry over.

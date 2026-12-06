@@ -239,7 +239,7 @@ async function until(fn, ms = 8000, step = 60) {
     const s = await newShop();
     const o = await place(s, { items: [2], svc: 'take', pay: 'upi', name: "=SUM(1+1) O'Neil", em: 'upi@example.com' });
     placed.upi = o.id;
-    check('payment screen shows the cafe phone number and a copy button', (await s.page.textContent('#upiPhone')).replace(/\D/g, '') === '9876543210' && await s.page.isVisible('#copyUpi'));
+    check('payment screen shows the cafe phone number and a copy button', (await s.page.textContent('#upiPhone')).replace(/\D/g, '') === '9003061876' && await s.page.isVisible('#copyUpi'));
     check('no QR image or upi: link is offered', (await s.page.locator('#qrImg, a[href^="upi:"], a[href^="intent:"]').count()) === 0);
     await card(A, o.id).waitFor();
     check('admin sees UPI unverified', /UPI unverified/.test(await card(A, o.id).textContent()));
