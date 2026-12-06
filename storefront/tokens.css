@@ -36,7 +36,7 @@
   --caps:'Space Grotesk','Grotesk Fallback','Segoe UI',Georgia,serif;
   --mono:ui-monospace,SFMono-Regular,'Cascadia Mono',Consolas,monospace;
   --fs-caption:.72rem;--fs-sm:.85rem;--fs-md:1rem;--fs-lg:1.25rem;--fs-xl:1.75rem;
-  --fs-2xl:clamp(2rem,4.2vw,2.75rem);--fs-display:clamp(2.5rem,8vw,5.2rem);
+  --fs-2xl:clamp(2rem,4.2vw,2.75rem);--fs-display:clamp(2.75rem,9vw,6rem);
   --lh-tight:1.05;--lh-body:1.55;
   --tracking-caps:.16em;
 

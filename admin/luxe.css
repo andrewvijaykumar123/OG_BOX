@@ -70,9 +70,9 @@ h1,h2,h3{font-family:var(--serif);font-weight:500;letter-spacing:.005em}
 .eyebrow{padding:0;border:0;background:none;border-radius:0;font-family:var(--caps);font-weight:500;font-size:.7rem;letter-spacing:.34em;color:var(--accent-ink)}
 .eyebrow::before,.eyebrow::after{content:"";display:inline-block;width:2.4rem;height:1px;vertical-align:middle;margin:0 1rem;background:linear-gradient(90deg,transparent,var(--accent))}
 .eyebrow::after{background:linear-gradient(270deg,transparent,var(--accent))}
-h1{font-weight:500;font-size:clamp(3rem,10vw,6.6rem);line-height:.98;letter-spacing:-.01em;margin:1.6rem 0 1.4rem;text-wrap:balance}
+h1{font-weight:500;font-size:var(--fs-display);line-height:var(--lh-tight);letter-spacing:-.01em;margin:1.6rem 0 1.4rem;text-wrap:balance}
 h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s}
-.lead{font-family:var(--serif);font-style:italic;font-weight:500;font-size:clamp(1.25rem,2.8vw,1.6rem);line-height:1.45}
+.lead{font-family:var(--serif);font-style:italic;font-weight:500;font-size:var(--fs-lg);line-height:1.45}
 .lead::before{content:"";display:block;width:4.5rem;height:1px;margin:0 auto 1.5rem;background:var(--gold)}
 .hero-cta{margin-top:.5rem}
 .deliv-note{border-radius:2px;background:transparent;border:1px solid var(--line2);color:var(--accent);font-weight:500;letter-spacing:.04em}
@@ -102,7 +102,7 @@ h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s}
 
 .cat{margin-top:3.25rem}
 .cat-head{padding-bottom:1.1rem;border-bottom:1px solid var(--line)}
-.cat-head h2{font-weight:500;font-size:clamp(2rem,4.4vw,3rem)}
+.cat-head h2{font-weight:500;font-size:var(--fs-2xl)}
 .cat-head p{font-family:var(--caps);font-size:.62rem;letter-spacing:.2em;text-transform:uppercase;margin-top:.25rem}
 .cat-ico,.emoji{border-radius:50%;background:radial-gradient(circle at 30% 25%,var(--tint),transparent 70%),var(--bg2);border:1px solid var(--line2);box-shadow:inset 0 0 0 .2rem var(--bg2),inset 0 0 0 calc(.2rem + 1px) var(--line)}
 .cat-ico{width:3.75rem;height:3.75rem;font-size:1.7rem}
@@ -113,7 +113,7 @@ h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s}
 .card:hover .emoji{transform:scale(1.07)}
 .meta{flex-wrap:wrap}
 .emoji{transition:transform .6s var(--ease)}
-.card h3{font-family:var(--serif);font-weight:600;font-size:1.35rem;line-height:1.12}
+.card h3{font-family:var(--serif);font-weight:600;font-size:var(--fs-lg);line-height:1.12}
 .tag{border-radius:var(--r-xs);background:transparent;border:1px solid var(--line2);color:var(--accent);font-family:var(--caps);font-weight:600;font-size:.56rem;letter-spacing:.16em}
 .card.sold .tag.out,.tag.out{border-color:var(--red);color:var(--red);background:transparent}
 .price{font-family:var(--serif);font-weight:600;font-size:1.55rem;font-variant-numeric:lining-nums}
@@ -135,7 +135,7 @@ h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s}
 .line{border-bottom:1px solid var(--line)}
 .line .emoji{border-radius:50%}
 .sum{font-family:var(--caps);font-size:.8rem;letter-spacing:.14em;text-transform:uppercase;align-items:baseline}
-.sum strong{font-family:var(--serif);font-weight:600;font-size:1.9rem;letter-spacing:0;font-variant-numeric:lining-nums}
+.sum strong{font-family:var(--serif);font-weight:600;font-size:var(--fs-xl);letter-spacing:0;font-variant-numeric:lining-nums}
 .empty-cart .big{filter:grayscale(.6) sepia(.4)}
 .field label,.otp-box small,.upi-box small{font-family:var(--caps);font-weight:500;font-size:.64rem;letter-spacing:.2em}
 .field input,.field textarea,.field select,.pw-in,.otp-in,.tok,select,.cfg-panel input,.stepper{border-radius:2px;background:var(--card);border:1px solid var(--line);transition:border-color .3s,box-shadow .3s}
