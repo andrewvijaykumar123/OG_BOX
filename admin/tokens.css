@@ -1,0 +1,64 @@
+/* OG Box — design tokens (single source of truth, loaded first).
+   Palette, shape, space, elevation, type and motion scales. Nothing else in the app
+   should declare a raw colour, radius, shadow or font size. */
+:root{
+  /* ---------- Palette (dark) ---------- */
+  --bg:#07070c;--bg2:#0d0d15;--card:#12121c;--card2:#1a1a28;
+  --line:rgba(255,106,61,.16);--line2:rgba(255,106,61,.36);--tint:rgba(255,106,61,.12);
+  --text:#f5f1ea;--muted:#9a97a8;
+  --accent:#ff6a3d;--accent2:#2fd465;--accent-ink:#ff6a3d;--gold-hi:#ffb199;--on-gold:#1a0c08;
+  --green:#79c299;--red:#e5837a;--blue:#8db2dc;--amber:#e2b55f;--orange:#d99a5b;--energy:#e8ff5a;
+  /* Brand flow: orange -> green, the logo's gradient. The only "energy" gradient. */
+  --og-orange:#ff7a1a;--og-ember:#f4511e;--og-leaf:#2fd465;--og-leaf-deep:#00a844;
+  --og-flow:linear-gradient(100deg,var(--og-orange) 0%,var(--og-leaf) 100%);
+  --gold:linear-gradient(135deg,#ffb199 0%,#ff6a3d 48%,#e04a2b 100%);
+  --gold-text:linear-gradient(100deg,var(--og-orange) 0%,var(--og-leaf) 55%,var(--og-orange) 100%);
+  --glass:rgba(7,7,12,.82);
+  --ogglow:0 0 0 1px rgba(255,106,61,.10),0 20px 55px rgba(0,0,0,.5);
+
+  /* ---------- Shape ---------- */
+  --r-xs:6px;--r-sm:10px;--r-md:16px;--r-lg:24px;--r-full:999px;
+  --radius:var(--r-md); /* legacy alias */
+
+  /* ---------- Space ---------- */
+  --sp-1:.25rem;--sp-2:.5rem;--sp-3:.75rem;--sp-4:1rem;--sp-5:1.5rem;--sp-6:2rem;--sp-7:2.5rem;--sp-8:3rem;
+
+  /* ---------- Elevation ---------- */
+  --shadow-sm:0 .25rem .75rem rgba(0,0,0,.28);
+  --shadow-md:0 .75rem 2rem rgba(0,0,0,.38);
+  --shadow-lg:0 1.5rem 3.5rem rgba(0,0,0,.55);
+  --shadow:var(--shadow-lg); /* legacy alias */
+  --ring:0 0 0 1px var(--line);
+
+  /* ---------- Type ---------- */
+  --font:'Sora','Sora Fallback',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --serif:'Bricolage Grotesque','Bricolage Fallback','Space Grotesk',Georgia,serif;
+  --caps:'Space Grotesk','Grotesk Fallback','Segoe UI',Georgia,serif;
+  --mono:ui-monospace,SFMono-Regular,'Cascadia Mono',Consolas,monospace;
+  --fs-caption:.72rem;--fs-sm:.85rem;--fs-md:1rem;--fs-lg:1.25rem;--fs-xl:1.75rem;
+  --fs-2xl:clamp(2rem,4.2vw,2.75rem);--fs-display:clamp(2.5rem,8vw,5.2rem);
+  --lh-tight:1.05;--lh-body:1.55;
+  --tracking-caps:.16em;
+
+  /* ---------- Motion (motion.js overwrites the springs at runtime) ---------- */
+  --ease:cubic-bezier(.22,.8,.24,1);--expo:cubic-bezier(.16,1,.3,1);
+  --spring:cubic-bezier(.3,1.35,.5,1);--spring-snap:cubic-bezier(.25,1.2,.5,1);--spring-soft:cubic-bezier(.22,1,.36,1);
+  --dur-1:120ms;--dur-2:200ms;--dur-3:320ms;--dur-4:480ms;--stagger:45ms;
+  color-scheme:dark;
+}
+[data-theme=light]{
+  --bg:#faf8f4;--bg2:#f0ece4;--card:#ffffff;--card2:#f4f0e9;
+  --line:rgba(20,18,28,.12);--line2:rgba(20,18,28,.26);--tint:rgba(224,80,42,.10);
+  --text:#161320;--muted:#5f5a6b;
+  --accent:#e0502a;--accent2:#12a83f;--accent-ink:#b8451f;--gold-hi:#ff6a3d;--on-gold:#ffffff;
+  --green:#2f7d57;--red:#b4443a;--blue:#3b6aa0;--amber:#9a6b12;--orange:#a8651e;
+  --og-flow:linear-gradient(100deg,#ef6a12 0%,#12a83f 100%);
+  --gold:linear-gradient(135deg,#ffb199 0%,#ff6a3d 50%,#e04a2b 100%);
+  --gold-text:linear-gradient(100deg,#ef6a12 0%,#12a83f 55%,#ef6a12 100%);
+  --glass:rgba(250,248,244,.86);
+  --ogglow:0 0 0 1px rgba(20,18,28,.06),0 14px 38px rgba(20,18,28,.10);
+  --shadow-sm:0 .25rem .75rem rgba(20,18,28,.10);
+  --shadow-md:0 .75rem 1.75rem rgba(20,18,28,.12);
+  --shadow-lg:0 1.25rem 3rem rgba(20,18,28,.14);
+  color-scheme:light;
+}

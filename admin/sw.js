@@ -1,7 +1,7 @@
 // Offline support: the app shell is cached; live data stays with Firebase and its own offline cache.
-const CACHE = 'lh-shell-v8';
+const CACHE = 'lh-shell-v9';
 const SHELL = [
-  './', 'index.html', 'fonts.css', 'styles.css', 'luxe.css', 'editorial.css', 'brand.css', 'fb-config.js', 'fb.js', 'core.js', 'map.js', 'map.css', 'mailtpl.js', 'invoicepdf.js', 'motion.js', 'box.js', 'app.js', 'pwa.js',
+  './', 'index.html', 'tokens.css', 'fonts.css', 'styles.css', 'luxe.css', 'editorial.css', 'brand.css', 'fb-config.js', 'fb.js', 'core.js', 'map.js', 'map.css', 'mailtpl.js', 'invoicepdf.js', 'motion.js', 'box.js', 'app.js', 'pwa.js',
   'manifest.webmanifest', 'assets/icon-192.png', 'assets/icon-512.png', 'assets/apple-touch-icon.png',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
 ];

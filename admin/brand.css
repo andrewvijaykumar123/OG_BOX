@@ -2,13 +2,7 @@
    Tokens, the one reveal, tilt, splash, fly, flow/sweep, tracker flow, progress, bars.
    Every animation here animates transform/opacity only, and all of them stop for
    reduced motion (OS setting) or when the user turns motion off ([data-motion="off"]). */
-:root{
-  --og-cream:#f7ecdc;--og-ink:#171310;
-  --og-orange:#ff7a1a;--og-ember:#f4511e;--og-leaf:#2fd465;--og-leaf-deep:#00a844;
-  --og-flow:linear-gradient(100deg,var(--og-orange) 0%,var(--og-leaf) 100%);
-  --dur-1:.16s;--dur-2:.26s;--dur-3:.42s;--dur-4:.7s;
-}
-[data-theme=light]{--og-flow:linear-gradient(100deg,#ef6a12 0%,#12a83f 100%)}
+/* Brand tokens (--og-*) live in tokens.css (loaded first). */
 
 /* ---------- 1. Reveal: one mechanism, driven by motion.js ---------- */
 .og-js .cat{opacity:0;transform:translateY(1.4rem)}

@@ -1,24 +1,10 @@
 /* OG Box — "Editorial Luxe" theme layer (loaded after luxe.css). Identical in storefront & admin. */
-:root{
-  --bg:#07070c;--bg2:#0d0d15;--card:#12121c;--card2:#1a1a28;
-  --line:rgba(255,106,61,.16);--line2:rgba(255,106,61,.36);--tint:rgba(255,106,61,.12);
-  --text:#f5f1ea;--muted:#9a97a8;--accent:#ff6a3d;--accent2:#2fd465;--gold-hi:#ffb199;--on-gold:#1a0c08;
-  --energy:#e8ff5a;--mono:ui-monospace,SFMono-Regular,'Cascadia Mono',Consolas,monospace;
-  --glass:rgba(7,7,12,.82);--ogglow:0 0 0 1px rgba(255,106,61,.10),0 20px 55px rgba(0,0,0,.5);
-  color-scheme:dark;
-}
-[data-theme=light]{
-  --bg:#faf8f4;--bg2:#f0ece4;--card:#ffffff;--card2:#f4f0e9;
-  --line:rgba(20,18,28,.12);--line2:rgba(20,18,28,.26);--tint:rgba(224,80,42,.10);
-  --text:#161320;--muted:#5f5a6b;--accent:#e0502a;--accent2:#12a83f;--gold-hi:#ff6a3d;--on-gold:#ffffff;
-  --glass:rgba(250,248,244,.86);--ogglow:0 0 0 1px rgba(20,18,28,.06),0 14px 38px rgba(20,18,28,.10);
-  color-scheme:light;
-}
+/* Palette + theme tokens live in tokens.css (loaded first). */
 
 /* richer aurora depth */
 .aurora{background:
   radial-gradient(ellipse 70% 50% at 50% -10%,rgba(255,106,61,.16),transparent 60%),
-  radial-gradient(ellipse 50% 40% at 100% 100%,rgba(255,61,119,.12),transparent 60%),
+  radial-gradient(ellipse 50% 40% at 100% 100%,rgba(47,212,101,.14),transparent 60%),
   radial-gradient(ellipse 45% 45% at 0% 100%,rgba(232,255,90,.05),transparent 60%),
   var(--bg)}
 
