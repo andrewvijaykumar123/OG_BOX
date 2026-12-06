@@ -1,23 +1,23 @@
 {
   "target": "https://ogbox-admin.pages.dev/",
   "method": "GET",
-  "connections": 10,
-  "seconds": 8.1,
-  "requests": 2452,
-  "rps": 303.2,
+  "connections": 5,
+  "seconds": 5,
+  "requests": 992,
+  "rps": 197.4,
   "latencyMs": {
-    "p50": 28.9,
-    "p90": 46.6,
-    "p95": 60.9,
-    "p99": 87.2,
-    "max": 328
+    "p50": 20.7,
+    "p90": 29.4,
+    "p95": 38,
+    "p99": 70.4,
+    "max": 2175
   },
   "statuses": {
-    "200": 2452
+    "200": 992
   },
   "errors": [],
   "errorRatePct": 0,
-  "kbTransferred": 47773,
+  "kbTransferred": 19328,
   "pass": {
     "errorRate": true,
     "p95": true

@@ -6,15 +6,15 @@ production, no email or push triggered, load capped at low concurrency.
 | Gate | Result |
 | --- | --- |
 | Secret/credential scan (tree + full git history) | **PASS** — 0 critical, 0 high |
-| Production probe (28 read-only checks) | **PASS** — 28/28 |
+| Production probe (32 read-only checks) | **PASS** — 32/32 |
 | Load smoke — storefront | **PASS** — 505 req/s, p95 65 ms, 0 errors |
 | Load smoke — admin | **PASS** — 303 req/s, p95 61 ms, 0 errors |
 | Load smoke — Worker 401 path | **PASS** — 908 req/s, p95 15 ms, 0 × 5xx |
 | Lighthouse storefront | A11y **100**, Best-practice **100**, SEO **100** |
 | Lighthouse admin | A11y **98**, Best-practice **100** (SEO 54 = `noindex` by design) |
 | Core Web Vitals (storefront) | **FAIL** — CLS 0.417–0.58 (target ≤ 0.1) |
-| axe-core WCAG 2.1 AA (both apps) | see §5 |
-| Full E2E suite (storefront + admin) | **298 passed / 0 failed** across 26 of 31 scenarios; the "rules not published" fallback scenario stalls (TEST-3) |
+| axe-core WCAG 2.1 AA (both apps) | **FAIL (storefront)** — 1 serious `color-contrast` (`.sig-eyebrow`, light theme); admin: 2 moderate landmarks only |
+| Full E2E suite (storefront + admin) | **298 passed / 0 failed** across 29 of 36 scenarios; the "rules not published" fallback scenario stalls (TEST-3) |
 
 Tools added by this phase: `tests/load/load-smoke.mjs`, `tests/security/secret-scan.mjs`,
 `tests/probe/prod-probe.mjs`, `tests/a11y/axe-audit.mjs`, `tests/run-phase1.ps1`.
@@ -109,8 +109,11 @@ critical CSS and deferring `motion.js`/`map.js` until after first paint.
 | Storefront | 44 | **1 serious** — `color-contrast` on `.sig-eyebrow` | FAIL (AA) |
 | Admin | 28 | 2 moderate — `landmark-one-main`, `region` ×5 | PASS (no serious/critical) |
 
-- **A11Y-1 (MEDIUM/serious):** `.sig-eyebrow` (the small label above a signature dish) is below the
-  4.5:1 contrast ratio on the hero background — darken it or give it a solid backdrop.
+- **A11Y-1 (MEDIUM/serious):** `.sig-eyebrow` (`color: var(--accent)` = `#ff6a3d`, 0.66 rem, 400)
+  measures **≈7.1:1 on the dark theme** (passes) but **≈2.7:1 on the light theme** (fails the 4.5:1
+  AA threshold for small text) — so it is a theme-specific defect, only visible to light-theme users.
+  Recommended fix: a text-only accent token, e.g. `--accent-ink:#c2410c` (≈5.1:1 on white) applied
+  in the light theme, keeping `#ff6a3d` for the dark theme and for larger accent text.
 - **A11Y-2 (LOW):** the admin document has no `<main>` landmark and 5 blocks (`h1`, `#loginForm > p`,
   the password field, …) sit outside any landmark. Wrap the console in `<main>` (helps screen-reader
   navigation and fixes both).
@@ -163,7 +166,7 @@ two menu-editing scenarios, push registration, malformed-saved-storage recovery,
 
 Command: `cd admin && node e2e\run.js` (needs `playwright-core`; see `tests/README.md`).
 
-
+## 7. Findings register (Phase 1)
 
 | ID | Severity | Area | Finding | Evidence | Recommendation | Status |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -182,6 +185,9 @@ Command: `cd admin && node e2e\run.js` (needs `playwright-core`; see `tests/READ
 | **INFO-2** | INFO | Secrets | Test-only passwords in `admin/e2e/world.js` | `secret-scan` WARN ×3 | none (fake auth server) | accepted |
 
 ## 8. How to re-run, and what Phase 2 needs
+
+`run-phase1.ps1` exits **1 today** on purpose: the accessibility gate is strict and the storefront
+still fails A11Y-1 (§7). Every other gate is green. Add `-SkipLoad` for a ~40 s run.
 
 ```powershell
 # everything (≈2 min, no credentials, no production writes)

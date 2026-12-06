@@ -3,17 +3,17 @@
   "method": "POST",
   "connections": 10,
   "seconds": 5,
-  "requests": 4551,
-  "rps": 907.8,
+  "requests": 4489,
+  "rps": 896,
   "latencyMs": {
-    "p50": 9.6,
-    "p90": 12.7,
-    "p95": 15.4,
-    "p99": 39.7,
-    "max": 117
+    "p50": 9.2,
+    "p90": 13.2,
+    "p95": 20.5,
+    "p99": 40.8,
+    "max": 162
   },
   "statuses": {
-    "401": 4551
+    "401": 4489
   },
   "errors": [],
   "errorRatePct": 0,
