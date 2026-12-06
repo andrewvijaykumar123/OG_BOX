@@ -102,8 +102,18 @@
   setInterval(setHour, 10 * 60000);
 
   /* ---------- Menu rendering ---------- */
+  // Category hue on the brand ramp (orange 24 -> leaf 145): sections stay distinguishable
+  // without leaving the palette, so cards, chips and headers all read as OG Box.
+  const RAMP = (() => {
+    const m = new Map();
+    const n = MENU.length;
+    MENU.forEach((c, i) => m.set(c.id, n > 1 ? Math.round(24 + (i / (n - 1)) * 121) : 24));
+    return m;
+  })();
+  const hueOf = (catId) => RAMP.get(catId) ?? 24;
+
   const cardHTML = (it) => `
-    <article class="card reveal" data-id="${it.id}" data-cat="${it.cat}" style="--h:${MENU.find((c) => c.id === it.cat).hue % 360}">
+    <article class="card reveal" data-id="${it.id}" data-cat="${it.cat}" style="--h:${hueOf(it.cat)}">
       <div class="card-top" data-dish tabindex="0" role="button">
         <div class="emoji" aria-hidden="true">${it.icon}</div>
         <div><h3>${esc(it.name)}</h3>
@@ -123,14 +133,14 @@
     box.hidden = picks.length < 3;
     $('#sigRow').innerHTML = box.hidden ? '' : picks.map((it) => {
       const c = MENU.find((x) => x.id === it.cat);
-      return `<article class="sig" data-id="${it.id}" style="--h:${c.hue % 360}"><div class="sig-ico" aria-hidden="true">${it.icon}</div><h3>${esc(it.name)}</h3><p>${esc(it.desc || c.tagline)}</p><div class="sig-bot"><span class="price">${fmt(it.price)}</span><button class="add" data-sig="${it.id}">Add</button></div></article>`;
+      return `<article class="sig" data-id="${it.id}" style="--h:${hueOf(it.cat)}"><div class="sig-ico" aria-hidden="true">${it.icon}</div><h3>${esc(it.name)}</h3><p>${esc(it.desc || c.tagline)}</p><div class="sig-bot"><span class="price">${fmt(it.price)}</span><button class="add" data-sig="${it.id}">Add</button></div></article>`;
     }).join('');
     picks.forEach((it) => updateCard(it.id));
   }
 
   function buildMenu() {
     $('#menuRoot').innerHTML = MENU.map((c) => `
-      <section class="cat" id="cat-${c.id}" data-cat="${c.id}" style="--h:${c.hue % 360}">
+      <section class="cat" id="cat-${c.id}" data-cat="${c.id}" style="--h:${hueOf(c.id)}">
         <div class="cat-head reveal"><div class="cat-ico">${c.icon}</div><div><h2>${esc(c.name)}</h2><p>${esc(c.tagline)} · <span class="cnt">${c.items.length}</span> items</p></div></div>
         <div class="grid">${c.items.map(cardHTML).join('')}</div>
       </section>`).join('');
@@ -239,7 +249,7 @@
     const qty = cart[id] || 0;
     sheet.dataset.id = id;
     sheet.innerHTML = `<button class="icon-btn sheet-x" popovertarget="dishSheet" popovertargetaction="hide" aria-label="Close" autofocus><svg class="ic"><use href="#i-x"/></svg></button>
-      <div class="sheet-ico" aria-hidden="true" style="--h:${c.hue % 360}">${it.icon}</div>
+      <div class="sheet-ico" aria-hidden="true" style="--h:${hueOf(it.cat)}">${it.icon}</div>
       <p class="sheet-cat">${esc(c.name)}</p>
       <h2>${esc(it.name)}</h2>
       <div class="meta"><i class="dd ${it.diet}"></i><span>${DIET[it.diet]}</span>${it.best ? '<span class="tag">Bestseller</span>' : ''}</div>

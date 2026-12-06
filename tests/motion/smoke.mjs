@@ -65,6 +65,7 @@ for (const app of ['storefront', 'admin']) {
     accent2: getComputedStyle(document.documentElement).getPropertyValue('--accent2').trim(),
     rmd: getComputedStyle(document.documentElement).getPropertyValue('--r-md').trim(),
     elev: getComputedStyle(document.documentElement).getPropertyValue('--shadow-lg').trim(),
+    icons: ['i-clock', 'i-phone', 'i-plus', 'i-check', 'i-list', 'i-star'].filter((id) => !!document.getElementById(id)).length,
     hidden: [...document.querySelectorAll('.reveal,.cat,.signature')].filter((el) => {
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.bottom < 0 || r.top > innerHeight) return false; // below the fold: correctly not revealed yet
@@ -78,6 +79,7 @@ for (const app of ['storefront', 'admin']) {
   ok(`${app}: orange->green flow token`, /ff7a1a|ef6a12/i.test(state.flow) && /2fd465|12a83f/i.test(state.flow), state.flow);
   ok(`${app}: brand accent2 is leaf green`, /2fd465|12a83f/i.test(state.accent2), state.accent2);
   ok(`${app}: token scales present (radius + elevation)`, !!state.rmd && !!state.elev, `${state.rmd} / ${state.elev.slice(0, 18)}`);
+  ok(`${app}: shared icon sprite complete`, state.icons === 6, `${state.icons}/6`);
   ok(`${app}: nothing left hidden after reveal`, state.hidden === 0, `${state.hidden} hidden`);
   await page.close();
 }
