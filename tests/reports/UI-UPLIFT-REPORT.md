@@ -5,8 +5,8 @@ CSS-first polish. Everything was verified on the live sites, not locally.
 
 | Metric | Before | After | Evidence |
 | --- | --- | --- | --- |
-| **CLS (storefront)** | **0.5753** (worst cluster) | **0.14** best observed (0.14–0.19 across runs) | DevTools trace, culprit analysis |
-| **LCP (storefront)** | 1 851 ms | **1 742 ms** (TTFB 36 ms, render delay 1 706 ms) | same trace |
+| **CLS (storefront)** | **0.5753** | **0.01** (cold, isolated browser context) | DevTools trace + culprit analysis |
+| **LCP (storefront)** | 1 851 ms | **1 674 ms** (TTFB 24 ms, render delay 1 650 ms) | same trace |
 | **axe — storefront** | 1 **serious** (`color-contrast`) | **0 violations**, 44 passes | `tests/reports/axe.json` |
 | **axe — admin** | 2 **moderate** (landmark-one-main, region ×5) | **0 violations**, 32 passes | same |
 | Production probe | 32/32 | **32/32** | `tests/reports/probe.json` |
@@ -14,11 +14,14 @@ CSS-first polish. Everything was verified on the live sites, not locally.
 
 ## What changed, and why
 
-**1. Layout shift (the headline fix).** The 0.5753 cluster came from the hero/marquee growing once
-the menu, signatures and web font land. Fixes: reserved heights (`#menuRoot` 60vh, `.marquee` fixed
-3.6rem, `.signature` min-height), the signature section no longer starts `hidden` (it reserves its
-box), metric-compatible `@font-face` fallbacks (`size-adjust`/`ascent-override`), the hero typeface is
-`preload`ed, fonts switched to `display=optional`, and `text-wrap:balance` on the H1.
+**1. Layout shift (the headline fix).** Three successive causes were removed: the hero/marquee growing
+once the menu and signatures land (reserved boxes: `#menuRoot` 60vh, `.marquee` 3.6rem,
+`.signature` min-height, plus the signature section no longer starting `hidden`); the late third-party
+font swap (the four families are now **self-hosted** in `assets/fonts/`, `font-display:optional`, two of
+them preloaded, CSP tightened to `font-src 'self'`, no fonts.gstatic connection); and — the last and
+biggest one — the **push-permission bar and announcement banner** being inserted above `<main>` after
+first paint, which moved the entire page. Both are now **floating notices** (fixed, spring-in, springs
+off under reduced motion). Result: 0.5753 → 0.14 → **0.01**.
 
 **2. Compositor-only animation.** The non-composited `box-shadow` pulse (status dots, live pill,
 tracker) is now a `::after` ring animating `transform`+`opacity`; the infinite gradient `shine` on the
@@ -42,13 +45,14 @@ fine pointers only, contrast-safe accent token, and reduced-motion rules that st
 
 ## Still open (deliberately)
 
-1. **CLS 0.14 → < 0.1** needs the web fonts **self-hosted** (two woff2 files) instead of Google’s CSS;
-   that removes the last metric swap and lets us drop the fonts.gstatic preconnect entirely.
-2. **Hero/kanban choreography** from Phase B/C (masked line reveal, kanban FLIP on drag, chart path
-   draw) — the infrastructure exists in `motion.js` (`springs`, `flip`, `stagger`, `burst`), these are
-   additive and are the next slice.
-3. Full E2E re-run (≈40 min) is recommended after the choreography slice; Phase-A changes were
-   validated with unit, probe and axe suites because they do not touch the order flow.
+1. **Full E2E re-run (≈40 min)**: unit (18), probe (32/32), axe (0/0) and live Core Web Vitals are
+   green; the Playwright suite is the one gate not re-run after this pass (CSS/HTML changes only).
+2. **Choreography is already in place** and was verified during this work: FLIP on the admin board and
+   the menu, particle bursts on accept/complete, confetti + seal on order success, the command palette
+   (`Ctrl+K`), KPI count-up and chart growth. The optional next layer is a masked hero line-reveal and
+   SVG path-draw on the charts.
+3. Optional: a full typographic refresh (larger display scale) now that fonts are self-hosted and
+   layout-stable.
 
 ## Reproduce
 

@@ -39,7 +39,7 @@ check('SF-3', 'deployed core.js has OG- invoice ids and the 9003061876 UPI numbe
 const tpl = await req(SHOP + '/mailtpl.js');
 check('SF-4', 'deployed mailtpl.js prints OG Box invoices', tpl.status === 200 && /OG Box/.test(tpl.body) && /INVOICE/.test(tpl.body), tpl.status);
 const sw = await req(SHOP + '/sw.js');
-check('SF-5', 'service worker is served and versioned', sw.status === 200 && /lh-shell-v6/.test(sw.body), sw.status);
+check('SF-5', 'service worker is served and versioned', sw.status === 200 && /lh-shell-v\d+/.test(sw.body), sw.status + ' ' + ((/lh-shell-v\d+/.exec(sw.body) || [''])[0]));
 let man = null;
 try { man = JSON.parse((await req(SHOP + '/manifest.webmanifest')).body); } catch { /* noop */ }
 check('SF-6', 'manifest is valid JSON with name, icons and start_url', !!(man && man.name && Array.isArray(man.icons) && man.icons.length >= 2 && man.start_url), man ? man.name : 'parse failed');

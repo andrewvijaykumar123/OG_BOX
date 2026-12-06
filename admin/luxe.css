@@ -438,6 +438,16 @@ p,.lead,.desc{text-wrap:pretty}
   .aurora::after,.og-shimmer,.sig-eyebrow::after,.live-pill i::after,.dot::after,.tracker .st.now i::after{animation:none!important}
   .marquee>div{animation:none!important}
 }
+
+/* ---------- Notices float instead of pushing the page ----------
+   The announcement banner and the push prompt are injected after first paint; as fixed overlays they
+   cannot move <main> (this was the last measurable layout shift). */
+@keyframes ogNotice{from{opacity:0;transform:translate(-50%,-10px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes ogNoticeUp{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
+.banner{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 4.6rem);transform:translateX(-50%);z-index:70;width:max-content;max-width:min(92vw,44rem);border-radius:10px;box-shadow:var(--shadow);animation:ogNotice .4s var(--ease) both}
+.push-bar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 1rem);transform:translateX(-50%);z-index:65;max-width:min(92vw,36rem);margin:0;border-radius:10px;background:var(--glass);box-shadow:var(--shadow);backdrop-filter:blur(12px);animation:ogNoticeUp .45s var(--ease) both}
+[data-theme=light] .push-bar{background:var(--card)}
+@media (prefers-reduced-motion:reduce){.banner,.push-bar{animation:none!important}}
 .sig-eyebrow{margin:0;font-family:var(--caps);font-size:.72rem;letter-spacing:.3em;text-transform:uppercase;color:var(--text);opacity:.92}
 .signature h2{font-size:clamp(2rem,4.4vw,3rem);margin:.3rem 0 1.3rem}
 .sig-row{display:flex;gap:1.1rem;overflow-x:auto;scroll-snap-type:x mandatory;padding:.4rem .2rem 1.2rem;margin-inline:-.2rem;scrollbar-width:none;overscroll-behavior-x:contain}

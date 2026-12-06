@@ -3,7 +3,7 @@
   --bg:#07070c;--bg2:#0d0d15;--card:#12121c;--card2:#1a1a28;
   --line:rgba(255,106,61,.16);--line2:rgba(255,106,61,.36);--tint:rgba(255,106,61,.12);
   --text:#f5f1ea;--muted:#9a97a8;--accent:#ff6a3d;--accent2:#ff3d77;--gold-hi:#ffb199;--on-gold:#1a0c08;
-  --energy:#e8ff5a;--mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Consolas,monospace;
+  --energy:#e8ff5a;--mono:ui-monospace,SFMono-Regular,'Cascadia Mono',Consolas,monospace;
   --glass:rgba(7,7,12,.82);--ogglow:0 0 0 1px rgba(255,106,61,.10),0 20px 55px rgba(0,0,0,.5);
   color-scheme:dark;
 }

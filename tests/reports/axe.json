@@ -4,5 +4,11 @@
     "violations": [],
     "passes": 44,
     "incomplete": 1
+  },
+  {
+    "url": "https://ogbox-admin.pages.dev/",
+    "violations": [],
+    "passes": 32,
+    "incomplete": 1
   }
 ]
