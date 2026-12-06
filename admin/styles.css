@@ -354,3 +354,13 @@ div.oc-links>a:hover,div.oc-links>button:hover{border-color:var(--accent);backgr
 .ocard.held{transition:none}
 .col.over{box-shadow:inset 0 0 0 2px var(--accent),var(--shadow-sm)}
 @media (prefers-reduced-motion:reduce){.ocard.dragging{transform:none}}
+
+/* Status cell: pills wrap cleanly instead of painting over each other. */
+.st-wrap{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center}
+.st-wrap .badge,.st-wrap .chip{white-space:nowrap}
+.st-reason{margin-top:.3rem;font-size:.78rem}
+.tbl td .badge,.tbl td .chip{vertical-align:middle}
+
+/* Tables keep the pills compact (the global pill size is tuned for cards). */
+.tbl .badge{padding:.3rem .6rem;font-size:.66rem}
+.tbl .chip{padding:.28rem .62rem;font-size:.64rem}

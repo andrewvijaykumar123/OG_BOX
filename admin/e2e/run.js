@@ -885,6 +885,25 @@ async function until(fn, ms = 8000, step = 60) {
     await A.page.click('#nav [data-tab="history"]');
     const rows = await A.page.locator('#histBody tr').count();
     check('history lists the orders', rows >= 6, `${rows} rows`);
+    // Pills must never paint over each other: an inline chip with vertical padding overflows its
+    // line box, which is what made "Delivered" and the code chip collide in the status cell.
+    const pillHits = await A.page.evaluate(() => {
+      const hits = [];
+      for (const tr of document.querySelectorAll('#histBody tr')) {
+        const els = [...tr.querySelectorAll('.badge,.chip')];
+        for (let i = 0; i < els.length; i++) {
+          for (let j = i + 1; j < els.length; j++) {
+            const a = els[i].getBoundingClientRect(), b = els[j].getBoundingClientRect();
+            const ox = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+            const oy = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+            if (ox > 2 && oy > 2) hits.push(`${els[i].textContent.trim()}|${els[j].textContent.trim()}`);
+          }
+        }
+      }
+      return hits;
+    });
+    check('status pills never overlap in the history table', pillHits.length === 0, pillHits.slice(0, 2).join(' ; '));
+    await A.page.screenshot({ path: path.join(OUT, 'admin-history.png') });
     await A.page.fill('#histSearch', placed.dine);
     check('history search by id', (await A.page.locator('#histBody tr').count()) === 1);
     await A.page.fill('#histSearch', '');

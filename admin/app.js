@@ -987,7 +987,7 @@
         <td>${esc(o.n)}<br><span class="muted">${esc(o.p)}${o.em ? ` · ${esc(o.em)}` : ''}</span>${o.svc === 'deliver' ? `<br><span class="muted">🛵 ${esc(o.addr)}</span>` : ''}</td>
         <td>${o.it.map(([id, n]) => `${n}× ${esc(ITEMS.get(id).name)}`).join(', ')}${o.nt ? `<br><span class="muted">📝 ${esc(o.nt)}</span>` : ''}</td>
         <td><b>${fmt(o.total)}</b>${o.svc === 'deliver' ? `<br><span class="muted">incl. ${o.fee ? fmt(o.fee) : 'free'} delivery · ${LH.fromShopKm(o.lat, o.lng).toFixed(1)} km</span>` : ''}</td><td>${o.pay === 'upi' ? (m.v ? 'UPI · verified' : 'UPI · pending') : o.svc === 'deliver' ? 'Cash on delivery' : 'Counter'}</td>
-        <td><span class="badge" style="background:${STATUS[s].color}">${esc(LH.statusLabel(o, s, m.r))}</span>${closedChip(o, s)}${m.r ? `<br><span class="muted">${esc(m.r)}</span>` : ''}</td></tr>`;
+        <td><div class="st-wrap"><span class="badge" style="background:${STATUS[s].color}">${esc(LH.statusLabel(o, s, m.r))}</span>${closedChip(o, s)}</div>${m.r ? `<div class="st-reason muted">${esc(m.r)}</div>` : ''}</td></tr>`;
     }).join('') : '<tr><td colspan="7" class="muted" style="padding:30px;text-align:center">No orders found.</td></tr>';
   }
 
