@@ -1292,6 +1292,8 @@
     if (changed) {
       toast(`Order ${id}: ${LH.statusLabel(o, s, r)}${s === 'ready' ? (o.svc === 'deliver' ? ' - packed and about to leave!' : ' - come and get it!') : s === 'out' ? ` 🛵 - track it live in My orders${o.otp ? `. Your delivery code is ${o.otp}` : ''}` : s === 'completed' && !o.fb ? ' - how was it? Rate it in My orders' : ''}`, s === 'rejected' ? 'bad' : 'ok');
       if (s === 'ready' && o.svc !== 'deliver') confetti();
+      // Steam rising off the tracker while the kitchen is cooking: the logo's other motif.
+      if (s === 'cooking') { const t = document.querySelector('#trackView .tracker') || document.getElementById('ordersDrawer'); if (t) LHM.steamAt(t); }
       if (!$('#ordersDrawer').classList.contains('open')) $('#ordersDot').hidden = false;
     }
     if ($('#ordersDrawer').classList.contains('open')) renderOrders();

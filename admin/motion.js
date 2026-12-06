@@ -328,7 +328,7 @@
     setTimeout(() => { if (seqs.get(el) === name) seqs.delete(el); }, 1400);
     if (name === 'cart-land') {
       M.play(el, [{ transform: 'scale(1)' }, { transform: 'scale(1.2,.84)', offset: 0.18 }, { transform: 'scale(.92,1.08)', offset: 0.42 }, { transform: 'scale(1.04,.97)', offset: 0.7 }, { transform: 'scale(1)' }], { duration: 700, easing: 'ease-out' });
-      return M.burstAt(el, { count: 16, speed: 5, size: 2.6, life: 34 });
+      return M.splashAt(el); // a splash of droplets, straight from the logo
     }
     if (name === 'celebrate') {
       // The logo comes alive: the cube opens, confetti and a wax seal spark.
@@ -336,6 +336,7 @@
       if (cube) { cube.classList.remove('open'); void cube.offsetWidth; cube.classList.add('open'); setTimeout(() => cube.classList.remove('open'), 1400); }
       const card = $('#modalCard');
       if (card) M.stagger($$(':scope > :not(.lhm-seal)', card), [{ transform: 'translateY(1.2rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: 260, gap: 70, spring: 'snap' });
+      if (cube) M.splashAt(cube);
       M.confetti(innerWidth / 2, innerHeight * 0.3);
       M.haptic([14, 70, 28]);
       const seal = $('.lhm-seal');
