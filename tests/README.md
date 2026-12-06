@@ -8,7 +8,24 @@ local code, Cloudflare preview/production (read-only), and the deployed Worker (
 | `load/` | dependency-free HTTP load generator (latency percentiles, status histogram) |
 | `security/` | secret/credential scanner for the working tree **and** full git history |
 | `probe/` | read-only production checks: headers, auth gates, CORS, rules, cache, deployed assets |
-| `reports/` | generated JSON + the human-readable Phase 1 report |
+| `motion/` | motion runtime, brand design system and **cross-app uniformity** (41 checks) |
+| `layout/` | **layout/visual matrix** — 2 apps × 6 viewports × 2 themes, overflow/occlusion/clipping/touch/breakpoints |
+| `e2e/` | live interaction flows (add to cart, console boot) + the headline screenshot tool |
+| `reports/` | generated JSON + human reports, layout screenshots |
+
+## Every gate, in order
+
+```powershell
+cd admin; node e2e\run.js                                  # functional suite (fake Firebase)
+cd ..; node tests\motion\smoke.mjs                          # motion + design + uniformity
+node tests\layout\audit.mjs                                 # layout matrix (--quick for 2 viewports)
+node tests\a11y\axe-audit.mjs https://ogbox.pages.dev/ https://ogbox-admin.pages.dev/
+node tests\probe\prod-probe.mjs
+node admin\mailer\test.js ; node admin\worker\test.js       # units
+node tests\e2e\add-item.mjs ; node tests\e2e\admin-load.mjs # live flows
+```
+
+`tests/reports/QA-BASELINE.md` records the current pass/fail numbers for all of the above.
 
 ## Run everything
 

@@ -1,0 +1,47 @@
+# QA baseline — end-to-end validation
+
+Run date: 2026-12-08 · local Edge (Chromium) · static apps served from the repo, live checks against production.
+
+## Suites and results
+
+| Suite | Command | Result |
+|---|---|---|
+| Mailer unit | `node admin/mailer/test.js` | **pass** |
+| Worker unit | `node admin/worker/test.js` | **pass** |
+| Motion + design + uniformity | `node tests/motion/smoke.mjs` | **41 / 41** |
+| **Layout matrix** (new) | `node tests/layout/audit.mjs` | **244 / 244** |
+| Accessibility | `node tests/a11y/axe-audit.mjs <storefront> <console>` | **0 violations** · 44 / 32 passes |
+| Production probe | `node tests/probe/prod-probe.mjs` | **32 / 32** |
+| Live storefront add flow | `node tests/e2e/add-item.mjs` | 3 adds → 1/2/3, no toasts, no errors |
+| Live console boot | `node tests/e2e/admin-load.mjs` | lock, theme wipe, no errors |
+| Functional E2E (fake Firebase) | `cd admin && node e2e/run.js` | see below |
+
+## Layout matrix — what it proves
+
+12 page runs: **2 apps × 6 viewports (360, 390, 768, 1024, 1280, 1440)**, each audited in **dark and light**:
+
+- no horizontal overflow
+- no interactive element occluded (hit-test at its centre returns the element or its descendant)
+- no clipped content inside cards/panels/hero
+- touch targets ≥ 40px on phone viewports
+- console/JS error free
+- storefront invariants: hero cube centred in its column, chips rail vertical ≥1280 / horizontal below, ribbon art visible, headline italic-bleed present, skeleton replaced, cards rendered, drawer is a bottom sheet ≤720, ribbon mouth masked
+- console invariants: lock card on-screen, inputs exactly 48px
+
+Screenshots: `tests/reports/layout/<app>-<viewport>.png` (12 files).
+
+## Defects found and fixed during this QA pass
+
+| Defect | Cause | Fix | Guard added |
+|---|---|---|---|
+| Ticker showed text only, no art | `.marquee span b{display:none}` | ribbon rebuilt as chips; art restored | `ribbon art visible` (layout) + smoke |
+| `d` in “boxed” clipped | italic overhang outside a `background-clip:text` box | `.18em` padding bleed with matching negative margin | `headline bleeds for italic overhang` (layout + smoke) |
+| Every add showed “Something went wrong” | `land()` referenced the renamed `toEl` | use `to` | smoke asserts the fly lands without a page error |
+| Mixed palettes between apps | `[data-app=console]` colour branch | one palette, `components.css` shared layer | cross-app token/component equality assertions |
+| Control radii 2/4/6px off-scale | hardcoded literals in `luxe.css` | tokenised `--r-*` | `.card 16px`, `.toast 10px`, `.drawer 24px` probes |
+
+## Known limits (documented, not hidden)
+
+- Automated runs use **Edge/Chromium only**; Safari/Firefox are not exercised.
+- The console's authenticated screens are covered by the fake-Firebase suite, not by the live smoke (which sees the lock screen).
+- Automated checks can prove absence of *known* defect classes; they cannot prove absence of every possible bug. Any new defect gets a repro + permanent assertion.

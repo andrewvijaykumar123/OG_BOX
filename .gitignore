@@ -28,3 +28,6 @@ Thumbs.db
 # local scratch copies of the app (not part of the build)
 _source/
 _deploy/
+
+# generated test artifacts
+tests/reports/layout/
