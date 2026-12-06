@@ -10,6 +10,15 @@ package-lock.json
 .firebase/
 *-debug.log
 
+# local secrets (never commit)
+.dev.vars
+admin/tools/vapid-private.json
+*adminsdk*.json
+service-account*.json
+*.pem
+*.p12
+*.pfx
+
 # OS / editor
 .DS_Store
 Thumbs.db

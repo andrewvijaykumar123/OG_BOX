@@ -9,7 +9,7 @@
 
   /* ----- auth ----- */
   const saved = () => { try { return JSON.parse(localStorage.getItem('fake.user')); } catch (e) { return null; } };
-  const mkUser = (u) => (u ? { uid: u.uid, isAnonymous: !!u.anon, email: u.email || null, getIdToken: async () => (u.email === 'owner@ogbox.example' ? 'fake-owner-token' : `fake-token-${u.uid}`) } : null);
+  const mkUser = (u) => (u ? { uid: u.uid, isAnonymous: !!u.anon, email: u.email || null, getIdToken: async () => (u.email === 'andrewvijaykumar123@gmail.com' ? 'fake-owner-token' : `fake-token-${u.uid}`) } : null);
   const auth = { currentUser: mkUser(saved()) };
   const subs = new Set();
   const setUser = (u) => {

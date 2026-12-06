@@ -1,0 +1,45 @@
+[
+  {
+    "url": "https://ogbox.pages.dev/",
+    "violations": [
+      {
+        "id": "color-contrast",
+        "impact": "serious",
+        "nodes": 1,
+        "help": "Elements must meet minimum color contrast ratio thresholds",
+        "sample": [
+          ".sig-eyebrow"
+        ]
+      }
+    ],
+    "passes": 44,
+    "incomplete": 1
+  },
+  {
+    "url": "https://ogbox-admin.pages.dev/",
+    "violations": [
+      {
+        "id": "landmark-one-main",
+        "impact": "moderate",
+        "nodes": 1,
+        "help": "Document should have one main landmark",
+        "sample": [
+          "html"
+        ]
+      },
+      {
+        "id": "region",
+        "impact": "moderate",
+        "nodes": 5,
+        "help": "All page content should be contained by landmarks",
+        "sample": [
+          "h1",
+          "#loginForm > p",
+          ".pw:nth-child(4)"
+        ]
+      }
+    ],
+    "passes": 28,
+    "incomplete": 1
+  }
+]

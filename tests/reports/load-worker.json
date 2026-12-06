@@ -1,0 +1,25 @@
+{
+  "target": "https://ogbox.andrewvijaykumar123.workers.dev/send",
+  "method": "POST",
+  "connections": 10,
+  "seconds": 5,
+  "requests": 4551,
+  "rps": 907.8,
+  "latencyMs": {
+    "p50": 9.6,
+    "p90": 12.7,
+    "p95": 15.4,
+    "p99": 39.7,
+    "max": 117
+  },
+  "statuses": {
+    "401": 4551
+  },
+  "errors": [],
+  "errorRatePct": 0,
+  "kbTransferred": 53,
+  "pass": {
+    "errorRate": true,
+    "p95": true
+  }
+}

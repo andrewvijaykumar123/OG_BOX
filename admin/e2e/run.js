@@ -1,12 +1,12 @@
 'use strict';
 /* End-to-end suite for the storefront and the admin console.
-   Run: node e2e/run.js   (SHOP_DIR=<path to og-box> if the storefront is not next to this repo; HEADED=1 to watch)
+   Run: node e2e/run.js   (SHOP_DIR=<path to the storefront folder> if it is not a sibling of admin/; HEADED=1 to watch)
    Real Firebase, the real firestore.rules and real SMTP are replaced by test doubles; see e2e/world.js. */
 const fs = require('fs');
 const path = require('path');
 const { createWorld } = require('./world');
 
-const SHOP_DIR = path.resolve(process.env.SHOP_DIR || path.join(__dirname, '..', '..', 'og-box'));
+const SHOP_DIR = path.resolve(process.env.SHOP_DIR || path.join(__dirname, '..', '..', 'storefront'));
 const ADMIN_DIR = path.resolve(__dirname, '..');
 const OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
@@ -932,7 +932,7 @@ async function until(fn, ms = 8000, step = 60) {
     check('board is untouched after a wrong password', (await A.page.locator('.ocard').count()) >= 1);
     await A.page.fill('#ownerPw', world.OWNER_PASSWORD);
     await A.page.click('#confirmClear');
-    check('owner account was the one checked', world.ownerChecks.length === 2 && world.ownerChecks.every((e) => e === 'owner@ogbox.example'));
+    check('owner account was the one checked', world.ownerChecks.length === 2 && world.ownerChecks.every((e) => e === 'andrewvijaykumar123@gmail.com'));
     await A.page.click('#nav [data-tab="orders"]');
     check('clear board empties every card', !!(await until(async () => (await A.page.locator('.ocard').count()) === 0, 5000)));
     await A.page.click('#lockBtn2');
@@ -1003,7 +1003,7 @@ async function until(fn, ms = 8000, step = 60) {
     await add('nope'); check('invalid address refused', /valid email/.test(await msg()) && saved() === '');
     await add('AndrewVijayKumar123@Gmail.com'); check('owner address is not added', /already gets/.test(await msg()) && saved() === '');
     await add('Partner@Example.com');
-    check('valid address is saved lowercased by the owner', !!(await until(() => saved() === 'partner@example.com')) && db.docs.get(REC).by === 'owner@ogbox.example' && Number.isInteger(db.docs.get(REC).ts));
+    check('valid address is saved lowercased by the owner', !!(await until(() => saved() === 'partner@example.com')) && db.docs.get(REC).by === 'andrewvijaykumar123@gmail.com' && Number.isInteger(db.docs.get(REC).ts));
     check('list shows the new recipient', !!(await until(async () => (await count()) === 1)));
     await add('partner@example.com'); check('duplicate refused', /already on the list/.test(await msg()) && saved() === 'partner@example.com');
     await add('ca@example.com');
@@ -1032,7 +1032,7 @@ async function until(fn, ms = 8000, step = 60) {
 
   await scenario('signed in as the owner: no password prompt for owner operations', async () => {
     const ad = await world.open('admin', { viewport: DESKTOP, geo: geoAt(1) });
-    check('owner can sign in', await world.login(ad, 'owner@ogbox.example', world.OWNER_PASSWORD));
+    check('owner can sign in', await world.login(ad, 'andrewvijaykumar123@gmail.com', world.OWNER_PASSWORD));
     await ad.page.waitForSelector('#livePill.up', { timeout: 10000 });
     const checks0 = world.ownerChecks.length;
     await ad.page.click('#nav [data-tab="settings"]');

@@ -1,0 +1,249 @@
+{
+  "at": "2026-12-06T05:36:47.017Z",
+  "headers": {
+    "storefront": {
+      "content-security-policy": "",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "strict-origin-when-cross-origin",
+      "permissions-policy": "",
+      "strict-transport-security": "",
+      "x-frame-options": "",
+      "cache-control": "public, max-age=0, must-revalidate"
+    },
+    "admin": {
+      "content-security-policy": "",
+      "x-frame-options": "",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "strict-origin-when-cross-origin",
+      "cache-control": "public, max-age=0, must-revalidate"
+    }
+  },
+  "passing": 32,
+  "failing": 0,
+  "results": [
+    {
+      "id": "SF-1",
+      "name": "storefront serves the app shell",
+      "ok": true,
+      "detail": "200 144ms",
+      "severity": "HIGH"
+    },
+    {
+      "id": "SF-2",
+      "name": "HTML is not cached for long (deploys land at once)",
+      "ok": true,
+      "detail": "public, max-age=0, must-revalidate",
+      "severity": "MEDIUM"
+    },
+    {
+      "id": "SF-3",
+      "name": "deployed core.js has OG- invoice ids and the 9003061876 UPI number",
+      "ok": true,
+      "detail": "200",
+      "severity": "HIGH"
+    },
+    {
+      "id": "SF-4",
+      "name": "deployed mailtpl.js prints OG Box invoices",
+      "ok": true,
+      "detail": "200",
+      "severity": "HIGH"
+    },
+    {
+      "id": "SF-5",
+      "name": "service worker is served and versioned",
+      "ok": true,
+      "detail": "200",
+      "severity": "HIGH"
+    },
+    {
+      "id": "SF-6",
+      "name": "manifest is valid JSON with name, icons and start_url",
+      "ok": true,
+      "detail": "OG Box",
+      "severity": "HIGH"
+    },
+    {
+      "id": "SF-7",
+      "name": "robots.txt and sitemap.xml are served",
+      "ok": true,
+      "detail": "200/200",
+      "severity": "MEDIUM"
+    },
+    {
+      "id": "AD-1",
+      "name": "admin console serves the lock screen",
+      "ok": true,
+      "detail": "200 100ms",
+      "severity": "HIGH"
+    },
+    {
+      "id": "AD-2",
+      "name": "admin core.js matches the storefront (same UPI number)",
+      "ok": true,
+      "detail": "200",
+      "severity": "HIGH"
+    },
+    {
+      "id": "WK-1",
+      "name": "preflight answers 204 with a pinned origin",
+      "ok": true,
+      "detail": "204 acao=https://ogbox-admin.pages.dev",
+      "severity": "HIGH"
+    },
+    {
+      "id": "WK-2",
+      "name": "GET on a POST-only route is 405",
+      "ok": true,
+      "detail": "",
+      "severity": "HIGH"
+    },
+    {
+      "id": "WK-3",
+      "name": "POST /send without a token is 401",
+      "ok": true,
+      "detail": "401",
+      "severity": "HIGH"
+    },
+    {
+      "id": "WK-5",
+      "name": "POST / without a token is 401",
+      "ok": true,
+      "detail": "401",
+      "severity": "HIGH"
+    },
+    {
+      "id": "WK-6",
+      "name": "POST /push/sub without a token is 401",
+      "ok": true,
+      "detail": "401",
+      "severity": "HIGH"
+    },
+    {
+      "id": "WK-7",
+      "name": "POST /push/notify without a token is 401",
+      "ok": true,
+      "detail": "401",
+      "severity": "HIGH"
+    },
+    {
+      "id": "WK-8",
+      "name": "POST /push/status without a token is 401",
+      "ok": true,
+      "detail": "401",
+      "severity": "HIGH"
+    },
+    {
+      "id": "WK-12",
+      "name": "POST /does-not-exist without a token is 401",
+      "ok": true,
+      "detail": "401",
+      "severity": "HIGH"
+    },
+    {
+      "id": "WK-4",
+      "name": "forged bearer token is refused",
+      "ok": true,
+      "detail": "401",
+      "severity": "HIGH"
+    },
+    {
+      "id": "WK-10",
+      "name": "CORS does not reflect an attacker origin",
+      "ok": true,
+      "detail": "acao=https://ogbox-admin.pages.dev",
+      "severity": "CRITICAL"
+    },
+    {
+      "id": "WK-9",
+      "name": "worker responses are no-store and nosniff",
+      "ok": true,
+      "detail": "no-store nosniff",
+      "severity": "MEDIUM"
+    },
+    {
+      "id": "FS-1",
+      "name": "public read of shop settings allowed (404 = no doc)",
+      "ok": true,
+      "detail": "HTTP 404",
+      "severity": "HIGH"
+    },
+    {
+      "id": "FS-2",
+      "name": "orders are not listable by the public",
+      "ok": true,
+      "detail": "HTTP 403",
+      "severity": "HIGH"
+    },
+    {
+      "id": "FS-3",
+      "name": "sent-email log is admin only",
+      "ok": true,
+      "detail": "HTTP 403",
+      "severity": "HIGH"
+    },
+    {
+      "id": "FS-4",
+      "name": "report recipients are owner only",
+      "ok": true,
+      "detail": "HTTP 403",
+      "severity": "HIGH"
+    },
+    {
+      "id": "FS-5",
+      "name": "booking statuses are not public",
+      "ok": true,
+      "detail": "HTTP 403",
+      "severity": "HIGH"
+    },
+    {
+      "id": "FS-6",
+      "name": "anonymous write to orders is refused",
+      "ok": true,
+      "detail": "HTTP 403",
+      "severity": "CRITICAL"
+    },
+    {
+      "id": "FS-7",
+      "name": "anonymous write to feedback is refused",
+      "ok": true,
+      "detail": "HTTP 403",
+      "severity": "CRITICAL"
+    },
+    {
+      "id": "FS-8",
+      "name": "anonymous write to config is refused",
+      "ok": true,
+      "detail": "HTTP 403",
+      "severity": "CRITICAL"
+    },
+    {
+      "id": "FS-9",
+      "name": "anonymous write to events is refused",
+      "ok": true,
+      "detail": "HTTP 403",
+      "severity": "CRITICAL"
+    },
+    {
+      "id": "EX-1",
+      "name": "/ogbox-d0c4d-firebase-adminsdk-fbsvc-e3483133fd.json is not served",
+      "ok": true,
+      "detail": "HTTP 404",
+      "severity": "HIGH"
+    },
+    {
+      "id": "EX-2",
+      "name": "/.git/config is not served",
+      "ok": true,
+      "detail": "HTTP 404",
+      "severity": "HIGH"
+    },
+    {
+      "id": "EX-3",
+      "name": "/assets/ is not served",
+      "ok": true,
+      "detail": "HTTP 404",
+      "severity": "HIGH"
+    }
+  ]
+}

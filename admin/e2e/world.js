@@ -178,7 +178,7 @@ class Db {
         if (a.anon) return { uid: `anon-${++this.anon}` };
         if (a.email === ADMIN_EMAIL && a.password === ADMIN_PASSWORD) return { uid: ADMIN_UID };
         if (a.email === ADMIN2_EMAIL && a.password === ADMIN2_PASSWORD) return { uid: ADMIN2_UID };
-        if (a.email === 'owner@ogbox.example' && a.password === OWNER_PASSWORD) return { uid: ADMIN_UID };
+        if (a.email === 'andrewvijaykumar123@gmail.com' && a.password === OWNER_PASSWORD) return { uid: ADMIN_UID };
         return { err: { code: 'auth/invalid-credential', message: 'bad credentials' } };
       }
       if (op === 'set') { this.write([{ op: 'set', path: a.path, data: a.data, merge: a.merge }], a.uid); return {}; }
@@ -255,7 +255,7 @@ async function createWorld({ shopDir, adminDir, port = 8130, headed = false } = 
   async function ownerCheckRoute(route) {
     const b = route.request().postDataJSON() || {};
     world.ownerChecks.push(b.email);
-    const ok = b.email === 'owner@ogbox.example' && b.password === OWNER_PASSWORD;
+    const ok = b.email === 'andrewvijaykumar123@gmail.com' && b.password === OWNER_PASSWORD;
     return route.fulfill({ status: ok ? 200 : 400, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(ok ? { localId: 'owner', idToken: OWNER_TOKEN } : { error: { message: 'INVALID_LOGIN_CREDENTIALS' } }) });
   }
 

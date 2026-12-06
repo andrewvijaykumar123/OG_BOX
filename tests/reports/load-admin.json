@@ -1,0 +1,25 @@
+{
+  "target": "https://ogbox-admin.pages.dev/",
+  "method": "GET",
+  "connections": 10,
+  "seconds": 8.1,
+  "requests": 2452,
+  "rps": 303.2,
+  "latencyMs": {
+    "p50": 28.9,
+    "p90": 46.6,
+    "p95": 60.9,
+    "p99": 87.2,
+    "max": 328
+  },
+  "statuses": {
+    "200": 2452
+  },
+  "errors": [],
+  "errorRatePct": 0,
+  "kbTransferred": 47773,
+  "pass": {
+    "errorRate": true,
+    "p95": true
+  }
+}
