@@ -77,7 +77,11 @@ h1,h2,h3{font-family:var(--serif);font-weight:500;letter-spacing:.005em}
 .eyebrow::before,.eyebrow::after{content:"";display:inline-block;width:2.4rem;height:1px;vertical-align:middle;margin:0 1rem;background:linear-gradient(90deg,transparent,var(--accent))}
 .eyebrow::after{background:linear-gradient(270deg,transparent,var(--accent))}
 h1{font-weight:500;font-size:var(--fs-display);line-height:var(--lh-tight);letter-spacing:-.01em;margin:1.6rem 0 1.4rem;text-wrap:balance}
-h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s}
+/* The accent line is italic and painted by a gradient clipped to its text box. Italic glyphs
+   lean past that box, so the last letter loses its paint (the "d" in "boxed" was half cut).
+   A small padding bleed, cancelled by a matching negative margin, keeps the layout identical
+   while the gradient covers the full glyph. */
+h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s;padding-inline:.04em .18em;margin-inline:-.04em -.18em}
 .lead{font-family:var(--serif);font-style:italic;font-weight:500;font-size:var(--fs-lg);line-height:1.45}
 .lead::before{content:"";display:block;width:4.5rem;height:1px;margin:0 auto 1.5rem;background:var(--gold)}
 .hero-cta{margin-top:.5rem}

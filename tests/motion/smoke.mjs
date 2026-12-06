@@ -139,6 +139,7 @@ ok('two colour identities (kitchen vs control room)', !!accents.storefront && !!
       skel: document.querySelectorAll('.skeleton-grid').length,
       hero: !!document.querySelector('.hero-grid .float-layer .ogbox3d'),
       media: r.width / (r.height || 1),
+      emPad: (() => { const em = document.querySelector('h1 em'); return em ? parseFloat(getComputedStyle(em).paddingRight) || 0 : 0; })(),
       best: document.querySelectorAll('.card.is-best').length
     };
   });
@@ -146,6 +147,7 @@ ok('two colour identities (kitchen vs control room)', !!accents.storefront && !!
   ok('storefront: cube is the hero object', s.hero === true, String(s.hero));
   ok('storefront: dish card is media-first', s.media > 1.4, s.media.toFixed(2));
   ok('storefront: bestsellers flagged for the bento', s.best > 0, String(s.best));
+  ok('storefront: accent headline bleeds for its italic overhang', s.emPad > 0, String(s.emPad));
   await page.close();
 }
 
