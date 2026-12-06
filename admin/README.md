@@ -50,6 +50,7 @@ Customers get an email within a few seconds when their order is received, confir
 
 One-time setup:
 
+0. Fastest path: `powershell -ExecutionPolicy Bypass -File tools\enable-emails.ps1` (logs wrangler in, stores the app password, deploys the Worker and both sites, then prints the two browser steps below).
 1. Republish `firestore.rules` (adds the mail and mailq collections).
 2. In Cloudflare, redeploy the Worker with the contents of worker/relay.js and add the secret GMAIL_APP_PASSWORD (a Gmail app password for the sender account, `andrewvijaykumar123@gmail.com`). The existing GH_TOKEN secret stays for the fallback.
    `npx wrangler secret put GMAIL_APP_PASSWORD`, then `npx wrangler deploy`; add a `GMAIL_USER` secret too only if the shop sends from a different mailbox.
