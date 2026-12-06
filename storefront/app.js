@@ -113,7 +113,7 @@
   const hueOf = (catId) => RAMP.get(catId) ?? 24;
 
   const cardHTML = (it) => `
-    <article class="card reveal" data-id="${it.id}" data-cat="${it.cat}" style="--h:${hueOf(it.cat)}">
+    <article class="card reveal${it.best ? ' is-best' : ''}" data-id="${it.id}" data-cat="${it.cat}" style="--h:${hueOf(it.cat)}">
       <div class="card-top" data-dish tabindex="0" role="button">
         <div class="emoji" aria-hidden="true">${it.icon}</div>
         <div><h3>${esc(it.name)}</h3>

@@ -339,3 +339,11 @@ select{height:2.875rem}
 div.oc-links{align-items:stretch;gap:.5rem}
 div.oc-links>a,div.oc-links>button{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;min-height:2.25rem;padding:0 .8rem;border:1px solid var(--line2);border-radius:2px;background:transparent;color:var(--accent);font:inherit;font-size:.8rem;font-weight:700;line-height:1;text-decoration:none;cursor:pointer;transition:border-color .2s,background .2s}
 div.oc-links>a:hover,div.oc-links>button:hover{border-color:var(--accent);background:var(--tint)}
+/* ---------- P3: KPI sparklines + prep timer ring ---------- */
+.kpi .spark{position:absolute;right:.8rem;bottom:.6rem;width:4.6rem;height:1.6rem;opacity:.95;pointer-events:none}
+.kpi span,.kpi b,.kpi small{position:relative;z-index:1}
+.kpi{padding-bottom:1.7rem}
+.oring{width:1.15rem;height:1.15rem;flex:none;transform:rotate(-90deg)}
+.oring-t{fill:none;stroke:var(--line2);stroke-width:2.6}
+.oring-b{fill:none;stroke:var(--c,var(--accent));stroke-width:2.6;stroke-linecap:round;transition:stroke-dashoffset .8s linear}
+@media (prefers-reduced-motion:reduce){.oring-b{transition:none}}

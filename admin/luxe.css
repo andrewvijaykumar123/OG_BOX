@@ -543,3 +543,63 @@ p,.lead,.desc{text-wrap:pretty}
 @media (max-width:640px){.emoji,.cat-ico,.sig-ico,.sheet-ico{border-radius:var(--r-sm)}}
 @media (prefers-reduced-motion:reduce){.emoji,.cat-ico,.sig-ico,.sheet-ico{transition:none}}
 
+/* ---------- P2: composition ---------- */
+.hero-grid{display:grid;gap:clamp(1.5rem,4vw,3rem);align-items:center}
+@media (min-width:1080px){
+  .hero-grid{grid-template-columns:minmax(0,1.06fr) minmax(0,.94fr)}
+  .hero{text-align:left}
+  .hero-inner{max-width:none;margin:0}
+  .hero-cta,.stats{justify-content:flex-start}
+  .lead{margin-inline:0}
+  .lead::before{margin-inline:0}
+}
+
+/* dish cards read media-first, then name, then price + stepper */
+.card{padding:0;gap:0}
+.card-top{flex-direction:column;align-items:stretch;gap:0}
+.card .emoji{width:100%;height:auto;aspect-ratio:16/10;border-radius:0;border:0;border-bottom:1px solid var(--line);font-size:clamp(2.2rem,7vw,3.1rem)}
+.card-top>div:last-child{padding:.9rem 1.05rem 0}
+.card .desc{padding:0 1.05rem}
+.card-bot{padding:.85rem 1.05rem 1.05rem}
+.card .add{border-radius:var(--r-sm)}
+@media (min-width:1300px){
+  .grid{grid-template-columns:repeat(auto-fill,minmax(15rem,1fr))}
+  .card.is-best{grid-column:span 2}
+  .card.is-best .emoji{aspect-ratio:21/9}
+}
+
+/* wide screens: the chips become a sticky category rail */
+@media (min-width:1280px){
+  .menu-wrap{display:grid;grid-template-columns:13.5rem minmax(0,1fr);column-gap:2rem;align-items:start}
+  .toolbar{grid-column:1/-1}
+  .chips{grid-column:1;grid-row:2;position:sticky;top:calc(var(--topbar-h,4rem) + 1.25rem);flex-direction:column;overflow:visible;height:auto;max-height:calc(100dvh - 9rem);overflow-y:auto;margin:0;padding:0 .35rem 0 0;background:none;border:0;backdrop-filter:none;scrollbar-width:none}
+  .chips::-webkit-scrollbar{display:none}
+  .chip{width:100%;justify-content:flex-start;border-radius:var(--r-sm);text-align:left}
+  #menuRoot,#emptyMsg{grid-column:2}
+}
+
+/* signature rail: fade the cut edge so the carousel reads as continuing */
+.signature{position:relative}
+.signature::after{content:"";position:absolute;right:0;top:2.5rem;bottom:1.5rem;width:3.5rem;background:linear-gradient(90deg,transparent,var(--bg));pointer-events:none}
+.sig-row{scroll-padding-inline:0}
+
+/* phones: drawers become bottom sheets with a grab handle */
+@media (max-width:720px){
+  .drawer{top:auto;left:0;right:0;bottom:0;width:100%;height:auto;max-height:88dvh;border-left:0;border-top:1px solid var(--line2);border-radius:var(--r-lg) var(--r-lg) 0 0;transform:translateY(105%)}
+  .drawer.open{transform:none}
+  .drawer::before{content:"";position:absolute;left:50%;top:.55rem;width:2.6rem;height:.25rem;border-radius:var(--r-full);background:var(--line2);transform:translateX(-50%)}
+  .drawer>header{padding-top:1.5rem}
+}
+
+/* ---------- P4: first paint, ambient light, empty state ---------- */
+.skeleton-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(16rem,1fr));gap:1rem;padding:1rem 0}
+.skeleton-grid i{display:block;height:15rem;border-radius:var(--r-md);border:1px solid var(--line);background:linear-gradient(100deg,var(--card) 30%,var(--card2) 50%,var(--card) 70%);background-size:220% 100%;animation:shimmer 1.4s linear infinite}
+@keyframes shimmer{to{background-position:-120% 0}}
+.hero::after{content:"";position:absolute;inset:-12% -6% auto;height:70%;z-index:0;pointer-events:none;background:radial-gradient(45% 60% at 22% 0%,var(--tint),transparent 62%),radial-gradient(40% 55% at 78% 10%,hsl(145 70% 45%/.12),transparent 62%);animation:drift 18s ease-in-out infinite alternate}
+@keyframes drift{to{transform:translate3d(2%,3%,0) scale(1.06)}}
+.hero-inner,.float-layer{position:relative;z-index:1}
+.card::before{background:radial-gradient(24rem circle at var(--mx,50%) var(--my,0%),hsl(var(--h,32) 90% 60%/.16),transparent 45%),radial-gradient(12rem circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.10),transparent 60%)}
+.empty{position:relative;padding-top:6.5rem}
+.empty::before{content:"📦";position:absolute;left:50%;top:1.8rem;transform:translateX(-50%);font-size:2.7rem;opacity:.55}
+@media (prefers-reduced-motion:reduce){.skeleton-grid i,.hero::after{animation:none}}
+

@@ -787,8 +787,13 @@
     const del = o.svc === 'deliver';
     const svcChip = o.svc === 'take' ? 'Takeaway' : del ? `🛵 Delivery · ${LH.fromShopKm(o.lat, o.lng).toFixed(1)} km · ${o.fee ? `${fmt(o.fee)} fee` : 'free'}` : `Dine-in${o.tbl ? ` · T${esc(o.tbl)}` : ''}`;
     const where = del ? `<div class="oc-addr">📍 ${esc(o.addr)}<div class="oc-links"><a href="${window.LHMap.osmUrl(o.lat, o.lng)}" target="_blank" rel="noopener noreferrer">🗺 Map</a><a href="${window.LHMap.navUrl(o.lat, o.lng)}" target="_blank" rel="noopener noreferrer">🧭 Navigate</a><button type="button" data-act="map">📍 Track</button></div>${s === 'out' ? `<small class="muted">${m.loc ? `Rider location updated ${ago(m.loc.lts)}` : 'No rider location shared yet'}</small>` : ''}</div>` : '';
+    // Prep timer ring: how much of the kitchen's target time this order has used.
+    const prepMs = Math.max(3, Number(((() => { try { return LH.getCfg().prep; } catch (e) { return 12; } })()) || 12)) * 60000;
+    const ringP = Math.min(1, Math.max(0, (Date.now() - o.ts) / prepMs));
+    const ringC = 2 * Math.PI * 9;
+    const ring = `<svg class="oring" viewBox="0 0 24 24" aria-hidden="true"><circle class="oring-t" cx="12" cy="12" r="9"/><circle class="oring-b" cx="12" cy="12" r="9" stroke-dasharray="${ringC.toFixed(1)}" stroke-dashoffset="${(ringC * (1 - ringP)).toFixed(1)}"/></svg>`;
     return `<article class="ocard ${fresh.has(o.id) ? 'fresh' : ''}" draggable="${LH.nextFor(o, s).length ? 'true' : 'false'}" data-id="${esc(o.id)}" style="--c:${STATUS[s].color}">
-      <div class="oc-top"><span class="oid">${esc(o.id)}</span><span class="age ${late ? 'late' : ''}">${ago(o.ts)}</span></div>
+      <div class="oc-top"><span class="oid">${esc(o.id)}</span>${ring}<span class="age ${late ? 'late' : ''}">${ago(o.ts)}</span></div>
       <div class="oc-cust"><b>${esc(o.n)}</b><a href="tel:${esc(o.p)}">${esc(o.p)}</a></div>
       <div class="chips"><span class="chip ${del ? 'del' : ''}">${svcChip}</span>
         <span class="chip ${o.pay === 'upi' ? (m.v ? 'ok' : 'warn') : ''}">${o.pay === 'upi' ? (m.v ? 'UPI paid' : 'UPI unverified') : del ? 'Cash on delivery' : 'Pay at counter'}</span>${o.em ? '<span class="chip ok" title="Customer gets email updates">✉ Email</span>' : ''}${codeChip(o, s)}${closedChip(o, s)}</div>
@@ -863,7 +868,25 @@
   });
 
   /* ---------- KPIs and analytics ---------- */
-  const kpi = (label, value, sub, color) => `<div class="kpi" style="--c:${color}"><span>${label}</span><b>${value}</b><small>${sub}</small></div>`;
+  // Seven-day series behind each KPI sparkline (one read of the live order map).
+  function last7(pick) {
+    const day = 86400000, start = startOfToday() - 6 * day;
+    const out = new Array(7).fill(0);
+    orders.forEach((o, id) => {
+      if (o.ts < start || statusOf(id) === 'rejected') return;
+      const i = Math.floor((o.ts - start) / day);
+      if (i >= 0 && i < 7) out[i] += pick(o);
+    });
+    return out;
+  }
+  function spark(series, color) {
+    const max = Math.max(1, ...series);
+    const w = 72, h = 26, step = w / Math.max(1, series.length - 1);
+    const pts = series.map((v, i) => [i * step, h - (v / max) * (h - 5) - 2.5]);
+    const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
+    return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><path d="${line} L${w} ${h} L0 ${h} Z" fill="${color}" opacity=".15"/><path d="${line}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  }
+  const kpi = (label, value, sub, color, series) => `<div class="kpi" style="--c:${color}"><span>${label}</span><b>${value}</b><small>${sub}</small>${series ? spark(series, color) : ''}</div>`;
 
   function renderKpis() {
     const today = startOfToday();
@@ -878,9 +901,9 @@
       kpi('New', count('pending'), 'awaiting action', '#fbbf24'),
       kpi('In kitchen', count('accepted') + count('cooking'), 'accepted + cooking', '#fb923c'),
       kpi('Ready', count('ready'), 'waiting for pickup', '#34d399'),
-      kpi('Orders today', t.length, 'excluding rejected', '#60a5fa'),
+      kpi('Orders today', t.length, 'excluding rejected', '#60a5fa', last7(() => 1)),
       kpi('Deliveries today', dToday.length, `${dOpen} in progress · ${fmt(dToday.reduce((s, o) => s + (o.fee || 0), 0))} fees`, '#8b5cf6'),
-      kpi('Sales today', fmt(money(t)), `avg ${fmt(t.length ? Math.round(money(t) / t.length) : 0)}`, '#a78bfa')
+      kpi('Sales today', fmt(money(t)), `avg ${fmt(t.length ? Math.round(money(t) / t.length) : 0)}`, '#a78bfa', last7((o) => Number(o.total) || 0))
     ].join('');
     if (prev.length) $$('#kpis .kpi b').forEach((b, i) => { if (b.textContent !== prev[i]) LHM.rise(b); });
     const n = count('pending');

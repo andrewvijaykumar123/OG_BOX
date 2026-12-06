@@ -28,8 +28,8 @@
   <link rel="stylesheet" href="tokens.css?v=20261208a">
   <link rel="stylesheet" href="fonts.css?v=20261208a">
   <link rel="stylesheet" href="styles.css?v=20261208a">
-  <link rel="stylesheet" href="luxe.css?v=20261208b">
-  <link rel="stylesheet" href="editorial.css?v=20261208a">
+  <link rel="stylesheet" href="luxe.css?v=20261208c">
+  <link rel="stylesheet" href="editorial.css?v=20261208b">
   <link rel="stylesheet" href="brand.css?v=20261208a">
 </head>
 <body>
@@ -80,23 +80,25 @@
 
   <main id="top">
     <section class="hero">
-      <div class="float-layer" aria-hidden="true" id="floaters"></div>
-      <div class="hero-inner">
-        <p class="eyebrow reveal" id="greet">OG Box · Digital Kitchen</p>
-        <h1 class="reveal">Bold flavour,<br><em>boxed fresh.</em></h1>
-        <p class="lead reveal"><span id="menuCount">50</span> handcrafted items from burgers to shakes. Order from your table or your sofa, pay by UPI, and watch it cook live.</p>
-        <div class="hero-cta reveal">
-          <a class="btn primary" href="#menu">Explore the menu</a>
-          <button class="btn ghost" id="heroOrders">Track an order</button>
-          <button class="btn ghost" id="heroEvents" hidden>Book an event</button>
+      <div class="hero-grid">
+        <div class="hero-inner">
+          <p class="eyebrow reveal" id="greet">OG Box · Digital Kitchen</p>
+          <h1 class="reveal">Bold flavour,<br><em>boxed fresh.</em></h1>
+          <p class="lead reveal"><span id="menuCount">50</span> handcrafted items from burgers to shakes. Order from your table or your sofa, pay by UPI, and watch it cook live.</p>
+          <div class="hero-cta reveal">
+            <a class="btn primary" href="#menu">Explore the menu</a>
+            <button class="btn ghost" id="heroOrders">Track an order</button>
+            <button class="btn ghost" id="heroEvents" hidden>Book an event</button>
+          </div>
+          <p class="deliv-note reveal" id="evHeroNote" hidden>Host your birthday, anniversary or meetup with us · ₹1,000 per hour</p>
+          <p class="deliv-note reveal" id="delivNote" hidden>Home delivery up to 15 km (free within 5 km) · follow your order live on the map</p>
+          <ul class="stats reveal">
+            <li><b data-count="50" data-stat="items">0</b><span>Menu items</span></li>
+            <li><b data-count="11" data-stat="cats">0</b><span>Categories</span></li>
+            <li><b id="prepStat">~12m</b><span>Avg. prep</span></li>
+          </ul>
         </div>
-        <p class="deliv-note reveal" id="evHeroNote" hidden>Host your birthday, anniversary or meetup with us · ₹1,000 per hour</p>
-        <p class="deliv-note reveal" id="delivNote" hidden>Home delivery up to 15 km (free within 5 km) · follow your order live on the map</p>
-        <ul class="stats reveal">
-          <li><b data-count="50" data-stat="items">0</b><span>Menu items</span></li>
-          <li><b data-count="11" data-stat="cats">0</b><span>Categories</span></li>
-          <li><b id="prepStat">~12m</b><span>Avg. prep</span></li>
-        </ul>
+        <div class="float-layer" aria-hidden="true" id="floaters"></div>
       </div>
     </section>
 
@@ -119,7 +121,7 @@
         </div>
       </div>
       <nav class="chips" id="chips" aria-label="Menu categories"></nav>
-      <div id="menuRoot"></div>
+      <div id="menuRoot"><div class="skeleton-grid" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
       <p class="empty" id="emptyMsg" hidden>Nothing matches your search. Try another word or clear the filters.</p>
     </section>
   </main>
@@ -168,7 +170,7 @@
 <script src="mailtpl.js?v=20261101b"></script>
   <script src="motion.js?v=20261207c"></script>
   <script src="box.js?v=20261205a"></script>
-  <script src="app.js?v=20261208b"></script>
+  <script src="app.js?v=20261208c"></script>
   <script src="pwa.js"></script>
 </body>
 </html>

@@ -34,10 +34,13 @@ h1 em{background-image:var(--gold-text);-webkit-background-clip:text;background-
 .ogbox3d .cube.open{animation:ogboxOpen 1.3s cubic-bezier(.16,1,.3,1)}
 @keyframes ogboxOpen{0%{transform:rotateX(-18deg) rotateY(0) scale(1)}45%{transform:rotateX(-46deg) rotateY(170deg) scale(1.12)}100%{transform:rotateX(-18deg) rotateY(360deg) scale(1)}}
 
-/* hero placement — only on wide screens to avoid clutter */
-.float-layer .ogbox3d{display:none}
-@media (min-width:1100px){
-  .float-layer .ogbox3d{display:block;position:absolute;right:clamp(1.5rem,6vw,7rem);top:clamp(2rem,9vw,6.5rem);--s:132px;opacity:.92;pointer-events:none}
+/* hero placement (the cube is the hero object, centred in its own column) */
+.float-layer{display:grid;place-items:center;min-height:11rem}
+.float-layer .ogbox3d{--s:clamp(140px,28vw,200px);pointer-events:none;opacity:.98}
+@media (min-width:1080px){
+  .float-layer{position:relative;min-height:clamp(20rem,30vw,26rem)}
+  .float-layer::before{content:"";position:absolute;inset:6% 10%;border-radius:50%;background:radial-gradient(circle,var(--tint),transparent 66%);filter:blur(2rem)}
+  .float-layer .ogbox3d{position:absolute;inset:0;margin:auto;--s:clamp(170px,19vw,240px)}
 }
 
 /* scroll progress */

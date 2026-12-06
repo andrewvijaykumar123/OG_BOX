@@ -110,6 +110,26 @@ for (const app of ['storefront', 'admin']) {
   await page.close();
 }
 
+// Composition (P2/P4): the skeleton is replaced, the cube is the hero object, cards are media-first.
+{
+  const { page } = await open('storefront');
+  const s = await page.evaluate(() => {
+    const em = document.querySelector('.card .emoji');
+    const r = em ? em.getBoundingClientRect() : { width: 0, height: 1 };
+    return {
+      skel: document.querySelectorAll('.skeleton-grid').length,
+      hero: !!document.querySelector('.hero-grid .float-layer .ogbox3d'),
+      media: r.width / (r.height || 1),
+      best: document.querySelectorAll('.card.is-best').length
+    };
+  });
+  ok('storefront: skeleton replaced by real cards', s.skel === 0, String(s.skel));
+  ok('storefront: cube is the hero object', s.hero === true, String(s.hero));
+  ok('storefront: dish card is media-first', s.media > 1.4, s.media.toFixed(2));
+  ok('storefront: bestsellers flagged for the bento', s.best > 0, String(s.best));
+  await page.close();
+}
+
 // Reduced motion: content visible, no splash, no fly.
 {
   const page = await browser.newPage({ viewport: { width: 1360, height: 900 }, reducedMotion: 'reduce' });
