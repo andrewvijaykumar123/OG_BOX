@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-06T05:47:44.899Z",
+  "at": "2026-12-06T06:12:06.547Z",
   "headers": {
     "storefront": {
       "content-security-policy": "",
@@ -25,7 +25,7 @@
       "id": "SF-1",
       "name": "storefront serves the app shell",
       "ok": true,
-      "detail": "200 86ms",
+      "detail": "200 426ms",
       "severity": "HIGH"
     },
     {
@@ -74,7 +74,7 @@
       "id": "AD-1",
       "name": "admin console serves the lock screen",
       "ok": true,
-      "detail": "200 552ms",
+      "detail": "200 397ms",
       "severity": "HIGH"
     },
     {

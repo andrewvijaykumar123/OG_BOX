@@ -6,13 +6,22 @@ Features: live kanban board with drag and drop, accept/reject with reasons, paym
 
 ## Security model
 
-The admin signs in with an Email/Password account from Firebase Authentication. `firestore.rules` allows only the listed accounts (matched by their Firebase User UIDs) to read orders or change status/config; customers (anonymous users) can only create valid orders while the store is open. The passwords live only in Firebase; change them in Firebase Console, Authentication.
+The admin signs in with an Email/Password account from Firebase Authentication. `firestore.rules` allows only the listed **email addresses** to read orders or change status/config; customers (anonymous users) can only create valid orders while the store is open. The passwords live only in Firebase; they are set with the "set your password" email (Firebase → Authentication → Users → ⋮ → Reset password), never by the developer.
+
+Current accounts (keep `isAdmin()` in `firestore.rules` and `ADMIN_EMAILS` in `wrangler.toml` in sync):
+
+| Address | Role |
+| --- | --- |
+| `andrewvijaykumar123@gmail.com` | **owner** — full admin, plus daily-report recipients and the board-wipe password (`isOwner()`) |
+| `ssdimmanuel@gmail.com` | admin — orders, menu, settings, email/push; owner-only actions still ask for the owner password |
 
 The sign-in box also accepts a plain username: `ogboxadmin` signs in as `ogboxadmin@ogbox.invalid` (a reserved domain that cannot receive mail, so that account has no password-reset email).
 
+To add or remove an admin: update both lists, publish the rules and redeploy the Worker (below), and use `node tests/tools/grant-admin.mjs --sa <key.json> --email <address>` to create the Firebase login and email the person a password-setup link.
+
 ## Firestore rules
 
-List the admin User UIDs in `isAdmin()` in `firestore.rules` and in `ADMIN_UIDS` in `worker/relay.js` (copy them from Firebase Console, Authentication, Users), then publish with `firebase deploy --only firestore:rules` or paste the file into Firebase Console, Firestore, Rules, and redeploy the Worker.
+Keep the admin addresses in `isAdmin()` (`firestore.rules`) and in `ADMIN_EMAILS` (`wrangler.toml`, or a Worker secret) identical and lowercase, then publish the rules (`firebase deploy --only firestore:rules`, or paste the file in Firebase Console → Firestore → Rules) and redeploy the Worker (`npx wrangler deploy`). The rules are the real gate for data; the Worker's `ADMIN_EMAILS` is the gate for sending email and dispatching workflows.
 
 ## Home delivery and live tracking
 

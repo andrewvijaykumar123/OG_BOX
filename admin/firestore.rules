@@ -2,19 +2,23 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // User UIDs of the admin users (Firebase Console > Authentication > Users). Keep this list in sync with ADMIN_UIDS in worker/relay.js.
-    // A UID cannot be claimed by anyone else, unlike an email address.
+    // Admin console users (Firebase Authentication, Email/Password). Must match ADMIN_EMAILS in
+    // wrangler.toml and the ADMIN_EMAIL default in worker/relay.js. Keep every address lowercase.
     function isAdmin() {
       return request.auth != null
         && request.auth.token.firebase.sign_in_provider == 'password'
-        && request.auth.token.get('email', '').lower() == 'andrewvijaykumar123@gmail.com';
+        && request.auth.token.get('email', '').lower() in [
+          'andrewvijaykumar123@gmail.com',
+          'ssdimmanuel@gmail.com'
+        ];
     }
 
     function signedIn() {
       return request.auth != null;
     }
 
-    // The super admin: the owner's own password sign-in. Used only for who may receive the daily report (reportcfg below).
+    // The owner (single account): may manage who receives the daily report (reportcfg below) and is
+    // the password the console asks for when clearing the board. Admins above cannot do these.
     function isOwner() {
       return request.auth != null
         && request.auth.token.firebase.sign_in_provider == 'password'
