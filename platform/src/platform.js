@@ -77,6 +77,7 @@ export function createPlatform(cfg) {
     printing,
     db: cfg.db,
     bus,
+    now,
     provider:
       cfg.providers ??
       (async (_t, name) => {
@@ -91,6 +92,7 @@ export function createPlatform(cfg) {
   const notifications = new Notifications(
     repo,
     customers,
+    now,
     cfg.whatsapp ??
       (async () => {
         throw new Error('No WhatsApp provider configured');

@@ -415,3 +415,32 @@ test('maintenance job and Worker bindings', async () => {
   assert.equal(typeof built.api, 'function');
   assert.equal((await built.api(new Request('https://x.example/v1/health'))).status, 200);
 });
+
+test('API: kitchen board, ticket status and order transitions over HTTP', async () => {
+  const { f, call, login } = await setup();
+  const mgr = { authorization: `Bearer ${await login('mgr1@example.com')}`, 'idempotency-key': 'api-kds-000001' };
+  const o = await (
+    await call('POST', `/v1/outlets/${f.o1.id}/orders`, {
+      body: { channel: 'take', items: [{ itemId: f.items.burger.id, qty: 1 }] },
+      headers: mgr,
+    })
+  ).json();
+  const board = await (await call('GET', `/v1/outlets/${f.o1.id}/kitchen`, { headers: mgr })).json();
+  assert.equal(board.items.length, 1);
+  const id = board.items[0].id;
+  assert.equal(
+    (await call('POST', `/v1/kots/${id}/status`, { body: { status: 'preparing' }, headers: mgr })).status,
+    200,
+  );
+  assert.equal((await call('POST', `/v1/kots/${id}/status`, { body: { status: 'ready' }, headers: mgr })).status, 200);
+  assert.equal((await (await call('GET', `/v1/orders/${o.id}`, { headers: mgr })).json()).status, 'ready');
+  assert.equal(
+    (await call('POST', `/v1/orders/${o.id}/transition`, { body: { to: 'bogus' }, headers: mgr })).status,
+    400,
+  );
+  assert.equal(
+    (await call('POST', `/v1/orders/${o.id}/transition`, { body: { to: 'completed' }, headers: mgr })).status,
+    409,
+    'unpaid orders cannot complete',
+  );
+});

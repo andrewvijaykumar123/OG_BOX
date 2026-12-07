@@ -134,9 +134,10 @@ export const EVENT_TEMPLATES = {
 /** Approved-template WhatsApp messaging with consent, quiet hours, frequency caps and communication history. */
 export class Notifications {
   /** @param {import('../kernel/repo.js').Repo} repo @param {import('./customers.js').Customers} customers @param {(tenantId: string) => Promise<any>} provider */
-  constructor(repo, customers, provider) {
+  constructor(repo, customers, now, provider) {
     this.repo = repo;
     this.customers = customers;
+    this.now = now;
     this.provider = provider;
   }
 
@@ -233,7 +234,7 @@ export class Notifications {
 
   /** Inbound provider webhook: delivery receipts, template approvals and STOP opt-outs. */
   async handleWebhook({ tenantId, rawBody, headers }) {
-    const ctx = systemCtx(tenantId);
+    const ctx = systemCtx(tenantId, this.now);
     const events = await (await this.provider(tenantId)).verifyWebhook({ rawBody, headers });
     let applied = 0;
     for (const ev of events) {

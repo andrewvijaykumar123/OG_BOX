@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>OG Box Platform</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="platform.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <h1>OG Box <span>Platform</span></h1>
+  <nav id="tabs" aria-label="Sections" hidden>
+    <button data-tab="dash" aria-current="page">Dashboard</button>
+    <button data-tab="pos">Orders &amp; POS</button>
+    <button data-tab="kds">Kitchen</button>
+  </nav>
+  <div class="who" id="who" hidden>
+    <label class="sr" for="outlet">Outlet</label><select id="outlet"></select>
+    <a href="index.html">Console</a>
+    <button id="out" type="button">Sign out</button>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+  <section id="login" aria-labelledby="lh">
+    <h2 id="lh">Sign in</h2>
+    <form id="lf" autocomplete="on">
+      <label for="em">Email</label><input id="em" type="email" autocomplete="username" required>
+      <label for="pw">Password</label><input id="pw" type="password" autocomplete="current-password" required>
+      <label for="mf">Authenticator code <small>(if enabled)</small></label><input id="mf" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code">
+      <button type="submit">Sign in</button>
+    </form>
+  </section>
+  <section id="dash" class="pane" hidden></section>
+  <section id="pos" class="pane" hidden>
+    <div class="cols">
+      <div><h2>Menu</h2><div id="menu" class="menu"></div></div>
+      <div>
+        <h2>New order <small>(takeaway)</small></h2>
+        <ul id="cart" class="cart"></ul>
+        <p id="total" class="total"></p>
+        <button id="place" type="button">Place order</button>
+        <h2>Today's orders</h2>
+        <ul id="orders" class="orders"></ul>
+      </div>
+    </div>
+  </section>
+  <section id="kds" class="pane" hidden><h2>Kitchen</h2><div id="board" class="board"></div></section>
+  <p id="msg" role="status" aria-live="polite"></p>
+</main>
+<script src="fb-config.js"></script>
+<script src="platform.js"></script>
+</body>
+</html>

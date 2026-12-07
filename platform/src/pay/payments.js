@@ -1,4 +1,4 @@
-import { conflict, forbidden, notFound, validation } from '../kernel/errors.js';
+﻿import { conflict, forbidden, notFound, validation } from '../kernel/errors.js';
 import { parse, s } from '../kernel/validate.js';
 import { idempotent } from '../kernel/idempotency.js';
 import { newId } from '../kernel/util.js';
@@ -27,7 +27,7 @@ export class Payments {
   /**
    * @param {import('../kernel/repo.js').Repo} repo
    * @param {{ orders: import('../ops/orders.js').Orders, invoices: import('./invoices.js').Invoices, shifts: import('../ops/shifts.js').Shifts, approvals: import('../ops/approvals.js').Approvals, printing?: import('../ops/print.js').Printing | null,
-   *   provider: (tenantId: string, name: string) => Promise<any>, db: import('../kernel/db.js').Db, bus?: import('../kernel/events.js').EventBus }} deps
+   *   provider: (tenantId: string, name: string) => Promise<any>, db: import('../kernel/db.js').Db, now?: () => number, bus?: import('../kernel/events.js').EventBus }} deps
    */
   constructor(repo, deps) {
     this.repo = repo;
@@ -289,7 +289,7 @@ export class Payments {
    * @param {{ tenantId: string, provider: string, rawBody: string, headers: Record<string, string> }} req
    */
   async handleWebhook({ tenantId, provider, rawBody, headers }) {
-    const ctx = systemCtx(tenantId);
+    const ctx = systemCtx(tenantId, this.d.now);
     const adapter = await this.d.provider(tenantId, provider);
     const ev = await adapter.verifyWebhook({ rawBody, headers, now: ctx.now() });
     if (ev.type === 'ignored') return { status: 'ignored' };

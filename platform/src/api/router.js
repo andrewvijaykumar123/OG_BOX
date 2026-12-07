@@ -104,6 +104,26 @@ export function createApi(p, cfg = /** @type {any} */ ({})) {
     },
     {
       method: 'GET',
+      re: /^\/v1\/outlets$/,
+      auth: 'any',
+      handler: async ({ ctx }) => ({
+        items: (await p.repo.listAll(ctx, 'outlet', { where: { status: 'active' } }))
+          .filter((o) => ctx.actor.outlets === '*' || ctx.actor.outlets.includes(o.id))
+          .map((o) => ({ id: o.id, name: o.data.name, code: o.data.code })),
+      }),
+    },
+    {
+      method: 'POST',
+      re: /^\/v1\/outlets\/(?<outletId>[A-Za-z0-9-]+)\/shifts$/,
+      auth: 'any',
+      handler: async ({ ctx, params }) => {
+        const open = await p.shifts.requireOpen(ctx, params.outletId).catch(() => null);
+        const shift = open ?? (await p.shifts.open(ctx, params.outletId));
+        return { id: shift.id, status: shift.data.status };
+      },
+    },
+    {
+      method: 'GET',
       re: /^\/v1\/outlets\/(?<outletId>[A-Za-z0-9-]+)\/menu$/,
       auth: 'any',
       handler: async ({ ctx, params }) => ({
@@ -174,6 +194,36 @@ export function createApi(p, cfg = /** @type {any} */ ({})) {
       re: /^\/v1\/orders\/(?<id>ORD-[A-Z0-9]{6,10})\/invoices$/,
       auth: 'any',
       handler: async ({ ctx, params }) => ({ items: (await p.invoices.forOrder(ctx, params.id)).map(dto.invoice) }),
+    },
+    {
+      method: 'POST',
+      re: /^\/v1\/orders\/(?<id>ORD-[A-Z0-9]{6,10})\/transition$/,
+      auth: 'any',
+      handler: async ({ ctx, params, body }) =>
+        dto.order(
+          await p.orders.transition(
+            ctx,
+            params.id,
+            parse(s.enum(['preparing', 'ready', 'served', 'out_for_delivery', 'completed', 'cancelled']), body?.to),
+          ),
+        ),
+    },
+    {
+      method: 'GET',
+      re: /^\/v1\/outlets\/(?<outletId>[A-Za-z0-9-]+)\/kitchen$/,
+      auth: 'any',
+      handler: async ({ ctx, params, url }) => ({
+        items: await p.kitchen.board(ctx, params.outletId, { station: url.searchParams.get('station') ?? undefined }),
+      }),
+    },
+    {
+      method: 'POST',
+      re: /^\/v1\/kots\/(?<id>KOT-[A-Z0-9]{6,10})\/status$/,
+      auth: 'any',
+      handler: async ({ ctx, params, body }) => {
+        const k = await p.kitchen.setStatus(ctx, params.id, parse(s.str({ max: 20 }), body?.status));
+        return { id: k.id, status: k.data.status };
+      },
     },
     {
       method: 'GET',
