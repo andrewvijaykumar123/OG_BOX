@@ -209,7 +209,7 @@
   });
   $('#chips').addEventListener('click', (e) => {
     const chip = e.target.closest('.chip');
-    if (chip) { document.getElementById(`cat-${chip.dataset.cat}`).scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' }); moveChipInk(); }
+    if (chip) { $$('#chips .chip').forEach((c) => c.classList.toggle('on', c === chip)); document.getElementById(`cat-${chip.dataset.cat}`).scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' }); moveChipInk(); }
   });
 
   /* ---------- Category ink: one gold bar that glides under the active chip ---------- */

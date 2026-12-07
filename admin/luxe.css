@@ -356,7 +356,7 @@ h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s;p
 @media (pointer:coarse){
   .icon-btn{width:2.75rem;height:2.75rem}
   .cart-btn{height:2.75rem}
-  .brand{min-height:2.75rem}
+  .brand{min-width:2.75rem;min-height:2.75rem}
   .diet button,.seg button,.btn.sm,.link,.side-foot .link,.act,.switch,.switch.big,.oc-links a,.oc-links button,.oc-cust a,.back{min-height:2.75rem}
   .act,.diet button{min-width:2.75rem}
   .oc-cust a{display:inline-flex;align-items:center}

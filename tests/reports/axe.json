@@ -1,12 +1,12 @@
 [
   {
-    "url": "https://ogbox.pages.dev/",
+    "url": "http://127.0.0.1:8141/",
     "violations": [],
     "passes": 44,
     "incomplete": 1
   },
   {
-    "url": "https://ogbox-admin.pages.dev/",
+    "url": "http://127.0.0.1:8142/",
     "violations": [],
     "passes": 32,
     "incomplete": 1

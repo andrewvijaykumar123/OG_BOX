@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-06T09:19:07.460Z",
+  "at": "2026-12-07T19:28:59.600Z",
   "headers": {
     "storefront": {
       "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://*.googleapis.com https://ogbox.andrewvijaykumar123.workers.dev; worker-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests",
@@ -25,7 +25,7 @@
       "id": "SF-1",
       "name": "storefront serves the app shell",
       "ok": true,
-      "detail": "200 106ms",
+      "detail": "200 135ms",
       "severity": "HIGH"
     },
     {
@@ -53,7 +53,7 @@
       "id": "SF-5",
       "name": "service worker is served and versioned",
       "ok": true,
-      "detail": "200 lh-shell-v13",
+      "detail": "200 lh-shell-v20",
       "severity": "HIGH"
     },
     {
@@ -74,7 +74,7 @@
       "id": "AD-1",
       "name": "admin console serves the lock screen",
       "ok": true,
-      "detail": "200 81ms",
+      "detail": "200 162ms",
       "severity": "HIGH"
     },
     {

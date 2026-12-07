@@ -92,7 +92,7 @@ h1 em{font-style:italic;background:linear-gradient(100deg,var(--accent),var(--ac
 .chip{flex:none;display:flex;align-items:center;gap:0.4375rem;padding:0.5625rem 0.9375rem;border-radius:6.1875rem;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:.86rem;white-space:nowrap;transition:.2s}
 .chip:hover{transform:translateY(-2px)}
 .chip.on{background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--on-gold);border-color:transparent}
-.chip small{opacity:.65}
+.chip small{opacity:1;font-weight:500}
 
 .cat{margin-top:2.125rem}
 .cat-head{display:flex;align-items:center;gap:1rem;margin-bottom:1.125rem}
@@ -399,7 +399,7 @@ h1 em{font-style:italic;background:linear-gradient(100deg,var(--accent),var(--ac
 @keyframes pknIn{from{opacity:0;transform:translateY(-.5rem) scale(.96)}to{opacity:1;transform:none}}
 @keyframes pknOut{to{opacity:0;transform:translateY(-.4rem)}}
 .pk-nudge{position:fixed;top:calc(env(safe-area-inset-top,0px) + 5rem);right:.75rem;z-index:45;display:flex;align-items:center;gap:.5rem;max-width:min(21rem,86vw);padding:.55rem .8rem;border:1px solid var(--line2);border-radius:var(--r-sm,10px);background:var(--bg2,var(--bg));color:var(--text);font:inherit;font-size:.82rem;line-height:1.3;text-align:left;box-shadow:0 1rem 2rem rgba(0,0,0,.35);cursor:pointer;animation:pknIn .5s var(--ease,ease) both}
-.pk-nudge b{color:var(--accent)}
+.pk-nudge b{color:var(--accent-ink)}
 .pk-nudge.out{animation:pknOut .3s ease both}
 @media (prefers-reduced-motion: reduce){.icon-btn.perk-attn::after,.icon-btn.perk-attn .ic,.amen li,.amen li::before,.pk-nudge,.icon-btn.bump{animation:none!important}}
 [data-motion="off"] .icon-btn.perk-attn::after,[data-motion="off"] .icon-btn.perk-attn .ic,[data-motion="off"] .amen li,[data-motion="off"] .amen li::before{animation:none!important}
