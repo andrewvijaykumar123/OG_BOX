@@ -1,0 +1,26 @@
+name = "ogbox-platform"
+main = "src/worker/index.js"
+compatibility_date = "2026-10-28"
+workers_dev = true
+preview_urls = false
+keep_vars = true
+
+# Run once: npx wrangler d1 create ogbox-platform   -> paste the id below (BLOCKED until a Cloudflare token is available)
+[[d1_databases]]
+binding = "DB"
+database_name = "ogbox-platform"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+# Outbox drain, webhook retries, hold expiry, retention (see src/worker/maintenance.js)
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+FIREBASE_PROJECT_ID = "ogbox-d0c4d"
+PUBLIC_BASE = "https://ogbox.pages.dev"
+ALLOWED_ORIGINS = "https://ogbox.pages.dev,https://ogbox-admin.pages.dev"
+
+# Secrets are never stored here. Set each with `npx wrangler secret put <NAME>`:
+#   PII_KEY (32 random bytes, base64), PII_HASH_KEY, SESSION_SECRET, QR_SECRET,
+#   PROVIDER_CONFIG, WHATSAPP_CONFIG, PRINT_BRIDGE_CONFIG (JSON, see .env.example)

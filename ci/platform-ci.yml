@@ -1,0 +1,88 @@
+name: OG Box platform CI
+
+# Place this file at .github/workflows/platform-ci.yml (the repository keeps workflow templates under ci/ because the
+# push token used to publish them has no `workflow` scope).
+
+on:
+  push:
+    branches: [main]
+    paths: ['platform/**', 'ci/platform-ci.yml']
+  pull_request:
+    paths: ['platform/**']
+  schedule:
+    - cron: '17 3 * * 1' # weekly dependency and static-analysis re-check
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: platform
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+      - run: npm ci
+      - name: Format
+        run: npm run format
+      - name: Lint
+        run: npm run lint
+      - name: Type-check
+        run: npm run typecheck
+      - name: Unit and end-to-end tests (clean database, then migration from the first schema)
+        run: npm test
+      - name: Migration files match the source
+        run: npm run migrations:check
+      - name: Production Worker bundle
+        run: npm run build
+      - name: Dependency audit (high and critical fail the build)
+        run: npm audit --audit-level=high
+      - name: Secret scan
+        run: npm run secrets
+
+  codeql:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: github/codeql-action/init@v3
+        with:
+          languages: javascript-typescript
+          queries: security-extended
+      - uses: github/codeql-action/analyze@v3
+
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    needs: [quality]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: platform
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: platform/package-lock.json
+      - run: npm ci
+      - name: Apply D1 migrations (idempotent)
+        run: npx --yes wrangler@latest d1 migrations apply ogbox-platform --remote
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Deploy Worker
+        run: npx --yes wrangler@latest deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

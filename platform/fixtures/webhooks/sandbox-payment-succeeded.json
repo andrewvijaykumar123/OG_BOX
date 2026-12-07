@@ -1,0 +1,10 @@
+{
+  "scheme": "sandbox",
+  "description": "Signed event for the sandbox provider used in development (X-OG-Signature = HMAC-SHA256 of the raw body).",
+  "body": {
+    "id": "evt_replay_1",
+    "type": "payment.succeeded",
+    "providerRef": "__PROVIDER_REF__",
+    "amount": "__AMOUNT__"
+  }
+}

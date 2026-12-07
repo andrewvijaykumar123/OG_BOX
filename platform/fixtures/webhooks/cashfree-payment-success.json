@@ -1,0 +1,11 @@
+{
+  "scheme": "cashfree",
+  "description": "PAYMENT_SUCCESS_WEBHOOK. Cashfree signs timestamp + raw body with HMAC-SHA256 (base64) in x-webhook-signature. order_amount/payment_amount are rupees.",
+  "body": {
+    "type": "PAYMENT_SUCCESS_WEBHOOK",
+    "data": {
+      "order": { "order_id": "__PROVIDER_REF__", "order_amount": 100.0 },
+      "payment": { "cf_payment_id": 998877, "payment_amount": 100.0 }
+    }
+  }
+}

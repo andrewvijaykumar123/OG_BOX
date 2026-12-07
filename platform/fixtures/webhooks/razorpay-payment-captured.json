@@ -1,0 +1,12 @@
+{
+  "scheme": "razorpay",
+  "description": "payment.captured for a Razorpay order. Pass the provider order id with --ref and the amount in paise with --amount. Sign with the webhook secret from Razorpay Dashboard > Settings > Webhooks.",
+  "body": {
+    "event": "payment.captured",
+    "payload": {
+      "payment": {
+        "entity": { "id": "pay_demo123", "order_id": "__PROVIDER_REF__", "amount": "__AMOUNT__", "status": "captured" }
+      }
+    }
+  }
+}

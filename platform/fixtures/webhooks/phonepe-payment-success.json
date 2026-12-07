@@ -1,0 +1,16 @@
+{
+  "scheme": "phonepe",
+  "description": "PAYMENT_SUCCESS callback. The body is {\"response\": base64(inner)}; X-VERIFY = sha256(base64 + saltKey) + '###' + saltIndex. The merchantTransactionId is our payment id (use --ref).",
+  "body": {
+    "inner": {
+      "success": true,
+      "code": "PAYMENT_SUCCESS",
+      "data": {
+        "merchantTransactionId": "__PROVIDER_REF__",
+        "transactionId": "T2026120700001",
+        "amount": "__AMOUNT__",
+        "state": "COMPLETED"
+      }
+    }
+  }
+}

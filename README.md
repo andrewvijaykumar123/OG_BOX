@@ -121,3 +121,10 @@ cd admin && node worker/test.js && node mailer/test.js
 > Note: `firebase config`, Gmail credential, VAPID keys and Cloudflare/GitHub tokens are
 > **placeholders/secrets** and must be set for the live app; the UI, PWA, menu and design
 > work without them.
+
+## 7. Platform (multi-tenant backend)
+
+A server-side platform for POS/KOT, payments and GST, inventory, CRM, delivery, reservations, analytics, an AI assistant,
+accounting exports and a public API lives in [platform/](platform) (Cloudflare Worker + D1). It runs alongside the storefront
+and console above without changing them. Start with [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md), then
+[docs/SETUP.md](docs/SETUP.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/API.md](docs/API.md), [docs/TAX.md](docs/TAX.md) and [docs/RUNBOOK.md](docs/RUNBOOK.md).

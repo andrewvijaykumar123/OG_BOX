@@ -1,0 +1,86 @@
+import { D1Db } from '../kernel/db.js';
+import { createPlatform } from '../platform.js';
+import { createApi } from '../api/router.js';
+import { createProvider } from '../pay/providers.js';
+import { WhatsAppCloudProvider } from '../engage/notifications.js';
+import { HttpBridgePrinter } from '../ops/print.js';
+import { HttpForecaster } from '../insights/forecast.js';
+import { runMaintenance } from './maintenance.js';
+
+/**
+ * Cloudflare Worker entry. Bindings and secrets (see docs/SETUP.md):
+ *   DB (D1), PII_KEY, PII_HASH_KEY, SESSION_SECRET, QR_SECRET, FIREBASE_PROJECT_ID,
+ *   PUBLIC_BASE, ALLOWED_ORIGINS (comma separated), PROVIDER_CONFIG, WHATSAPP_CONFIG, PRINT_BRIDGE_CONFIG (JSON secrets).
+ */
+const need = (env, k) => {
+  if (!env[k]) throw new Error(`Missing required binding ${k}`);
+  return env[k];
+};
+const jsonEnv = (env, k) => (env[k] ? JSON.parse(env[k]) : {});
+
+let cached = null;
+let cachedFor = null;
+
+export function build(env, extra = /** @type {any} */ ({})) {
+  const providers = jsonEnv(env, 'PROVIDER_CONFIG'); // { "<tenant>": { "razorpay": {...}, "cashfree": {...} } }
+  const wa = jsonEnv(env, 'WHATSAPP_CONFIG'); // { "<tenant>": {phoneNumberId, wabaId, token, appSecret, verifyToken} }
+  const bridge = jsonEnv(env, 'PRINT_BRIDGE_CONFIG'); // { "url": "...", "token": "..." }
+  const platform = createPlatform({
+    db: new D1Db(need(env, 'DB')),
+    qrSecret: need(env, 'QR_SECRET'),
+    publicBase: need(env, 'PUBLIC_BASE'),
+    piiKey: need(env, 'PII_KEY'),
+    piiHashKey: need(env, 'PII_HASH_KEY'),
+    sessionSecret: need(env, 'SESSION_SECRET'),
+    firebaseProjectId: need(env, 'FIREBASE_PROJECT_ID'),
+    providers: async (tenantId, name) => {
+      const creds = providers[tenantId]?.[name];
+      if (!creds) throw new Error(`Payment provider ${name} is not configured for this tenant`);
+      return createProvider(name, creds);
+    },
+    whatsapp: async (tenantId) => {
+      if (!wa[tenantId]) throw new Error('WhatsApp is not configured for this tenant');
+      return new WhatsAppCloudProvider(wa[tenantId]);
+    },
+    printers: bridge.url ? { default: new HttpBridgePrinter(bridge) } : {},
+    forecaster: env.FORECAST_URL ? new HttpForecaster({ url: env.FORECAST_URL, token: env.FORECAST_TOKEN }) : undefined,
+    ...extra,
+  });
+  const api = createApi(platform, {
+    allowedOrigins: (env.ALLOWED_ORIGINS ?? '')
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean),
+    logger: (line) => console.log(JSON.stringify(line)),
+    onError: (e, info) => console.error(JSON.stringify({ level: 'error', ...info, error: String(e?.message ?? e) })),
+  });
+  return { platform, api };
+}
+
+function instance(env) {
+  if (!cached || cachedFor !== env) {
+    cached = build(env);
+    cachedFor = env;
+  }
+  return cached;
+}
+
+export default {
+  /** @param {Request} request */
+  async fetch(request, env) {
+    try {
+      return await instance(env).api(request);
+    } catch (e) {
+      console.error(JSON.stringify({ level: 'fatal', error: String(e?.message ?? e) }));
+      return new Response(
+        JSON.stringify({ error: { code: 'service_unavailable', message: 'Service is not configured' } }),
+        { status: 503, headers: { 'content-type': 'application/json' } },
+      );
+    }
+  },
+
+  async scheduled(_event, env) {
+    const out = await runMaintenance(instance(env).platform);
+    console.log(JSON.stringify({ level: 'info', job: 'maintenance', ...out }));
+  },
+};

@@ -31,3 +31,9 @@ _deploy/
 
 # generated test artifacts
 tests/reports/layout/
+
+# platform: keep the lockfile (npm ci / npm audit in CI); ignore build and demo output
+!platform/package-lock.json
+platform/dist/
+platform/demo.sqlite
+platform/.dev.vars
