@@ -136,6 +136,40 @@
       return `<article class="sig" data-id="${it.id}" style="--h:${hueOf(it.cat)}"><div class="sig-ico" aria-hidden="true">${it.icon}</div><h3>${esc(it.name)}</h3><p>${esc(it.desc || c.tagline)}</p><div class="sig-bot"><span class="price">${fmt(it.price)}</span><button class="add" data-sig="${it.id}">Add</button></div></article>`;
     }).join('');
     picks.forEach((it) => updateCard(it.id));
+    startSigGlide();
+  }
+
+  let sigGlideRaf = 0, sigGlideBound = false, sigPauseUntil = 0, sigHovered = false;
+  function startSigGlide() {
+    cancelAnimationFrame(sigGlideRaf);
+    const row = $('#sigRow');
+    if (!row || reduceMotion || document.documentElement.getAttribute('data-motion') === 'off') {
+      if (row) row.style.scrollSnapType = '';
+      return;
+    }
+    if (!sigGlideBound) {
+      sigGlideBound = true;
+      row.addEventListener('pointerenter', () => { sigHovered = true; });
+      row.addEventListener('pointerleave', () => { sigHovered = false; sigPauseUntil = Date.now() + 600; });
+      ['pointerdown', 'touchstart', 'wheel', 'focusin'].forEach((ev) =>
+        row.addEventListener(ev, () => { sigPauseUntil = Date.now() + 1800; }, { passive: true })
+      );
+    }
+    row.style.scrollSnapType = 'none';
+    let pos = row.scrollLeft, dir = 1, last = 0;
+    const step = (t) => {
+      sigGlideRaf = requestAnimationFrame(step);
+      if (!row.isConnected || sigHovered || Date.now() < sigPauseUntil || document.hidden) { last = t; pos = row.scrollLeft; return; }
+      const max = row.scrollWidth - row.clientWidth;
+      if (max <= 2) { last = t; return; }
+      const dt = last ? Math.min(48, t - last) : 16;
+      last = t;
+      pos += dir * (dt * 0.032);
+      if (pos >= max) { pos = max; dir = -1; }
+      else if (pos <= 0) { pos = 0; dir = 1; }
+      row.scrollLeft = pos;
+    };
+    sigGlideRaf = requestAnimationFrame(step);
   }
 
   function buildMenu() {
