@@ -5,11 +5,11 @@ workers_dev = true
 preview_urls = false
 keep_vars = true
 
-# Run once: npx wrangler d1 create ogbox-platform   -> paste the id below (BLOCKED until a Cloudflare token is available)
+# Database created with: npx wrangler d1 create ogbox-platform
 [[d1_databases]]
 binding = "DB"
 database_name = "ogbox-platform"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "a25fe650-2c29-4487-ba7e-649849f4b94a"
 migrations_dir = "migrations"
 
 # Outbox drain, webhook retries, hold expiry, retention (see src/worker/maintenance.js)

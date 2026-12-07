@@ -54,7 +54,7 @@ test('API: health, readiness, security headers, request ids, structured logs', a
     assert.equal(r.headers.get(h), v);
   assert.match(r.headers.get('content-security-policy'), /default-src 'none'/);
   assert.match(r.headers.get('strict-transport-security'), /max-age=63072000/);
-  assert.equal((await (await call('GET', '/v1/ready')).json()).migrations, 2);
+  assert.equal((await (await call('GET', '/v1/ready')).json()).status, 'ready');
   assert.deepEqual([logs[0].requestId, logs[0].status, logs[0].method], ['abc-123', 200, 'GET']);
   assert.equal((await call('GET', '/v1/nope')).status, 404);
   assert.equal((await call('GET', '/other')).status, 404);
