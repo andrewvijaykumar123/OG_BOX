@@ -110,6 +110,27 @@ function fakeServer(script) {
   assert.strictEqual(srv.log.cmds[1], `AUTH PLAIN ${Buffer.from('\0shop@example.com\0xyz').toString('base64')}`);
   srv.server.close();
 
+  // Zoho is used when configured; if it fails the relay falls back to Gmail, and reports 502 when there is no fallback.
+  {
+    const realFetch = globalThis.fetch;
+    const calls = [];
+    let zohoStatus = 201;
+    globalThis.fetch = async (url, init) => { calls.push({ url: String(url), init }); return new Response(zohoStatus < 300 ? '{}' : 'bad key', { status: zohoStatus }); };
+    const zenv = { ZOHO_API_KEY: 'abc', ZOHO_FROM: 'noreply@example.com' };
+    const msg = (to) => ({ to, subject: 's', text: 't', html: 'h' });
+    try {
+      assert.strictEqual((await handleSend(msg('z1@b.co'), zenv, () => { throw new Error('no smtp'); }))[0], 204);
+      assert.strictEqual(calls[0].url, 'https://cpaas.zoho.in/v1.1/email');
+      assert.strictEqual(calls[0].init.headers.Authorization, 'Zoho-enczapikey abc');
+      zohoStatus = 401;
+      assert.strictEqual((await handleSend(msg('z2@b.co'), zenv, () => { throw new Error('no smtp'); }))[0], 502, 'no Gmail fallback configured');
+      srv = await fakeServer({});
+      assert.strictEqual((await handleSend(msg('z3@b.co'), { ...zenv, ...env }, opener(srv.port)))[0], 204, 'falls back to Gmail when Zoho fails');
+      assert.ok(srv.log.data.includes('RCPT') || srv.log.cmds.some((c) => c.startsWith('RCPT TO:<z3@b.co>')));
+      srv.server.close();
+    } finally { globalThis.fetch = realFetch; }
+  }
+
   // one address cannot be mailed more than a handful of times per window
   srv = await fakeServer({});
   const codes = [];

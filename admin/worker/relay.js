@@ -20,6 +20,7 @@ const adminEmails = (env) => String((env && env.ADMIN_EMAILS) || ADMIN_EMAIL)
   .split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 const REPO = 'andrewvijaykumar123/OG_BOX';
 const ORIGIN = 'https://ogbox-admin.pages.dev';
+const ORIGINS = [ORIGIN, 'https://ogbox.pages.dev'];
 const WORKFLOWS = ['mailer.yml', 'daily-report.yml'];
 const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 const SENDER = 'andrewvijaykumar123@gmail.com';
@@ -172,8 +173,25 @@ function allowSend(now = Date.now(), to = '') {
   return true;
 }
 
+async function zohoSend(env, { to, subject, text, html }) {
+  const key = String(env.ZOHO_API_KEY).trim();
+  const res = await fetch(`https://${env.ZOHO_HOST || 'cpaas.zoho.in'}/v1.1/email`, {
+    method: 'POST',
+    signal: AbortSignal.timeout(15000),
+    headers: { Authorization: /^Zoho-enczapikey /.test(key) ? key : `Zoho-enczapikey ${key}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({
+      from: { address: env.ZOHO_FROM, name: SHOP },
+      to: [{ email_address: { address: to } }],
+      reply_to: [{ address: SENDER }],
+      subject, textbody: text, htmlbody: html
+    })
+  });
+  if (!res.ok) throw new Error(`Zoho ${res.status} ${(await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 150)}`);
+}
+
 async function handleSend(body, env, open) {
-  if (!env.GMAIL_APP_PASSWORD) return [501, 'Email sending is not configured on the relay'];
+  const zoho = !!(env.ZOHO_API_KEY && env.ZOHO_FROM);
+  if (!zoho && !env.GMAIL_APP_PASSWORD) return [501, 'Email sending is not configured on the relay'];
   const to = oneLine(body.to).toLowerCase();
   const subject = oneLine(body.subject);
   const text = typeof body.text === 'string' ? body.text : '';
@@ -181,8 +199,15 @@ async function handleSend(body, env, open) {
   if (!EMAIL_RE.test(to) || to.length > 120) return [400, 'Invalid recipient'];
   if (!subject || subject.length > 200 || !text || text.length > 30000 || !html || html.length > 150000) return [400, 'Invalid message'];
   if (!allowSend(Date.now(), to)) return [429, 'Too many emails, slow down'];
+  const viaGmail = () => smtpSend({ open, user: env.GMAIL_USER || SENDER, pass: String(env.GMAIL_APP_PASSWORD).replace(/\s+/g, ''), to, subject, text, html });
   try {
-    await smtpSend({ open, user: env.GMAIL_USER || SENDER, pass: String(env.GMAIL_APP_PASSWORD).replace(/\s+/g, ''), to, subject, text, html });
+    if (zoho) {
+      // A rejected key, unverified sender domain or Zoho outage must not stop mail when Gmail is also configured.
+      try { await zohoSend(env, { to, subject, text, html }); } catch (e) {
+        if (!env.GMAIL_APP_PASSWORD) throw e;
+        await viaGmail();
+      }
+    } else await viaGmail();
     return [204, null];
   } catch (e) {
     return [502, String(e && e.message || 'SMTP error').slice(0, 200)];
@@ -398,8 +423,9 @@ async function handlePush(path, body, who, env) {
 
 const worker = {
   async fetch(req, env) {
+    const origin = req.headers.get('Origin');
     const cors = {
-      'Access-Control-Allow-Origin': ORIGIN,
+      'Access-Control-Allow-Origin': ORIGINS.includes(origin) ? origin : ORIGIN,
       'Access-Control-Allow-Headers': 'Authorization, Content-Type',
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
       Vary: 'Origin',

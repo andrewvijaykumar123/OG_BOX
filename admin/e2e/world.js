@@ -272,7 +272,7 @@ async function createWorld({ shopDir, adminDir, port = 8130, headed = false } = 
     const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
     if (world.relay.mode === 'down') return route.abort('failed');
-    const rpath = new URL(req.url()).pathname;
+    const rpath = new URL(req.url()).pathname.replace(/^\/relay(?=\/|$)/, '') || '/';
     if (rpath.startsWith('/push/')) {
       world.pushCalls.push({ t: Date.now(), path: rpath, admin: (req.headers().authorization || '') === `Bearer fake-token-${ADMIN_UID}`, body: req.postDataJSON() || {} });
       return route.fulfill({ status: 204, headers: cors });
@@ -280,7 +280,7 @@ async function createWorld({ shopDir, adminDir, port = 8130, headed = false } = 
     const auth = req.headers().authorization || '';
     if (auth !== `Bearer fake-token-${ADMIN_UID}`) return route.fulfill({ status: 401, headers: cors, body: 'Unauthorized' });
     const body = req.postDataJSON() || {};
-    if (new URL(req.url()).pathname === '/send') {
+    if (rpath === '/send') {
       if (world.relay.mode === 'old') return route.fulfill({ status: 400, headers: cors, body: 'Unknown workflow' });
       if (world.relay.mode === 'unset') return route.fulfill({ status: 501, headers: cors, body: 'Email sending is not configured on the relay' });
       const recv = Date.now();
@@ -346,6 +346,7 @@ async function createWorld({ shopDir, adminDir, port = 8130, headed = false } = 
     }
     if (opts.init) await ctx.addInitScript(opts.init);
     await ctx.exposeBinding('__fbCall', ({ page }, op, a) => db.handle(page, op, a));
+    await ctx.route((u) => u.hostname === '127.0.0.1' && (u.pathname === '/relay' || u.pathname.startsWith('/relay/')), relayRoute);
     await ctx.route((u) => u.hostname !== '127.0.0.1', (route) => {
       const host = new URL(route.request().url()).hostname;
       if (host === RELAY_HOST) return relayRoute(route);

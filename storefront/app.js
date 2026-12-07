@@ -372,7 +372,7 @@
         <div class="field" id="fPhone"><label for="coPhone">Mobile number</label><input id="coPhone" inputmode="tel" maxlength="14" autocomplete="tel" value="${esc(profile.p)}" placeholder="10-digit number"><div class="msg"></div></div>
         <div class="field" id="fEmail"><label for="coEmail">Email (optional)</label><input id="coEmail" type="email" inputmode="email" maxlength="80" autocomplete="email" value="${esc(profile.em || '')}" placeholder="you@example.com"><div class="msg"></div><small class="hint">We email you a confirmation when your order is accepted and your invoice when it is complete.</small></div>
         <div class="field"><label>Service</label><div class="seg three" id="svcSeg"><button type="button" data-v="dine" class="${service === 'dine' ? 'on' : ''}">🍽️ Dine-in</button><button type="button" data-v="take" class="${service === 'take' ? 'on' : ''}">🥡 Takeaway</button><button type="button" data-v="deliver" class="${service === 'deliver' ? 'on' : ''}">🛵 Delivery</button></div></div>
-        <div class="field" id="fTable" ${service === 'dine' ? '' : 'hidden'}><label for="coTable">Table number (optional)</label><input id="coTable" maxlength="8" placeholder="e.g. 4"></div>
+        <div class="field" id="fTable" ${service === 'dine' ? '' : 'hidden'}><label for="coTable">Table number (optional)</label><select id="coTable"><option value="">Select a table</option><optgroup label="G tables">${[1, 2, 3, 4, 5].map((n) => `<option>G${n}</option>`).join('')}</optgroup><optgroup label="F tables">${Array.from({ length: 15 }, (_, n) => `<option>F${n + 1}</option>`).join('')}</optgroup></select></div>
         <div id="fDeliver" ${service === 'deliver' ? '' : 'hidden'}>
           <div class="geo-box" id="geoBox" role="status" aria-live="polite"></div>
           <div id="delivMore">
@@ -1649,6 +1649,7 @@
     if (changed) {
       toast(`Order ${id}: ${LH.statusLabel(o, s, r)}${s === 'ready' ? (o.svc === 'deliver' ? ' - packed and about to leave!' : ' - come and get it!') : s === 'out' ? ` 🛵 - track it live in My orders${o.otp ? `. Your delivery code is ${o.otp}` : ''}` : s === 'completed' && !o.fb ? ' - how was it? Rate it in My orders' : ''}`, s === 'rejected' ? 'bad' : 'ok');
       if (s === 'ready' && o.svc !== 'deliver') confetti();
+      if (s === 'completed' && !o.fb) setTimeout(() => { if ($('#modal').hidden) openRate(o); }, 1500); // never replace a dialog the customer is using
       // Steam rising off the tracker while the kitchen is cooking: the logo's other motif.
       if (s === 'cooking') { const t = document.querySelector('#trackView .tracker') || document.getElementById('ordersDrawer'); if (t) LHM.steamAt(t); }
       if (!$('#ordersDrawer').classList.contains('open')) $('#ordersDot').hidden = false;

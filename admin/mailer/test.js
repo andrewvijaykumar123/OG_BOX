@@ -7,7 +7,7 @@ const lib = require('./lib');
 
 const LH = lib.loadCore();
 const T0 = Date.parse('2026-10-28T10:00:00Z'); // 15:30 IST
-const doc = (id, extra = {}) => ({ id, n: 'Anita <b>', p: '9876543210', em: 'anita@example.com', it: ['tea:2', 'veg-momos:1'], total: 119, pay: 'upi', svc: 'dine', tbl: '4', nt: '', ...extra });
+const doc = (id, extra = {}) => ({ id, n: 'Anita <b>', p: '9876543210', em: 'anita@example.com', it: ['lemon-tea:2', 'veg-sandwich:1'], total: 160, pay: 'upi', svc: 'dine', tbl: '4', nt: '', ...extra });
 
 function fake(orders, statuses = {}, mails = {}) {
   return {
@@ -24,8 +24,8 @@ const send = async (m) => { outbox.push(m); };
 
 (async () => {
   // validation: email accepted, bad email dropped
-  assert.strictEqual(LH.validateOrder({ id: 'LH-ABC234', n: 'A', p: '9876543210', em: 'A@B.CO', it: [['tea', 1]] }).em, 'a@b.co');
-  assert.strictEqual(LH.validateOrder({ id: 'LH-ABC234', n: 'A', p: '9876543210', em: 'nope', it: [['tea', 1]] }).em, '');
+  assert.strictEqual(LH.validateOrder({ id: 'LH-ABC234', n: 'A', p: '9876543210', em: 'A@B.CO', it: [['lemon-tea', 1]] }).em, 'a@b.co');
+  assert.strictEqual(LH.validateOrder({ id: 'LH-ABC234', n: 'A', p: '9876543210', em: 'nope', it: [['lemon-tea', 1]] }).em, '');
 
   // event bookings: Rs 1000/hour + Rs 500 cleaning + optional Rs 500 decoration
   assert.strictEqual(LH.eventQuote(3, true).total, 4000);
@@ -51,22 +51,22 @@ const send = async (m) => { outbox.push(m); };
 
   // menu changes: an order keeps the price it was placed at; hidden and added items work
   const T1 = Date.parse('2026-10-20T10:00:00Z'); const T2 = Date.parse('2026-10-25T10:00:00Z');
-  const base = LH.ITEMS.get('tea').price;
-  LH.applyMenu({ v: 2, ts: T2, px: { 'tea': [`0:${base}`, `${T2}:99`], 'rasmalai-cup': [`${T2}:120`] }, hid: ['veg-momos'], cats: [{ id: 'desserts', name: 'Desserts', icon: '🍰', hue: 300, tagline: 'Sweet' }], items: [{ id: 'rasmalai-cup', name: 'Rasmalai Cup', cat: 'desserts', diet: 'v', icon: '' }] });
-  assert.strictEqual(LH.priceAt('tea', T1), base, 'before the change');
-  assert.strictEqual(LH.priceAt('tea', T2 + 1), 99, 'after the change');
-  assert.strictEqual(LH.validateOrder({ id: 'LH-ABC234', n: 'A', p: '9876543210', ts: T1, it: [['tea', 2]] }).total, base * 2);
-  assert.strictEqual(LH.validateOrder({ id: 'LH-ABC234', n: 'A', p: '9876543210', ts: T2 + 5, it: [['tea', 2], ['rasmalai-cup', 1]] }).total, 198 + 120);
-  assert.ok(LH.ITEMS.get('veg-momos').hide && !LH.MENU.some((c) => c.items.some((i) => i.id === 'veg-momos')) && LH.HIDDEN.length === 1, 'hidden items stay readable but are off the menu');
+  const base = LH.ITEMS.get('lemon-tea').price;
+  LH.applyMenu({ v: 3, ts: T2, px: { 'lemon-tea': [`0:${base}`, `${T2}:99`], 'rasmalai-cup': [`${T2}:120`] }, hid: ['veg-sandwich'], cats: [{ id: 'desserts', name: 'Desserts', icon: '🍰', hue: 300, tagline: 'Sweet' }], items: [{ id: 'rasmalai-cup', name: 'Rasmalai Cup', cat: 'desserts', diet: 'v', icon: '' }] });
+  assert.strictEqual(LH.priceAt('lemon-tea', T1), base, 'before the change');
+  assert.strictEqual(LH.priceAt('lemon-tea', T2 + 1), 99, 'after the change');
+  assert.strictEqual(LH.validateOrder({ id: 'LH-ABC234', n: 'A', p: '9876543210', ts: T1, it: [['lemon-tea', 2]] }).total, base * 2);
+  assert.strictEqual(LH.validateOrder({ id: 'LH-ABC234', n: 'A', p: '9876543210', ts: T2 + 5, it: [['lemon-tea', 2], ['rasmalai-cup', 1]] }).total, 198 + 120);
+  assert.ok(LH.ITEMS.get('veg-sandwich').hide && !LH.MENU.some((c) => c.items.some((i) => i.id === 'veg-sandwich')) && LH.HIDDEN.length === 1, 'hidden items stay readable but are off the menu');
   assert.strictEqual(LH.MENU.find((c) => c.id === 'desserts').items[0].price, 120);
-  LH.applyMenu({ v: 2, px: { 'tea': ['0:0', 'x:y', '5:-3'], 'ghost': ['0:50'] }, items: [{ id: 'tea', name: 'dup', cat: 'desserts' }, { id: 'no-cat', name: 'x', cat: 'nope' }], hid: ['ghost'] });
-  assert.strictEqual(LH.ITEMS.get('tea').price, base, 'invalid price history is ignored');
+  LH.applyMenu({ v: 3, px: { 'lemon-tea': ['0:0', 'x:y', '5:-3'], 'ghost': ['0:50'] }, items: [{ id: 'lemon-tea', name: 'dup', cat: 'desserts' }, { id: 'no-cat', name: 'x', cat: 'nope' }], hid: ['ghost'] });
+  assert.strictEqual(LH.ITEMS.get('lemon-tea').price, base, 'invalid price history is ignored');
   assert.ok(!LH.ITEMS.has('ghost') && !LH.ITEMS.has('no-cat'), 'unknown or invalid entries are ignored');
-  LH.applyMenu({ v: 2, ts: 1, px: { 'evil-item': ['1:50'] }, cats: [{ id: 'evil', name: 'Evil', icon: '<img src=x onerror=1>"\'`=&🍰', hue: 10, tagline: 'x' }], items: [{ id: 'evil-item', name: 'E', cat: 'evil', diet: 'v', icon: '"onmouseover="x' }] });
+  LH.applyMenu({ v: 3, ts: 1, px: { 'evil-item': ['1:50'] }, cats: [{ id: 'evil', name: 'Evil', icon: '<img src=x onerror=1>"\'`=&🍰', hue: 10, tagline: 'x' }], items: [{ id: 'evil-item', name: 'E', cat: 'evil', diet: 'v', icon: '"onmouseover="x' }] });
   assert.ok(!/[<>"'`=&]/.test(LH.MENU.find((c) => c.id === 'evil').icon + LH.ITEMS.get('evil-item').icon), 'menu icons cannot carry markup or attribute breakers');
-  LH.applyMenu({ v: 2, ts: 3, del: ['veg-momos', 'nope'], hid: ['veg-momos'] });
-  assert.ok(LH.ITEMS.get('veg-momos').gone && !LH.MENU.some((c) => c.items.some((i) => i.id === 'veg-momos')) && LH.HIDDEN.length === 0, 'deleted items stay readable for old orders but are on neither list');
-  assert.strictEqual(LH.validateOrder({ id: 'LH-ABC234', n: 'A', p: '9876543210', ts: T1, it: [['veg-momos', 1]] }).it.length, 1, 'an old order with a deleted item still validates');
+  LH.applyMenu({ v: 3, ts: 3, del: ['veg-sandwich', 'nope'], hid: ['veg-sandwich'] });
+  assert.ok(LH.ITEMS.get('veg-sandwich').gone && !LH.MENU.some((c) => c.items.some((i) => i.id === 'veg-sandwich')) && LH.HIDDEN.length === 0, 'deleted items stay readable for old orders but are on neither list');
+  assert.strictEqual(LH.validateOrder({ id: 'LH-ABC234', n: 'A', p: '9876543210', ts: T1, it: [['veg-sandwich', 1]] }).it.length, 1, 'an old order with a deleted item still validates');
   LH.applyMenu(null);
   assert.strictEqual(LH.HIDDEN.length, 0);
 

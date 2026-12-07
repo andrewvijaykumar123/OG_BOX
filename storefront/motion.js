@@ -87,17 +87,19 @@
      Code that re-opens the overlay mid-exit must clear el.dataset.ogHiding and cancel the element's
      animations; the pending finished callback then backs off, so the re-open wins. */
   M.hide = (el, done, o = {}) => {
-    const run = () => { if (done) done(); };
+    // The forwards-filled exit must be dropped once hidden, or the next open stays at opacity 0 (invisible popup).
+    const run = () => { if (done) done(); if (el && el._hideAnim) { el._hideAnim.cancel(); el._hideAnim = null; } };
     if (!el) { run(); return; }
     if (M.reduce || !el.isConnected || !el.animate) { delete el.dataset.ogHiding; run(); return; }
     if (el.dataset.ogHiding === '1') { delete el.dataset.ogHiding; run(); return; } // a second close finishes now
     el.dataset.ogHiding = '1';
     const a = el.animate(o.frames || [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(.6rem) scale(.965)' }], { duration: o.ms || 260, easing: o.ease || M.EXPO, fill: 'forwards' });
+    el._hideAnim = a;
     let called = false;
     a.finished.then(() => {
       if (called) return;
       called = true;
-      if (el.dataset.ogHiding !== '1') return; // re-opened mid-exit: do not hide
+      if (el.dataset.ogHiding !== '1') { if (el._hideAnim === a) { a.cancel(); el._hideAnim = null; } return; } // re-opened mid-exit: do not hide
       delete el.dataset.ogHiding;
       run();
     }, () => { /* cancelled by a re-open: the opener owns the element now */ });
@@ -355,6 +357,8 @@
         { clipPath: [`circle(0 at ${cx}px ${cy}px)`, `circle(${r}px at ${cx}px ${cy}px)`] },
         { duration: 700, easing: 'cubic-bezier(.22,.8,.24,1)', pseudoElement: '::view-transition-new(root)' }
       )).catch(() => {});
+      if (t.finished && t.finished.catch) t.finished.catch(() => {});
+      if (t.updateCallbackDone && t.updateCallbackDone.catch) t.updateCallbackDone.catch(() => {});
       return t;
     }
     if (mutate) mutate();

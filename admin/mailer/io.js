@@ -34,9 +34,30 @@ function connect() {
   };
 }
 
+/* Zoho (ZOHO_API_KEY + ZOHO_FROM, the same settings as the Worker relay) is preferred when configured; Gmail SMTP is the fallback. */
 function transport() {
-  const t = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: SENDER, pass: need('GMAIL_APP_PASSWORD').replace(/\s+/g, '') } });
-  return (msg) => t.sendMail({ from: `"${SHOP}" <${SENDER}>`, replyTo: SENDER, ...msg });
+  const zoho = process.env.ZOHO_API_KEY && process.env.ZOHO_FROM;
+  const gmail = zoho ? process.env.GMAIL_APP_PASSWORD : need('GMAIL_APP_PASSWORD');
+  const t = gmail ? nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: SENDER, pass: gmail.replace(/\s+/g, '') } }) : null;
+  const viaGmail = (msg) => t.sendMail({ from: `"${SHOP}" <${SENDER}>`, replyTo: SENDER, ...msg });
+  const viaZoho = async ({ to, subject, text, html }) => {
+    const key = process.env.ZOHO_API_KEY.trim();
+    const res = await fetch(`https://${process.env.ZOHO_HOST || 'cpaas.zoho.in'}/v1.1/email`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(15000),
+      headers: { Authorization: /^Zoho-enczapikey /.test(key) ? key : `Zoho-enczapikey ${key}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ from: { address: process.env.ZOHO_FROM, name: SHOP }, to: [{ email_address: { address: to } }], reply_to: [{ address: SENDER }], subject, textbody: text, htmlbody: html })
+    });
+    if (!res.ok) throw Object.assign(new Error(`Zoho ${res.status}`), { code: `zoho-${res.status}` });
+  };
+  if (!zoho) return viaGmail;
+  return async (msg) => {
+    try { await viaZoho(msg); } catch (e) {
+      if (!t) throw e;
+      await viaGmail(msg);
+    }
+  };
 }
+
 
 module.exports = { connect, transport, SENDER };

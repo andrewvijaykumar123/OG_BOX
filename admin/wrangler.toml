@@ -11,6 +11,9 @@ binding = "PUSH"
 id = "11505fa8c53e44cbb09184818eb85f8d"
 
 [vars]
+# Zoho ZeptoMail / CPaaS sender. The API key is the secret ZOHO_API_KEY (wrangler secret put); without it the relay falls back to Gmail SMTP.
+ZOHO_HOST = "cpaas.zoho.in"
+ZOHO_FROM = "noreply@cornerstonetech.co.in"
 # Admin console accounts allowed to send email and dispatch workflows. Must match isAdmin() in
 # firestore.rules (lowercase). The first address is the owner (daily report + board wipe).
 ADMIN_EMAILS = "andrewvijaykumar123@gmail.com,ssdimmanuel@gmail.com"

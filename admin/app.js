@@ -408,7 +408,7 @@
   }
 
   /* Emails are sent by GitHub Actions. The relay (worker/relay.js) starts a run for any signed-in admin device; without it a per-device GitHub token is used, else a 15-minute schedule picks changes up. */
-  const MAIL_RELAY = 'https://ogbox.andrewvijaykumar123.workers.dev';
+  const MAIL_RELAY = '/relay'; // same-origin proxy to the Worker (admin/_worker.js); *.workers.dev is blocked on some networks
   const GH_REPO = 'andrewvijaykumar123/OG_BOX';
   let kickTimer = null;
   let mailErr = '';
@@ -1631,7 +1631,7 @@
     // title rise + content stagger are the fallback where the API is missing or motion is off.
     if (changed && document.startViewTransition && !LHM.reduce && document.visibilityState === 'visible') {
       const t = document.startViewTransition(swap);
-      if (t && t.updateCallbackDone && t.updateCallbackDone.catch) t.updateCallbackDone.catch(() => { /* swap failures must not surface as unhandled rejections */ });
+      if (t) for (const p of [t.ready, t.finished, t.updateCallbackDone]) if (p && p.catch) p.catch(() => { /* a skipped transition must not surface as an unhandled rejection */ });
       return;
     }
     swap();

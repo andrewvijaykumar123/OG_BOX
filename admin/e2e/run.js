@@ -69,7 +69,7 @@ async function until(fn, ms = 8000, step = 60) {
     await p.fill('#coPhone', o.phone ?? '9876543210');
     await p.fill('#coEmail', o.em ?? '');
     await p.click(`#svcSeg [data-v="${o.svc || 'take'}"]`);
-    if (o.tbl) await p.fill('#coTable', o.tbl);
+    if (o.tbl) await p.selectOption('#coTable', /^\d+$/.test(o.tbl) ? `G${o.tbl}` : o.tbl);
     if (o.svc === 'deliver') {
       await p.fill('#coAddr', o.addr ?? '12 Lake View Road, near the temple');
       await p.waitForSelector('#geoBox.ok, #geoBox.bad, #geoBox.warn', { timeout: 8000 });
@@ -103,6 +103,7 @@ async function until(fn, ms = 8000, step = 60) {
       if (!infra(e)) {
         failed++;
         console.log(`FAIL  ${name}  [exception: ${String(e.message).split('\n')[0]}]`);
+        console.log(`      ${String(e.message).split('\n').slice(1, 3).join(' | ').trim().slice(0, 240)}`);
         for (const h of world.pages.slice(-4)) { try { await h.page.screenshot({ path: path.join(OUT, `${name.replace(/\W+/g, '_')}-${h.kind}.png`) }); } catch (x) { /* page gone */ } }
         return;
       }
@@ -509,6 +510,8 @@ async function until(fn, ms = 8000, step = 60) {
     const dm = has(em, /delivered/);
     check('delivered email carries a paid invoice with the address and delivery charge', !!dm && ['INVOICE', 'PAID', 'Delivery charge', '12 Lake View Road', '9876543210'].every((p) => dm.html.includes(p)));
     check('only the confirmation and the invoice were emailed', (await sleep(1500), emailsTo(em).length === 2));
+    await until(() => s.page.evaluate(() => !document.querySelector('#modal').hidden), 3000); // the rating prompt opens after completion
+    await closeModal(s);
     await s.page.click('#ordersBtn');
     check('code hidden after delivery', !(await s.page.locator('#ordersBody .otp-box').count()));
   });
@@ -573,6 +576,8 @@ async function until(fn, ms = 8000, step = 60) {
     check('history invoice for a finished order is marked paid', invHas(html, 'PAID', o.id));
     await A.page.fill('#histSearch', '');
     await A.page.click('#nav [data-tab="orders"]');
+    await until(() => s.page.evaluate(() => !document.querySelector('#modal').hidden), 3000); // the rating prompt opens after completion
+    await closeModal(s);
     await s.page.click('#ordersBtn');
     const [dl] = await Promise.all([s.page.waitForEvent('download', { timeout: 10000 }), s.page.locator(`[data-invoice="${o.id}"]`).click()]);
     const pdf = require('fs').readFileSync(await dl.path());
@@ -590,7 +595,16 @@ async function until(fn, ms = 8000, step = 60) {
       for (const [item, n] of Object.entries(items)) await s.page.click(`#modalCard .stars[data-key="it:${item}"] [data-n="${n}"]`);
       if (text) await s.page.fill('#fbText', text);
     };
-    const openRate = async (s, id) => { await s.page.locator(`[data-rate="${id}"]`).click(); await s.page.waitForSelector('#modal:not([hidden]) #fbSend'); };
+    const openRate = async (s, id) => {
+      // The rating prompt opens by itself 1.5 s after completion; otherwise open it from My orders.
+      const auto = await until(() => s.page.evaluate(() => !document.querySelector('#modal').hidden && !!document.querySelector('#fbSend')), 2500);
+      if (!auto) {
+        await closeModal(s);
+        if (!(await s.page.locator(`[data-rate="${id}"]`).isVisible())) await s.page.click('#ordersBtn');
+        await s.page.locator(`[data-rate="${id}"]`).click();
+      }
+      await s.page.waitForSelector('#modal:not([hidden]) #fbSend');
+    };
 
     const s = await newShop();
     const o = await place(s, { items: [0, 1], svc: 'take', name: 'Ravi' });
@@ -1180,6 +1194,10 @@ async function until(fn, ms = 8000, step = 60) {
     await ad.page.click('#clearBoard');
     check('clear board asks to confirm but not for a password', (await ad.page.locator('#ownerPw').count()) === 0 && await ad.page.isVisible('#confirmClear'));
     await ad.page.click('#modalCard [data-modal-close]');
+    await ad.page.waitForSelector('#modal[hidden]', { state: 'attached', timeout: 3000 });
+    await ad.page.click('#wipeStore');
+    check('popup is visible when reopened after a completed close', !!(await until(() => ad.page.evaluate(() => { const m = document.getElementById('modal'); return !m.hidden && getComputedStyle(m).opacity === '1' && getComputedStyle(document.getElementById('modalCard')).opacity === '1'; }), 3000)));
+    await ad.page.click('#modalCard [data-modal-close]');
     check('no password check was made', world.ownerChecks.length === checks0);
     await ad.ctx.close().catch(() => {}); world.pages.splice(world.pages.indexOf(ad), 1);
   });
@@ -1415,56 +1433,56 @@ async function until(fn, ms = 8000, step = 60) {
     await a.page.fill('#miName', 'House Chai');
     await a.page.fill('#miDesc', 'Spiced and sweet');
     await a.page.check('#miBest');
-    await a.page.selectOption('#miCat', 'refreshers');
+    await a.page.selectOption('#miCat', 'fries-and-nuggets');
     await a.page.click('#miSave');
     const ov = () => (menuDoc().ov || {})['lemon-tea'] || {};
-    check('a built-in product is saved as an override', !!(await until(() => ov().name === 'House Chai')) && ov().desc === 'Spiced and sweet' && ov().best === true && ov().cat === 'refreshers', JSON.stringify(ov()));
-    check('the new name and description reach the storefront', !!(await until(async () => (await s1.page.textContent('#cat-refreshers .card[data-id="lemon-tea"]')).includes('House Chai') && (await s1.page.textContent('#cat-refreshers .card[data-id="lemon-tea"] .desc')).includes('Spiced and sweet'))));
-    check('it moved sections and joined the signatures', !!(await shopHas('#sigRow .sig[data-id="lemon-tea"]')) && (await s1.page.locator('#cat-brewed-with-care .card[data-id="lemon-tea"]').count()) === 0);
+    check('a built-in product is saved as an override', !!(await until(() => ov().name === 'House Chai')) && ov().desc === 'Spiced and sweet' && ov().best === true && ov().cat === 'fries-and-nuggets', JSON.stringify(ov()));
+    check('the new name and description reach the storefront', !!(await until(async () => (await s1.page.textContent('#cat-fries-and-nuggets .card[data-id="lemon-tea"]')).includes('House Chai') && (await s1.page.textContent('#cat-fries-and-nuggets .card[data-id="lemon-tea"] .desc')).includes('Spiced and sweet'))));
+    check('it moved sections and is marked a bestseller', !!(await shopHas('#cat-fries-and-nuggets .card[data-id="lemon-tea"].is-best')) && (await s1.page.locator('#cat-tea-and-coffee .card[data-id="lemon-tea"]').count()) === 0);
     check('the price history is untouched', !(menuDoc().px || {})['lemon-tea']);
     await a.page.click('[data-edit-item="lemon-tea"]');
     await a.page.fill('#miName', 'Lemon Tea');
     await a.page.fill('#miDesc', '');
     await a.page.uncheck('#miBest');
-    await a.page.selectOption('#miCat', 'brewed-with-care');
+    await a.page.selectOption('#miCat', 'tea-and-coffee');
     await a.page.click('#miSave');
     check('editing it back leaves no override behind', !!(await until(() => !(menuDoc().ov || {})['lemon-tea'])), JSON.stringify(menuDoc().ov));
 
     // A built-in section: rename and re-tag.
-    await a.page.click('[data-edit-cat="salads"]');
+    await a.page.click('[data-edit-cat="sandwiches"]');
     await a.page.fill('#ecName', 'Noodle Bar');
     await a.page.fill('#ecTag', 'Slurp-worthy');
     await a.page.click('#ecSave');
-    check('a built-in section can be renamed', !!(await until(() => ((menuDoc().cov || {}).salads || {}).name === 'Noodle Bar')) && menuDoc().cov.salads.tagline === 'Slurp-worthy', JSON.stringify(menuDoc().cov));
-    check('the section name reaches the storefront heading and chip', !!(await until(async () => (await s1.page.textContent('#cat-salads h2')).includes('Noodle Bar') && (await s1.page.textContent('.chip[data-cat="salads"]')).includes('Noodle Bar'))));
+    check('a built-in section can be renamed', !!(await until(() => ((menuDoc().cov || {}).sandwiches || {}).name === 'Noodle Bar')) && menuDoc().cov.sandwiches.tagline === 'Slurp-worthy', JSON.stringify(menuDoc().cov));
+    check('the section name reaches the storefront heading and chip', !!(await until(async () => (await s1.page.textContent('#cat-sandwiches h2')).includes('Noodle Bar') && (await s1.page.textContent('.chip[data-cat="sandwiches"]')).includes('Noodle Bar'))));
 
     // Reorder sections with the arrows.
-    await a.page.click('[data-cat-down="brewed-with-care"]');
-    check('moving a section down saves the new order', !!(await until(() => (menuDoc().ord || [])[0] === 'refreshers' && menuDoc().ord[1] === 'brewed-with-care')), JSON.stringify(menuDoc().ord));
-    check('the storefront follows the new order', !!(await until(async () => (await s1.page.getAttribute('#menuRoot .cat:first-child', 'id')) === 'cat-refreshers')));
-    await a.page.click('[data-cat-up="brewed-with-care"]');
-    check('moving it back up restores the order', !!(await until(async () => (await s1.page.getAttribute('#menuRoot .cat:first-child', 'id')) === 'cat-brewed-with-care')));
+    await a.page.click('[data-cat-down="tea-and-coffee"]');
+    check('moving a section down saves the new order', !!(await until(() => (menuDoc().ord || [])[0] === 'fries-and-nuggets' && menuDoc().ord[1] === 'tea-and-coffee')), JSON.stringify(menuDoc().ord));
+    check('the storefront follows the new order', !!(await until(async () => (await s1.page.getAttribute('#menuRoot .cat:first-child', 'id')) === 'cat-fries-and-nuggets')));
+    await a.page.click('[data-cat-up="tea-and-coffee"]');
+    check('moving it back up restores the order', !!(await until(async () => (await s1.page.getAttribute('#menuRoot .cat:first-child', 'id')) === 'cat-tea-and-coffee')));
 
     // Delete a section and move its products elsewhere.
-    await a.page.click('[data-edit-cat="loaded-fries"]');
+    await a.page.click('[data-edit-cat="extras"]');
     await a.page.click('#ecDel');
-    await a.page.selectOption('#dcTo', 'salads');
+    await a.page.selectOption('#dcTo', 'sandwiches');
     await a.page.click('#dcYes');
-    check('the deleted section is tombstoned', !!(await until(() => (menuDoc().dcat || []).includes('loaded-fries'))), JSON.stringify(menuDoc().dcat));
-    check('its products moved to the chosen section', !!(await shopHas('#cat-salads .card[data-id="chicken-loaded-fries"]')) && (await s1.page.locator('#cat-loaded-fries:not([hidden])').count()) === 0);
-    check('the section sits in Recently deleted', !!(await until(() => a.page.locator('[data-restore-cat="loaded-fries"]').count())));
-    await a.page.click('[data-restore-cat="loaded-fries"]');
-    check('a deleted section can be restored', !!(await until(() => !(menuDoc().dcat || []).includes('loaded-fries'))) && (await a.page.locator('[data-restore-cat="loaded-fries"]').count()) === 0);
+    check('the deleted section is tombstoned', !!(await until(() => (menuDoc().dcat || []).includes('extras'))), JSON.stringify(menuDoc().dcat));
+    check('its products moved to the chosen section', !!(await shopHas('#cat-sandwiches .card[data-id="extra-cheese"]')) && (await s1.page.locator('#cat-extras:not([hidden])').count()) === 0);
+    check('the section sits in Recently deleted', !!(await until(() => a.page.locator('[data-restore-cat="extras"]').count())));
+    await a.page.click('[data-restore-cat="extras"]');
+    check('a deleted section can be restored', !!(await until(() => !(menuDoc().dcat || []).includes('extras'))) && (await a.page.locator('[data-restore-cat="extras"]').count()) === 0);
 
     // Delete a section together with its products, then restore both.
-    await a.page.click('[data-edit-cat="momos"]');
+    await a.page.click('[data-edit-cat="madurai-og"]');
     await a.page.click('#ecDel');
     await a.page.check('input[name="dcMode"][value="del"]');
     await a.page.click('#dcYes');
-    check('products leave the storefront with their section', !!(await shopGone('.card[data-id="veg-momos"]')) && (menuDoc().dcat || []).includes('momos'));
-    check('the products are not individually deleted', !(menuDoc().del || []).includes('veg-momos'));
-    await a.page.click('[data-restore-cat="momos"]');
-    check('restoring the section brings its products back', !!(await shopHas('#cat-momos .card[data-id="veg-momos"]')));
+    check('products leave the storefront with their section', !!(await shopGone('.card[data-id="sundal"]')) && (menuDoc().dcat || []).includes('madurai-og'));
+    check('the products are not individually deleted', !(menuDoc().del || []).includes('sundal'));
+    await a.page.click('[data-restore-cat="madurai-og"]');
+    check('restoring the section brings its products back', !!(await shopHas('#cat-madurai-og .card[data-id="sundal"]')));
 
     // Delete one product and restore it from the bin.
     await a.page.click(`[data-edit-item="${I(2)}"]`);
