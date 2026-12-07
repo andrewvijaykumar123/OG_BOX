@@ -1,6 +1,6 @@
 /* Colours, fonts and the premium look live in luxe.css. */
 *{box-sizing:border-box;margin:0;padding:0}
-html{scroll-padding-top:calc(var(--topbar-h,4rem) + var(--chips-h,3.6rem) + .5rem);-webkit-text-size-adjust:100%;text-size-adjust:100%;scrollbar-gutter:stable}
+html{scroll-padding-top:calc(var(--topbar-h,4rem) + var(--chips-h,3.6rem) + 1.75rem);-webkit-text-size-adjust:100%;text-size-adjust:100%;scrollbar-gutter:stable}
 @media (min-width:1600px){html{font-size:112.5%}}
 @media (min-width:1920px){html{font-size:125%}}
 @media (min-width:2560px){html{font-size:150%}}
@@ -405,7 +405,7 @@ h1 em{font-style:italic;background:linear-gradient(100deg,var(--accent),var(--ac
 [data-motion="off"] .icon-btn.perk-attn::after,[data-motion="off"] .icon-btn.perk-attn .ic,[data-motion="off"] .amen li,[data-motion="off"] .amen li::before{animation:none!important}
 
 /* ---------- Category ink: one gold bar glides under the active chip (vertical in the rail) ---------- */
-#chips{position:relative}
+/* .chips is already position:sticky (creates containing block for .chip-ink) */
 .chip-ink{position:absolute;left:0;top:0;width:0;height:2px;opacity:0;pointer-events:none;border-radius:2px;background:var(--accent);box-shadow:0 0 10px rgba(255,106,61,.55);will-change:transform;transition:transform .7s var(--spring,cubic-bezier(.3,1.35,.5,1)),width .7s var(--spring,cubic-bezier(.3,1.35,.5,1)),height .7s var(--spring,cubic-bezier(.3,1.35,.5,1)),opacity .25s}
 .chip-ink.on{opacity:1}
 @media (min-width:1280px){.chip-ink{box-shadow:none}}
