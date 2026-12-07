@@ -39,18 +39,43 @@
     $('#toasts').appendChild(el);
     setTimeout(() => LHM.dismiss(el), 3800);
   }
+  let modalReturnFocus = null;
   const openModal = (html) => {
     const m = $('#modal');
+    if (m.hidden) modalReturnFocus = document.activeElement;
     if (m.dataset.ogHiding) { delete m.dataset.ogHiding; m.getAnimations({ subtree: true }).forEach((a) => a.cancel()); }
-    $('#modalCard').innerHTML = html; m.hidden = false; const b = $('#modalCard button'); if (b) b.focus();
+    $('#modalCard').innerHTML = html;
+    const h = $('#modalCard h3');
+    if (h) { h.id = 'modalTitle'; m.setAttribute('aria-labelledby', 'modalTitle'); }
+    else m.setAttribute('aria-label', 'Dialog');
+    m.hidden = false;
+    $('#app').inert = true;
+    const b = $('#modalCard [autofocus]') || $('#modalCard button, #modalCard input, #modalCard select, #modalCard textarea');
+    if (b) b.focus();
   };
   const closeModal = () => {
     const m = $('#modal');
     if (m.hidden || m.dataset.ogHiding) return;
-    LHM.hide(m, () => { m.hidden = true; }, { frames: [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.98) translateY(.5rem)' }], ms: 220 });
+    const back = modalReturnFocus;
+    modalReturnFocus = null;
+    LHM.hide(m, () => {
+      m.hidden = true;
+      $('#app').inert = false;
+      if (back && back.isConnected && typeof back.focus === 'function') back.focus();
+    }, { frames: [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.98) translateY(.5rem)' }], ms: 220 });
   };
   $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' || e.target.closest('[data-modal-close]')) closeModal(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeModal(); });
+  document.addEventListener('keydown', (e) => {
+    const m = $('#modal');
+    if (e.key === 'Escape') { if (!m.hidden) { e.preventDefault(); closeModal(); } return; }
+    if (e.key !== 'Tab' || m.hidden) return;
+    const items = $$('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])', m)
+      .filter((el) => el.offsetParent !== null && !el.inert);
+    if (!items.length) { e.preventDefault(); return; }
+    const first = items[0], last = items[items.length - 1];
+    if (e.shiftKey && (document.activeElement === first || !m.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (document.activeElement === last || !m.contains(document.activeElement))) { e.preventDefault(); first.focus(); }
+  });
 
   /* ---------- Login (Firebase Authentication) ---------- */
   const lockMsg = (t) => { $('#lockMsg').textContent = t; };
@@ -87,7 +112,7 @@
 
   async function lock() {
     try { await LH.admin.signOut(); } catch (e) { /* ignore */ }
-    ['lastActive', 'orders', 'fbk', 'evk', 'evmeta', 'meta', 'ghToken'].forEach((k) => store.del(k));
+    ['lastActive', 'orders', 'fbk', 'evk', 'evmeta', 'meta', 'ghToken', 'parkk', 'kidk', 'tkmeta', 'mailSent', 'otpTry', 'rideIds', 'clearTs', 'wipeTs', 'fbSeen'].forEach((k) => store.del(k));
     store.set('purgeIdb', 1);
     location.reload();
   }
@@ -174,7 +199,10 @@
     });
     return out;
   };
-  const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+  const startOfToday = () => {
+    const key = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+    return Date.parse(`${key}T00:00:00Z`) - 330 * 60000;
+  };
   const money = (arr) => arr.reduce((s, o) => s + o.total, 0);
 
   function start() {
@@ -1126,7 +1154,7 @@
     ].join('');
     $('#fbDist').innerHTML = rank([5, 4, 3, 2, 1].map((s) => [`${s} star${s > 1 ? 's' : ''}`, all.filter((f) => f.sr === s).length]), (v) => v);
     const rows = Object.entries(items).map(([id, a]) => [id, avgOf(a), a.length]).sort((a, b) => b[1] - a[1] || b[2] - a[2]);
-    $('#fbItems').innerHTML = rows.length ? `<div class="rank fb-rank">${rows.map(([id, avg, n]) => `<div class="rank-row"><span>${ITEMS.get(id).icon} ${esc(ITEMS.get(id).name)}</span><b>${avg.toFixed(1)} ★ <small class="muted">(${n})</small></b><div class="meter"><i style="width:${(avg / 5 * 100).toFixed(1)}%"></i></div></div>`).join('')}</div>` : '<p class="muted">No product ratings yet.</p>';
+    $('#fbItems').innerHTML = rows.length ? `<div class="rank fb-rank">${rows.map(([id, avg, n]) => { const it = ITEMS.get(id); return `<div class="rank-row"><span>${it ? it.icon : '🍽️'} ${esc(it ? it.name : id)}</span><b>${avg.toFixed(1)} ★ <small class="muted">(${n})</small></b><div class="meter"><i style="width:${(avg / 5 * 100).toFixed(1)}%"></i></div></div>`; }).join('')}</div>` : '<p class="muted">No product ratings yet.</p>';
 
     const q = $('#fbSearch').value.trim().toLowerCase();
     const rt = $('#fbRating').value, sv = $('#fbSvc').value, only = $('#fbShow').value === 'comments';
@@ -1139,7 +1167,7 @@
         <div class="fb-top"><span class="oid">${esc(f.id)}</span><span class="fb-stars" role="img" aria-label="Service rating ${f.sr} out of 5">${starStr(f.sr)}</span>${f.ts > fbNewSince ? '<span class="chip ok">New</span>' : ''}<span class="muted fb-date">${new Date(f.ts).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></div>
         <div class="fb-who"><b>${esc(f.n)}</b><span class="chip">${SVC_LABEL[f.svc]}</span>${o ? `<a href="tel:${esc(o.p)}">${esc(o.p)}</a>` : ''}</div>
         ${f.c ? `<p class="fb-text">“${esc(f.c)}”</p>` : ''}
-        ${f.ir.length ? `<div class="fb-items">${f.ir.map(([id, n]) => `<span class="fb-chip ${n <= 2 ? 'low' : ''}" title="${n} out of 5">${ITEMS.get(id).icon} ${esc(ITEMS.get(id).name)} <b>${n}★</b></span>`).join('')}</div>` : ''}
+        ${f.ir.length ? `<div class="fb-items">${f.ir.map(([id, n]) => { const it = ITEMS.get(id); return `<span class="fb-chip ${n <= 2 ? 'low' : ''}" title="${n} out of 5">${it ? it.icon : '🍽️'} ${esc(it ? it.name : id)} <b>${n}★</b></span>`; }).join('')}</div>` : ''}
       </article>`;
     }).join('') : `<p class="muted" style="padding:24px;text-align:center">${all.length ? 'No feedback matches these filters.' : 'No feedback yet. Customers can rate a completed order from My orders on the storefront.'}</p>`;
     renderFbState();
@@ -1147,7 +1175,7 @@
 
   /* ---------- Event bookings ---------- */
   const EVS = LH.EVENT_STATUS;
-  const evDay = (s) => LH.parseDateKey(s).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const evDay = (s) => LH.parseDateKey(s).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
   const evOn = () => LH.getEvCfg().on;
   const todayKey = () => LH.dateKey(new Date());
   const evPast = (e) => e.d < todayKey();
@@ -1902,6 +1930,38 @@
     $('#mailNow').addEventListener('click', (e) => runNow(e.currentTarget, 'mailer.yml', null, 'Email service started'));
     $('#reportNow').addEventListener('click', (e) => runNow(e.currentTarget, 'daily-report.yml', null, 'Report on its way'));
     renderMail();
+    // Firestore REST with the owner's own ID token: the rules, not the console, decide whether destructive work is allowed.
+    const fsDocsUrl = () => `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(window.LH_FIREBASE.projectId)}/databases/(default)/documents`;
+    const ownerREST = async (tok, path, init = {}) => {
+      const headers = { Authorization: `Bearer ${tok}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}) };
+      const r = await fetch(`${fsDocsUrl()}${path}`, { ...init, headers });
+      if (!r.ok) throw new Error(`owner REST ${init.method || 'GET'} ${path.split('?')[0]} -> ${r.status}`);
+      return r;
+    };
+    const ownerStampStore = async (tok, ts, wipe) => {
+      const mask = wipe ? 'updateMask.fieldPaths=clr&updateMask.fieldPaths=wipe' : 'updateMask.fieldPaths=clr';
+      const fields = { clr: { integerValue: String(ts) }, ...(wipe ? { wipe: { integerValue: String(ts) } } : {}) };
+      await ownerREST(tok, `/config/store?${mask}`, { method: 'PATCH', body: JSON.stringify({ fields }) });
+    };
+    const ownerDeleteCollection = async (tok, col) => {
+      for (;;) {
+        const r = await ownerREST(tok, `/${encodeURIComponent(col)}?pageSize=300`);
+        const docs = (await r.json()).documents || [];
+        if (!docs.length) return;
+        await ownerREST(tok, ':commit', { method: 'POST', body: JSON.stringify({ writes: docs.map((d) => ({ delete: d.name })) }) });
+        if (docs.length < 300) return;
+      }
+    };
+    const ownerClear = async (tok, wipe) => {
+      const ts = Date.now();
+      await ownerStampStore(tok, ts, wipe);
+      const cols = wipe
+        ? ['orders', 'feedback', 'events', 'evstatus', 'status', 'mail', 'mailq', 'parking', 'pstatus', 'kids', 'kstatus']
+        : ['orders', 'status'];
+      for (const col of cols) await ownerDeleteCollection(tok, col);
+      return ts;
+    };
+
     // Checks the owner's password without touching the current sign-in; the token is only used for the owner-only REST calls below.
     const ownerSignIn = async (password) => {
       try {
@@ -2017,16 +2077,16 @@
       'Clear the board?',
       'All current orders are removed from every admin device. The nightly email report only covers orders still on the board, so clear it after 23:59. Customers keep their own order history.',
       'Approve and clear everything',
-      async () => { try { await LH.publishAdmin({ k: 'clr' }); toast('Board cleared', 'ok'); } catch (err) { toast('Could not clear the board.', 'bad'); } }
+      async (tok) => { try { await ownerClear(tok, false); toast('Board cleared', 'ok'); } catch (err) { toast('Could not clear the board.', 'bad'); } }
     ));
     $('#wipeStore').addEventListener('click', () => askOwner(
       'Clear all old storefront data?',
       'Permanently deletes every order, customer rating, event booking and email record, and empties the saved My orders and bookings lists on customers\' phones the next time they open the shop. The menu and settings are kept. This cannot be undone.',
       'Approve and delete all data',
-      async () => {
+      async (tok) => {
         try {
-          await LH.publishAdmin({ k: 'wipe' });
-          applyWipe(Date.now());
+          const ts = await ownerClear(tok, true);
+          applyWipe(ts);
           await publishEvCfg(evOn());
           toast('Storefront data cleared', 'ok');
         } catch (err) { toast('Could not clear all the data. Try again.', 'bad'); }

@@ -192,11 +192,13 @@ h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s;p
 .oc-foot .acts{flex:1 1 auto;justify-content:flex-end}
 .act{padding:.45rem .7rem}
 .badge{border-radius:2px;filter:saturate(.75);font-family:var(--caps);font-weight:600;font-size:.6rem;letter-spacing:.14em;text-transform:uppercase}
-.tracker .st{font-family:var(--caps);font-weight:500;font-size:.54rem;letter-spacing:.1em;text-transform:uppercase}
+.tracker .st{font-family:var(--caps);font-weight:500;font-size:.54rem;letter-spacing:.1em;text-transform:uppercase;padding-inline:2px;min-width:0;line-height:1.25}
+@media (max-width:520px){.tracker .st{font-size:.5rem;letter-spacing:.04em;padding-inline:1px}}
 .tracker .st.done i{background:var(--accent);border-color:var(--accent);color:var(--on-gold)}
 .tracker .st.now i{background:var(--bg2);border-color:var(--accent);color:var(--accent)}
 /* the "done" connector flow and the status pulse live in brand.css / styles.css (one each) */
-.stars button.on,.stars button:hover{color:var(--accent)}
+.stars button.on{color:var(--accent)}
+@media (hover:hover){.stars button:hover,.stars button:has(~ button:hover){color:var(--accent)}}
 .cx{--rgb:255,106,61}
 .cx[data-lvl=warn]{--rgb:226,150,80}
 .cx[data-lvl=low]{--rgb:229,131,122}

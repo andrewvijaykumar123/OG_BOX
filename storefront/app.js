@@ -621,6 +621,7 @@
   // Closing plays a short reverse of the enter, then hides (re-opening mid-exit wins).
   function closeModal() {
     const m = $('#modal');
+    rate = null;
     if (m.hidden || m.dataset.ogHiding) return;
     LHM.hide(m, () => { m.hidden = true; if (!$('.drawer.open')) document.body.style.overflow = ''; }, { frames: [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.98) translateY(.5rem)' }], ms: 220 });
   }
@@ -733,8 +734,12 @@
     const pay = o.pay === 'upi'
       ? `<div class="upi-box"><small>Pay to this phone number</small><b id="upiPhone">${esc(UPI.phone)}</b><button type="button" class="btn primary" id="copyUpi">Copy number</button></div>`
       : `<div class="pay-note">${o.svc === 'deliver' ? `Please keep <b>${fmt(o.total)}</b> in cash ready for the delivery partner.` : 'Please pay at the counter when you collect or finish your meal.'}</div>`;
-    openModal(`<div class="lhm-seal" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7.5 7.5L37 20"/></svg></div><h2 id="modalTitle">Order placed 🎉</h2>
-      <p style="color:var(--muted)">Your order ID is <span class="oid">${esc(o.id)}</span>. Keep this page open to see live status.${o.svc === 'deliver' ? ' When your order is out for delivery you can follow it live on the map.' : ''}</p>
+    const title = o.pending ? 'Order queued on this device' : 'Order placed 🎉';
+    const lead = o.pending
+      ? `Your order ID is <span class="oid">${esc(o.id)}</span>. It will be sent to the kitchen automatically when your connection returns.`
+      : `Your order ID is <span class="oid">${esc(o.id)}</span>. Keep this page open to see live status.${o.svc === 'deliver' ? ' When your order is out for delivery you can follow it live on the map.' : ''}`;
+    openModal(`<div class="lhm-seal" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7.5 7.5L37 20"/></svg></div><h2 id="modalTitle">${title}</h2>
+      <p style="color:var(--muted)">${lead}</p>
       ${cancelBox(o, true)}
       ${otpBox(o)}
       ${pay}
@@ -969,8 +974,8 @@
     openModal(`<h2 id="modalTitle">How was your order?</h2>
       <p style="color:var(--muted)">Order <span class="oid">${esc(o.id)}</span>. Your feedback helps us serve you better.</p>
       <div class="rate-block"><h3>Our service</h3><small>Ordering, speed and staff</small>${starRow('sr', 'Service rating', 0)}</div>
-      <div class="rate-block"><h3>The food and drinks</h3><small>Rate what you had (optional)</small>
-        ${lines.map(([id]) => `<div class="rate-item"><span>${ITEMS.get(id).icon} ${esc(ITEMS.get(id).name)}</span>${starRow(`it:${id}`, `Rating for ${ITEMS.get(id).name}`, 0)}</div>`).join('')}</div>
+      ${lines.length ? `<div class="rate-block"><h3>The food and drinks</h3><small>Rate what you had (optional)</small>
+        ${lines.map(([id]) => `<div class="rate-item"><span>${ITEMS.get(id).icon} ${esc(ITEMS.get(id).name)}</span>${starRow(`it:${id}`, `Rating for ${ITEMS.get(id).name}`, 0)}</div>`).join('')}</div>` : ''}
       <div class="field"><label for="fbText">Comments (optional)</label><textarea id="fbText" rows="3" maxlength="300" placeholder="Tell us what you liked or what we can improve"></textarea></div>
       <div class="msg rate-msg" id="fbMsg" role="alert"></div>
       <div class="row-btns"><button class="btn primary" id="fbSend">Send feedback</button><button class="btn ghost" data-modal-close>Not now</button></div>`);
@@ -1145,10 +1150,10 @@
   saveEvents();
   let lastEvent = 0;
   let evView = 'book';
-  const addDays = (n) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + n); return LH.dateKey(d); };
+  const addDays = (n) => LH.dateKey(new Date(Date.now() + n * 86400000));
   const evForm = { ty: 'bday', d: addDays(1), st: 18 * 60, h: 3, g: 10, dec: false, nt: '', n: undefined, p: '' };
   const evOn = () => LH.getEvCfg().on;
-  const evDay = (s) => LH.parseDateKey(s).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const evDay = (s) => LH.parseDateKey(s).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
   const evWhen = (e) => `${evDay(e.d)} · ${LH.eventRange(e.st, e.h)}`;
   const hrs = (h) => `${h} hour${h === 1 ? '' : 's'}`;
   const maxHours = (st) => Math.min(EV.MAX_H, Math.floor((EV.CLOSE - st) / 60));
