@@ -138,6 +138,26 @@
     picks.forEach((it) => updateCard(it.id));
   }
 
+  // Signatures advance one card at a time; any touch, hover or focus pauses it for a while.
+  {
+    const row = $('#sigRow');
+    let hold = 0;
+    const pause = () => { hold = Date.now() + 8000; };
+    ['pointerdown', 'pointerenter', 'wheel', 'focusin', 'touchstart'].forEach((ev) => row.addEventListener(ev, pause, { passive: true }));
+    row.addEventListener('scroll', () => { if (!row.dataset.auto) pause(); }, { passive: true });
+    setInterval(() => {
+      const cards = row.children;
+      if (document.hidden || LHM.reduce || cards.length < 2 || Date.now() < hold || row.scrollWidth <= row.clientWidth + 4) return;
+      const r = row.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > innerHeight) return;
+      const atEnd = row.scrollLeft + row.clientWidth >= row.scrollWidth - 4;
+      const next = atEnd ? 0 : (Array.from(cards).find((c) => c.offsetLeft - cards[0].offsetLeft > row.scrollLeft + 4) || cards[0]).offsetLeft - cards[0].offsetLeft;
+      row.dataset.auto = '1';
+      row.scrollTo({ left: next, behavior: 'smooth' });
+      setTimeout(() => { delete row.dataset.auto; }, 900);
+    }, 3500);
+  }
+
   function buildMenu() {
     $('#menuRoot').innerHTML = MENU.map((c) => `
       <section class="cat" id="cat-${c.id}" data-cat="${c.id}" style="--h:${hueOf(c.id)}">
