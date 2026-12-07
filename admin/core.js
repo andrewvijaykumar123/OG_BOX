@@ -4,9 +4,114 @@
 
   const UPI = { phone: '9003061876' };
 
-  /* ---------- Menu (source: Order Page/OG Box Ordering Page.png, 50 items) ---------- */
+  /* ---------- Menu (source: OG_BOX_Menu_A4_Final_Packaging_Charges_Inside_Pages_Only.pdf, 203 items across 22 categories) ---------- */
   // diet: v = veg, e = egg, n = non-veg. A fourth value pins the id of a product that already existed, so its price history and old orders carry over.
   const RAW_MENU = [
+    ['Tea & Coffee', '☕', 28, 'Brewed fresh, traditional & classic', [
+      ['Black Tea', 20, 'v'], ['Black Coffee', 20, 'v'], ['Lemon Tea', 25, 'v'], ['Honey Lemon Tea', 30, 'v'],
+      ['Black Coffee with Karupatti', 30, 'v'], ['Black Coffee with Naatusakkarai', 25, 'v'],
+      ['Black Tea with Karupatti', 30, 'v'], ['Black Tea with Naatusakkarai', 25, 'v'],
+      ['Pineapple Lemon Tea', 30, 'v'], ['Sukku Malli Coffee', 25, 'v'], ['OG Tea', 25, 'v', 'tea'],
+      ["90's Tea", 30, 'v'], ['OG Karupatti Coffee', 30, 'v'], ['Tea Without Sugar', 25, 'v'],
+      ['Coffee Without Sugar', 30, 'v'], ['Boost', 30, 'v'], ['Horlicks', 30, 'v'],
+      ['OG Tea with Karupatti', 30, 'v'], ['OG Tea with Naattuchakkarai', 30, 'v'],
+      ['Milk', 25, 'v'], ['Biscuits', 5, 'v'], ['Panankarkandu Paal', 30, 'v']]],
+    ['Fries & Nuggets', '🍟', 12, 'Golden, crunchy, shareable', [
+      ['French Fries (150 gm)', 80, 'v'], ['Peri Peri French Fries (150 gm)', 90, 'v'],
+      ['Masala French Fries (150 gm)', 100, 'v'], ['Smiley (6 pcs)', 70, 'v'],
+      ['Veg Nuggets (8 pcs)', 90, 'v'], ['Cheese Corn Nuggets (7 pcs)', 90, 'v'],
+      ['Chicken Nuggets (8 pcs)', 110, 'n'], ['Chicken Fingers (7 pcs)', 120, 'n'],
+      ['Chicken Popcorn (120 gm)', 140, 'n'], ['Loaded Fries', 300, 'v'],
+      ['Nashville Loaded Fries', 350, 'n'], ['Korean Loaded Fries', 360, 'n']]],
+    ['Sandwiches', '🥪', 38, 'Toasted, stuffed, never boring', [
+      ['Veg Sandwich', 110, 'v'], ['Egg Sandwich', 120, 'e'], ['Veg Cheese Sandwich', 130, 'v'],
+      ['Mushroom Sandwich', 140, 'v'], ['Paneer Sandwich', 150, 'v'], ['Chicken Sandwich', 160, 'n'],
+      ['Chicken Cheese Sandwich', 170, 'n'], ['Special Club Chicken Sandwich', 250, 'n']]],
+    ['Rolls', '🌯', 5, 'Rolled, wrapped, packed with flavour', [
+      ['Veg Roll', 90, 'v'], ['Paneer Roll', 120, 'v'], ['Crispy Chicken Roll', 130, 'n'],
+      ['Chicken Cheese Roll', 140, 'n'], ['Peri Peri Chicken Roll', 140, 'n'], ['BBQ Chicken Roll', 180, 'n']]],
+    ['Burgers', '🍔', 20, 'Stacked, saucy, unforgettable', [
+      ['Veg Burger', 120, 'v'], ['Paneer Burger', 140, 'v'], ['Chicken Burger', 160, 'n'],
+      ['Crispy Paneer Burger', 200, 'v'], ['Crispy Chicken Burger', 220, 'n'],
+      ['Crispy Chicken Cheese Burger', 240, 'n'], ['Double Crispy Chicken Burger', 300, 'n'],
+      ['Double Crispy Chicken Cheese Burger', 350, 'n'], ['Special Triple Tower Burger', 400, 'n'],
+      ['Nashville Fried Chicken Burger', 280, 'n'], ['Korean Fried Chicken Burger', 300, 'n']]],
+    ['Bread Omelette', '🍳', 45, 'Fluffy, hot, made to order', [
+      ['Bread Omelette', 70, 'e'], ['Cheese Bread Omelette', 90, 'e'], ['Paneer Bread Omelette', 100, 'e'],
+      ['Chicken Bread Omelette', 110, 'n'], ['Chicken Cheese Bread Omelette', 120, 'n'],
+      ['Special Chicken Cheese Bread Omelette', 160, 'n']]],
+    ['Maggi', '🍜', 48, 'Comfort in a bowl', [
+      ['Maggi', 70, 'v'], ['Peri Peri Maggi', 80, 'v'], ['Egg Maggi', 90, 'e'],
+      ['Cheese Maggi', 90, 'v'], ['Chicken Maggi', 110, 'n'], ['Chicken Cheese Maggi', 130, 'n'],
+      ['Special BBQ Cheese Maggi', 180, 'n']]],
+    ['Fresh Juice', '🍹', 150, 'Freshly pressed, cool and fruity', [
+      ['Sapota Juice', 90, 'v'], ['Fig Juice', 90, 'v'], ['Muskmelon Juice', 80, 'v'],
+      ['Pineapple Juice', 80, 'v'], ['Watermelon Juice', 80, 'v'], ['Apple Juice', 110, 'v'],
+      ['Mosambi Juice', 100, 'v'], ['Pomegranate Juice', 120, 'v'], ['Orange Juice', 120, 'v'],
+      ['Red Banana Juice', 130, 'v'], ['Avocado Juice', 150, 'v'], ['Dragon Fruit Juice', 160, 'v'],
+      ['Papaya Juice', 70, 'v']]],
+    ['Lime & Fruit Coolers', '🍋', 95, 'Zesty, chilled coolers', [
+      ['Strawberry Lime', 100, 'v'], ['Carrot Lime', 70, 'v'], ['Grape Lime', 80, 'v'],
+      ['Lime Sweet', 50, 'v'], ['Lime Salt', 50, 'v'], ['Pineapple Lime', 90, 'v'],
+      ['Mint Lime', 90, 'v'], ['Ginger Lime', 70, 'v'], ['Musk Lime', 90, 'v'], ['Beetroot Lime', 70, 'v']]],
+    ['Mojitos', '🍹', 170, 'Crisp, fizzy and refreshing', [
+      ['Blue Curacao', 90, 'v'], ['Mangusthan', 80, 'v'], ['Mint & Lime Mojito', 90, 'v'],
+      ['Spicy Pink Guava', 110, 'v'], ['Original Mojito', 120, 'v'], ['Orange Mojito', 110, 'v']]],
+    ['Healthy Juice', '🥬', 125, 'Clean, green & wholesome', [
+      ['Amla', 60, 'v'], ['Cucumber', 60, 'v'], ['Beetroot', 70, 'v'],
+      ['Cucumber Pepper Lime', 80, 'v'], ['Carrot Beetroot', 100, 'v'],
+      ['Carrot Beetroot Cucumber', 110, 'v'], ['ABC', 120, 'v']]],
+    ['Lime Soda', '🫧', 195, 'Sparkling, tangy & spiced', [
+      ['Lemon Soda', 60, 'v'], ['Pepper Soda', 70, 'v'], ['Chilli Soda', 80, 'v'],
+      ['Jaljeera Soda', 90, 'v'], ['Orange Chilli Soda', 100, 'v'], ['Grape Chilli Soda', 100, 'v'],
+      ['Pine Chilli Soda', 100, 'v'], ['Grape Pepper Soda', 100, 'v']]],
+    ['Fruits with Ice Cream Milkshakes', '🍨', 310, 'Real fruit blended with ice cream', [
+      ['Apple Milkshake', 90, 'v'], ['Sapota Milkshake', 130, 'v'], ['Banana Milkshake', 130, 'v'],
+      ['Strawberry Milkshake', 150, 'v'], ['Mango Milkshake', 120, 'v'], ['Dates Milkshake', 140, 'v'],
+      ['Kiwi Milkshake', 160, 'v'], ['Pomegranate Milkshake', 150, 'v'], ['Dragon Fruit Milkshake', 180, 'v'],
+      ['Red Banana Milkshake', 160, 'v'], ['Avocado Milkshake', 180, 'v']]],
+    ['Lassi', '🥛', 285, 'Thick, chilled & creamy', [
+      ['Sweet Lassi', 80, 'v'], ['Papaya Lassi', 50, 'v'], ['Pista Lassi', 90, 'v'],
+      ['Strawberry Lassi', 110, 'v'], ['Grape Lassi', 110, 'v'], ['Mango Lassi', 90, 'v'],
+      ['Pineapple Lassi', 110, 'v'], ['Banana Lassi', 120, 'v'], ['Sapota Lassi', 120, 'v']]],
+    ['Falooda', '🍧', 330, 'Layered, rich & indulgent', [
+      ['Vanilla Falooda', 220, 'v'], ['Strawberry Falooda', 220, 'v'], ['Chocolate Falooda', 220, 'v'],
+      ['Butterscotch Falooda', 220, 'v'], ['Pista Falooda', 220, 'v'], ['Blackcurrant Falooda', 220, 'v'],
+      ['Royal Falooda', 300, 'v'], ['Titan Falooda', 400, 'v']]],
+    ['Ice Cream & Other Milkshakes', '🥤', 320, 'Thick, creamy, indulgent', [
+      ['Vanilla Milkshake', 190, 'v'], ['Chocolate Milkshake', 190, 'v'], ['Butterscotch Milkshake', 190, 'v'],
+      ['Pista Milkshake', 150, 'v'], ['Black Currant Milkshake', 190, 'v'], ['Coffee Milkshake', 150, 'v'],
+      ['Blueberry Milkshake', 150, 'v'], ['Kulfi Milkshake', 150, 'v'], ['Oreo Milkshake', 120, 'v'],
+      ['Dairy Milkshake', 140, 'v'], ['KitKat Milkshake', 150, 'v'], ['Dark Fantasy Milkshake', 200, 'v'],
+      ['OG Special Sharjah', 250, 'v'], ['OG Special Dubai Milkshake', 300, 'v'], ['OG Special Milkshake', 380, 'v']]],
+    ['Smoothies', '🍓', 340, 'Velvety fruit & chocolate blends', [
+      ['Papaya Smoothie', 240, 'v'], ['Blueberry Smoothie', 280, 'v'], ['Mix Berry Smoothie', 350, 'v'],
+      ['Strawberry Smoothie', 230, 'v'], ['Chocolate Smoothie', 230, 'v'], ['Mango Smoothie', 180, 'v'],
+      ['Avocado Smoothie', 280, 'v'], ['Banana Smoothie', 250, 'v'], ['Grape Smoothie', 240, 'v'],
+      ['Apple Smoothie', 240, 'v'], ['OG Special Ben10 Smoothie', 300, 'v']]],
+    ['Tender Milk', '🥥', 180, 'Cool tender coconut milk blends', [
+      ['Tender Milk', 100, 'v'], ['Tender Athi Milk', 140, 'v'], ['Tender Sapota Milk', 130, 'v'],
+      ['Tender Oreo Milk', 130, 'v'], ['Tender Avocado Milk', 170, 'v'], ['Tender Strawberry Milk', 180, 'v']]],
+    ['Madurai OG', '🏮', 35, 'Traditional Madurai favourites', [
+      ['Paruthi Paal', 40, 'v'], ['Verkadalai', 20, 'v'], ['Sundal', 20, 'v'],
+      ['Paal Kolukattai', 40, 'v'], ['Paniyaram Sweet (5 pcs)', 40, 'v'],
+      ['Paniyaram Spicy (5 pcs)', 40, 'v'], ['Badam Paal', 40, 'v']]],
+    ["OG Chef's Special", '🔥', 8, 'Signature dish from our kitchen', [
+      ['Special Peri Peri Crispy Mushroom', 220, 'v']]],
+    ['Tea, Coffee & Other Parcels', '📦', 25, 'Packed hot & fresh to go', [
+      ['OG Tea Parcel - Silver Cover (3 servings)', 75, 'v'], ['OG Tea Parcel - Silver Cover (4 servings)', 100, 'v'],
+      ['OG Karupatti Coffee Parcel - Silver Cover (3 servings)', 90, 'v'], ['OG Karupatti Coffee Parcel - Silver Cover (4 servings)', 120, 'v'],
+      ['OG Tea Parcel - Thermal Pack (3 servings)', 120, 'v'], ['OG Tea Parcel - Thermal Pack (4 servings)', 140, 'v'],
+      ['OG Karupatti Coffee Parcel - Thermal Pack (3 servings)', 130, 'v'], ['OG Karupatti Coffee Parcel - Thermal Pack (4 servings)', 160, 'v'],
+      ['Badam Paal Parcel', 50, 'v'], ['Paruthi Paal Parcel', 50, 'v'], ['Sundal Parcel', 25, 'v'],
+      ['Paniyaram Spicy Parcel', 45, 'v'], ['Paniyaram Sweet Parcel', 45, 'v']]],
+    ['Extras', '🧀', 40, 'Add a little extra', [
+      ['Extra Cheese', 30, 'v'], ['Extra Mayo', 20, 'v'], ['Extra Veggies', 40, 'v'],
+      ['Extra Chicken', 50, 'n'], ['Extra Toppings', 20, 'v'], ['Extra Nuts and Dates', 40, 'v']]]
+  ];
+
+  /* Previous built-in 50-item menu, retired so old orders still read and price correctly. */
+  const PREV_MENU = [
     ['Brewed With Care', '☕', 28, 'Tea and coffee, brewed fresh', [
       ['Chai', 25, 'v', 'tea'], ['Ginger Tea', 30, 'v'], ['Lemon Tea', 25, 'v'], ['Black Coffee', 25, 'v'], ['Filter Coffee', 35, 'v']]],
     ['Refreshers', '🍹', 150, 'Cool, fresh and fruity', [
@@ -15,7 +120,7 @@
       ['Mango', 159, 'v'], ['Tender Coconut', 149, 'v'], ['Avocado', 169, 'v'], ['Chocolate Shake', 169, 'v']]],
     ['Crispy Bites', '🍟', 12, 'Golden, crunchy, shareable', [
       ['French Fries', 99, 'v'], ['Peri Peri Fries', 109, 'v'], ['Chicken Popcorn', 119, 'n'], ['Paneer Popcorn', 119, 'v']]],
-    ["OG Box Special", '🍫', 25, 'Our most-loved sips', [
+    ['OG Box Special', '🍫', 25, 'Our most-loved sips', [
       ['Hot Chocolate', 169, 'v'], ['Protein Shake (No Sugar)', 169, 'v', 'protein-shake'], ['Cold Coffee', 159, 'v']]],
     ['Salads', '🥗', 120, 'Fresh, crisp and protein-rich', [
       ['Chicken Salad', 249, 'n'], ['Veg Protein Salad', 249, 'v']]],
@@ -84,13 +189,15 @@
       ['Non Veg Salad + Red Banana Shake', 329, 'n'], ['Veg Salad + Red Banana Shake', 299, 'v']]]
   ];
 
-  const BESTSELLERS = new Set(['dragon-fire-chicken', 'dragon-fire-paneer', 'cheesy-chicken', 'kiddo-burger-chicken-8-pc', 'kiddo-burger-beef-6-pc']);
+  const BESTSELLERS = new Set(['special-peri-peri-crispy-mushroom', 'og-special-milkshake', 'tea', 'loaded-fries', 'special-triple-tower-burger', 'royal-falooda']);
   const ICON_RULES = [
-    [/coffee|mocha|brew/i, '☕'], [/tea|chai/i, '🍵'], [/mojito/i, '🍹'], [/dragon fire/i, '🔥'], [/cheesy/i, '🧀'], [/popcorn/i, '🍿'], [/sandwich/i, '🥪'], [/maggie/i, '🍜'], [/omelette/i, '🍳'], [/momo/i, '🥟'],
-    [/burger/i, '🍔'], [/wrap/i, '🌯'], [/loaded|fries/i, '🍟'], [/pops/i, '🍗'], [/watermelon/i, '🍉'], [/musk/i, '🍈'],
-    [/lemon|mint lime/i, '🍋'], [/guava/i, '🍐'], [/sapodilla/i, '🥔'], [/grape/i, '🍇'], [/coconut/i, '🥥'], [/avocado/i, '🥑'],
-    [/jackfruit/i, '🍈'], [/strawberry/i, '🍓'], [/custard/i, '🍏'], [/mango/i, '🥭'], [/fig/i, '🫐'], [/chocolate|milo/i, '🍫'],
-    [/fuel|shake/i, '🥤'], [/salad/i, '🥗'], [/tikka|chicken/i, '🍢'], [/paneer|mushroom/i, '🧀']
+    [/coffee|mocha|brew/i, '☕'], [/tea|chai/i, '🍵'], [/mojito/i, '🍹'], [/falooda/i, '🍧'], [/lassi/i, '🥛'], [/smoothie/i, '🥤'],
+    [/soda/i, '🫧'], [/dragon fire|crispy mushroom/i, '🔥'], [/cheesy|cheese/i, '🧀'], [/popcorn/i, '🍿'], [/sandwich/i, '🥪'],
+    [/magg/i, '🍜'], [/omelette/i, '🍳'], [/momo/i, '🥟'], [/burger/i, '🍔'], [/wrap|roll/i, '🌯'], [/loaded|fries|smiley|nuggets/i, '🍟'],
+    [/watermelon/i, '🍉'], [/musk/i, '🍈'], [/lemon|lime/i, '🍋'], [/guava/i, '🍐'], [/sapodilla|sapota/i, '🥔'], [/grape/i, '🍇'],
+    [/tender|coconut/i, '🥥'], [/avocado/i, '🥑'], [/strawberry/i, '🍓'], [/apple/i, '🍎'], [/mango/i, '🥭'], [/fig|berry/i, '🫐'],
+    [/chocolate|milo|oreo|kitkat|dark fantasy/i, '🍫'], [/milkshake|shake|milk|paal/i, '🥤'], [/salad/i, '🥗'],
+    [/tikka|chicken|pops|fingers/i, '🍗'], [/paneer|mushroom/i, '🧀'], [/parcel/i, '📦']
   ];
   const slug = (s) => s.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const iconFor = (name, fallback) => {
@@ -112,12 +219,15 @@
   }
   const BASE_ITEMS = new Map(BASE.flatMap((c) => c.items).map((i) => [i.id, i]));
 
-  // Every product the cafe has ever sold from the built-in menu (plus two created in the live editor), with the price it last had there.
-  const LEGACY = new Map(LEGACY_MENU.flatMap(([, icon, , , items]) => items.map(([name, price, diet]) => [slug(name), { id: slug(name), name, price, diet, icon: iconFor(name, icon) }])));
+  // Every product the cafe has ever sold from the built-in menus (plus two created in the live editor), with the price it last had there.
+  const LEGACY = new Map([...LEGACY_MENU, ...PREV_MENU].flatMap(([, icon, , , items]) => items.map(([name, price, diet, pinned]) => {
+    const id = pinned || slug(name);
+    return [id, { id, name, price, diet, icon: iconFor(name, icon) }];
+  })));
   [['chocolate-shake-2', 'Chocolate Shake', 169], ['test', 'Test', 1]].forEach(([id, name, price]) => LEGACY.set(id, { id, name, price, diet: 'v', icon: iconFor(name, '🍽️') }));
   const RETIRED = new Map([...LEGACY].filter(([id]) => !BASE_ITEMS.has(id)));
   // config/menu docs written before this version carry the old layout; they are reset to the built-in menu and only their price history is kept.
-  const MENU_V = 2;
+  const MENU_V = 3;
   // Just after the owner's last edit of the old layout, so older orders keep the price they were placed at.
   const MENU_EPOCH = 1795560000000;
 
@@ -129,7 +239,7 @@
   const MENU = [];
   const HIDDEN = [];
   const GONE_CATS = [];
-  const MENU_MAX = { items: 300, cats: 24, catDocs: 60, hist: 12, price: 9999 };
+  const MENU_MAX = { items: 300, cats: 36, catDocs: 60, hist: 12, price: 9999 };
   const DIET_IDS = ['v', 'e', 'n'];
   let menuDoc = { v: MENU_V, ts: 0, px: {}, hid: [], del: [], cats: [], items: [], ov: {}, cov: {}, dcat: [], ord: [] };
   const menuId = (s) => typeof s === 'string' && /^[a-z0-9][a-z0-9-]{0,59}$/.test(s);
