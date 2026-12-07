@@ -575,7 +575,9 @@
     if (id === 'ordersDrawer') { renderOrders(); $('#ordersDot').hidden = true; }
     if (id === 'eventsDrawer') { if (!evOn()) evView = 'mine'; renderEvents(); $('#eventsDot').hidden = true; }
     if (id === 'perksDrawer') { renderPerks(); $('#perksDot').hidden = true; }
-    LHM.stagger($$('.drawer-body > *, .drawer > footer', d), [{ transform: 'translateX(2.5rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: 110, gap: 55, max: 8, spring: 'snap' });
+    const targets = $$('.drawer-body > *, .drawer > footer', d);
+    targets.forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
+    LHM.stagger(targets, [{ transform: 'translateY(.5rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: 0, gap: 40, max: 8, spring: 'snap' });
     setTimeout(() => { const f = $('button, input', d); if (f) f.focus(); }, 80);
   }
   function closeDrawers(silent) {
@@ -612,7 +614,8 @@
   /* ---------- Modal ---------- */
   function openModal(html) {
     const m = $('#modal');
-    if (m.dataset.ogHiding) { delete m.dataset.ogHiding; m.getAnimations({ subtree: true }).forEach((a) => a.cancel()); }
+    delete m.dataset.ogHiding;
+    m.getAnimations({ subtree: true }).forEach((a) => a.cancel());
     $('#modalCard').innerHTML = html;
     m.hidden = false;
     document.body.style.overflow = 'hidden';
@@ -883,14 +886,15 @@
     return { r, km, min: LH.etaMin(km), age: Math.max(0, Date.now() - r.lts) };
   };
   const shownStatus = new Map();
+  let lastOrdersHtml = '';
   function renderOrders() {
     const body = $('#ordersBody');
+    let nextHtml;
     if (!orders.length) {
-      body.innerHTML = '<div class="empty-cart"><span class="big">🧾</span><h3>No orders yet</h3><p>Orders you place on this device appear here with live tracking.</p></div>';
-      return;
-    }
-    const finished = orders.some((o) => o.status === 'completed' || o.status === 'rejected');
-    body.innerHTML = orders.map((o) => {
+      nextHtml = '<div class="empty-cart"><span class="big">🧾</span><h3>No orders yet</h3><p>Orders you place on this device appear here with live tracking.</p></div>';
+    } else {
+      const finished = orders.some((o) => o.status === 'completed' || o.status === 'rejected');
+      nextHtml = orders.map((o) => {
       const st = STATUS[o.status] || STATUS.pending;
       const flow = o.svc === 'deliver' ? FLOW_DELIVERY : FLOW;
       const step = Math.max(0, flow.indexOf(o.status));
@@ -917,7 +921,13 @@
         ${['completed', 'rejected'].includes(o.status) ? `<button class="btn ghost" style="margin-top:10px;width:100%" data-again="${esc(o.id)}">🔁 Order again</button>` : ''}
         ${o.status === 'rejected' ? '' : `<button class="btn ghost" style="margin-top:10px;width:100%" data-invoice="${esc(o.id)}">🧾 Download invoice (PDF)</button>`}
       </article>`;
-    }).join('') + (finished ? '<button class="btn ghost" style="width:100%" id="clearDone">Clear finished orders</button>' : '');
+      }).join('') + (finished ? '<button class="btn ghost" style="width:100%" id="clearDone">Clear finished orders</button>' : '');
+    }
+    if (nextHtml !== lastOrdersHtml) {
+      lastOrdersHtml = nextHtml;
+      body.innerHTML = nextHtml;
+    }
+    if (!orders.length) return;
     cxSync();
     // A live status change lands with a small pop and a tap, once per change, while the drawer is open.
     const openNow = $('#ordersDrawer').classList.contains('open');
@@ -1100,7 +1110,8 @@
     trackId = id; userMoved = false;
     trackFocus = document.activeElement;
     const tv = $('#trackView');
-    if (tv.dataset.ogHiding) { delete tv.dataset.ogHiding; tv.getAnimations({ subtree: true }).forEach((a) => a.cancel()); }
+    delete tv.dataset.ogHiding;
+    tv.getAnimations({ subtree: true }).forEach((a) => a.cancel());
     tv.hidden = false;
     document.body.style.overflow = 'hidden';
     $('#tvTitle').textContent = `Order ${o.id}`;

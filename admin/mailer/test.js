@@ -50,23 +50,23 @@ const send = async (m) => { outbox.push(m); };
   assert.strictEqual(LH.validMove({ d: tomorrow, st: 1260, h: 4 }), null, 'a move must still end by midnight');
 
   // menu changes: an order keeps the price it was placed at; hidden and added items work
-  const T1 = Date.parse('2026-10-20T10:00:00Z'); const T2 = Date.parse('2026-10-25T10:00:00Z');
+  const T1 = Date.parse('2026-11-28T10:00:00Z'); const T2 = Date.parse('2026-12-01T10:00:00Z');
   const base = LH.ITEMS.get('tea').price;
-  LH.applyMenu({ v: 2, ts: T2, px: { 'tea': [`0:${base}`, `${T2}:99`], 'rasmalai-cup': [`${T2}:120`] }, hid: ['veg-momos'], cats: [{ id: 'desserts', name: 'Desserts', icon: '🍰', hue: 300, tagline: 'Sweet' }], items: [{ id: 'rasmalai-cup', name: 'Rasmalai Cup', cat: 'desserts', diet: 'v', icon: '' }] });
+  LH.applyMenu({ v: 3, ts: T2, px: { 'tea': [`0:${base}`, `${T2}:99`], 'rasmalai-cup': [`${T2}:120`] }, hid: ['royal-falooda'], cats: [{ id: 'desserts', name: 'Desserts', icon: '🍰', hue: 300, tagline: 'Sweet' }], items: [{ id: 'rasmalai-cup', name: 'Rasmalai Cup', cat: 'desserts', diet: 'v', icon: '' }] });
   assert.strictEqual(LH.priceAt('tea', T1), base, 'before the change');
   assert.strictEqual(LH.priceAt('tea', T2 + 1), 99, 'after the change');
   assert.strictEqual(LH.validateOrder({ id: 'LH-ABC234', n: 'A', p: '9876543210', ts: T1, it: [['tea', 2]] }).total, base * 2);
   assert.strictEqual(LH.validateOrder({ id: 'LH-ABC234', n: 'A', p: '9876543210', ts: T2 + 5, it: [['tea', 2], ['rasmalai-cup', 1]] }).total, 198 + 120);
-  assert.ok(LH.ITEMS.get('veg-momos').hide && !LH.MENU.some((c) => c.items.some((i) => i.id === 'veg-momos')) && LH.HIDDEN.length === 1, 'hidden items stay readable but are off the menu');
+  assert.ok(LH.ITEMS.get('royal-falooda').hide && !LH.MENU.some((c) => c.items.some((i) => i.id === 'royal-falooda')) && LH.HIDDEN.length === 1, 'hidden items stay readable but are off the menu');
   assert.strictEqual(LH.MENU.find((c) => c.id === 'desserts').items[0].price, 120);
-  LH.applyMenu({ v: 2, px: { 'tea': ['0:0', 'x:y', '5:-3'], 'ghost': ['0:50'] }, items: [{ id: 'tea', name: 'dup', cat: 'desserts' }, { id: 'no-cat', name: 'x', cat: 'nope' }], hid: ['ghost'] });
+  LH.applyMenu({ v: 3, px: { 'tea': ['0:0', 'x:y', '5:-3'], 'ghost': ['0:50'] }, items: [{ id: 'tea', name: 'dup', cat: 'desserts' }, { id: 'no-cat', name: 'x', cat: 'nope' }], hid: ['ghost'] });
   assert.strictEqual(LH.ITEMS.get('tea').price, base, 'invalid price history is ignored');
   assert.ok(!LH.ITEMS.has('ghost') && !LH.ITEMS.has('no-cat'), 'unknown or invalid entries are ignored');
-  LH.applyMenu({ v: 2, ts: 1, px: { 'evil-item': ['1:50'] }, cats: [{ id: 'evil', name: 'Evil', icon: '<img src=x onerror=1>"\'`=&🍰', hue: 10, tagline: 'x' }], items: [{ id: 'evil-item', name: 'E', cat: 'evil', diet: 'v', icon: '"onmouseover="x' }] });
+  LH.applyMenu({ v: 3, ts: 1, px: { 'evil-item': ['1:50'] }, cats: [{ id: 'evil', name: 'Evil', icon: '<img src=x onerror=1>"\'`=&🍰', hue: 10, tagline: 'x' }], items: [{ id: 'evil-item', name: 'E', cat: 'evil', diet: 'v', icon: '"onmouseover="x' }] });
   assert.ok(!/[<>"'`=&]/.test(LH.MENU.find((c) => c.id === 'evil').icon + LH.ITEMS.get('evil-item').icon), 'menu icons cannot carry markup or attribute breakers');
-  LH.applyMenu({ v: 2, ts: 3, del: ['veg-momos', 'nope'], hid: ['veg-momos'] });
-  assert.ok(LH.ITEMS.get('veg-momos').gone && !LH.MENU.some((c) => c.items.some((i) => i.id === 'veg-momos')) && LH.HIDDEN.length === 0, 'deleted items stay readable for old orders but are on neither list');
-  assert.strictEqual(LH.validateOrder({ id: 'LH-ABC234', n: 'A', p: '9876543210', ts: T1, it: [['veg-momos', 1]] }).it.length, 1, 'an old order with a deleted item still validates');
+  LH.applyMenu({ v: 3, ts: 3, del: ['royal-falooda', 'nope'], hid: ['royal-falooda'] });
+  assert.ok(LH.ITEMS.get('royal-falooda').gone && !LH.MENU.some((c) => c.items.some((i) => i.id === 'royal-falooda')) && LH.HIDDEN.length === 0, 'deleted items stay readable for old orders but are on neither list');
+  assert.strictEqual(LH.validateOrder({ id: 'LH-ABC234', n: 'A', p: '9876543210', ts: T1, it: [['royal-falooda', 1]] }).it.length, 1, 'an old order with a deleted item still validates');
   LH.applyMenu(null);
   assert.strictEqual(LH.HIDDEN.length, 0);
 

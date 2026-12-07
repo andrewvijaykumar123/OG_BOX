@@ -11,6 +11,12 @@ binding = "PUSH"
 id = "11505fa8c53e44cbb09184818eb85f8d"
 
 [vars]
+# Origins allowed to call the relay. Admin origins may use every route; shop origins may only
+# register/follow their own push notifications. Never use '*'.
+ADMIN_ORIGINS = "https://ogbox-admin.pages.dev"
+SHOP_ORIGINS = "https://ogbox.pages.dev"
+ENVIRONMENT = "production"
+VERSION = "dev"
 # Admin console accounts allowed to send email and dispatch workflows. Must match isAdmin() in
 # firestore.rules (lowercase). The first address is the owner (daily report + board wipe).
 ADMIN_EMAILS = "andrewvijaykumar123@gmail.com,ssdimmanuel@gmail.com"

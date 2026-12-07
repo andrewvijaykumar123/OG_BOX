@@ -90,7 +90,12 @@
     const run = () => { if (done) done(); };
     if (!el) { run(); return; }
     if (M.reduce || !el.isConnected || !el.animate) { delete el.dataset.ogHiding; run(); return; }
-    if (el.dataset.ogHiding === '1') { delete el.dataset.ogHiding; run(); return; } // a second close finishes now
+    if (el.dataset.ogHiding === '1') {
+      delete el.dataset.ogHiding;
+      el.getAnimations().forEach((anim) => { try { anim.cancel(); } catch (e) {} });
+      run();
+      return;
+    } // a second close finishes now
     el.dataset.ogHiding = '1';
     const a = el.animate(o.frames || [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(.6rem) scale(.965)' }], { duration: o.ms || 260, easing: o.ease || M.EXPO, fill: 'forwards' });
     let called = false;
@@ -100,6 +105,7 @@
       if (el.dataset.ogHiding !== '1') return; // re-opened mid-exit: do not hide
       delete el.dataset.ogHiding;
       run();
+      try { a.cancel(); } catch (e) {}
     }, () => { /* cancelled by a re-open: the opener owns the element now */ });
   };
 

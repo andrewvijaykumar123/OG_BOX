@@ -96,7 +96,7 @@ Limits: the Worker removes a device when its push service says the subscription 
 
 `powershell
 node mailer/test.js    # email templates, planner and mailer
-node worker/test.js    # relay SMTP client against a fake server
+node worker/test.js    # relay SMTP, CORS, signing and Push against local doubles
 node e2e/run.js        # both web apps in Edge with a fake Firebase and relay (needs playwright-core; SHOP_DIR=..\og-box)
 `
 

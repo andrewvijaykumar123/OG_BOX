@@ -32,15 +32,17 @@ async function sweep({ store, send, LH, now = Date.now(), maxSends = 60, log = c
   const cfg = (await store.config()) || {};
   if (store.menu) LH.applyMenu(await store.menu());
   const recent = await store.recentOrders(now - WINDOW_MS);
+  const statusMap = store.statuses ? await store.statuses(recent.map((x) => x.id)) : null;
+  const mailMap = store.mails ? await store.mails(recent.map((x) => x.id)) : null;
   const stats = { checked: 0, sent: 0, failed: 0, skipped: 0 };
   for (const raw of recent) {
     if (!raw.data.em) continue;
     const o = toOrder(LH, raw.id, raw.data, raw.ts);
     if (!o || !o.em) continue;
     stats.checked++;
-    const st = (await store.status(o.id)) || {};
+    const st = (statusMap ? statusMap[o.id] : await store.status(o.id)) || {};
     const s = LH.STATUS[st.s] ? st.s : 'pending';
-    const mail = (await store.mail(o.id)) || {};
+    const mail = (mailMap ? mailMap[o.id] : await store.mail(o.id)) || {};
     (stats.orders = stats.orders || []).push(`${o.id}:${s}:p${mail.p ? 1 : 0}c${mail.c ? 1 : 0}r${mail.r ? 1 : 0}x${mail.x ? 1 : 0}f${mail.f || 0}`);
     if ((mail.f || 0) >= MAX_FAILS) continue;
 
@@ -51,7 +53,7 @@ async function sweep({ store, send, LH, now = Date.now(), maxSends = 60, log = c
       // Another device is sending this very email through the instant path: leave it alone.
       if (store.claimed && (await store.claimed(o.id, key, now))) { stats.skipped++; break; }
       try {
-        await send({ to: o.em, ...msg });
+        await send({ to: o.em, ...msg, messageId: `<${o.id}-${key}@ogbox.local>` });
         const patch = { [key]: now };
         if (key === 'x' && !mail.c) patch.c = -1;
         await store.setMail(o.id, patch);
@@ -178,11 +180,12 @@ async function dailyReport({ store, send, LH, to, day, log = console.log }) {
   if (store.menu) LH.applyMenu(await store.menu());
   const load = async (a, b) => {
     const raw = await store.ordersBetween(a, b);
+    const statusMap = store.statuses ? await store.statuses(raw.map((x) => x.id)) : null;
     const rows = [];
     for (const x of raw) {
       const o = toOrder(LH, x.id, x.data, x.ts);
       if (!o) continue;
-      const st = (await store.status(o.id)) || {};
+      const st = (statusMap ? statusMap[o.id] : await store.status(o.id)) || {};
       rows.push({ o, s: LH.STATUS[st.s] ? st.s : 'pending', v: !!st.v, r: st.r || '' });
     }
     return rows;

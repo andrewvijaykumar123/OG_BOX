@@ -56,7 +56,15 @@ check('AD-2', 'admin core.js matches the storefront (same UPI number)', acore.st
 
 /* ---------- worker auth gates and CORS ---------- */
 const opt = await req(WORKER + '/send', { method: 'OPTIONS', headers: { Origin: ADMIN, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization,content-type' } });
-check('WK-1', 'preflight answers 204 with a pinned origin', opt.status === 204 && has(opt.headers, 'access-control-allow-origin') === ADMIN, opt.status + ' acao=' + has(opt.headers, 'access-control-allow-origin'));
+check('WK-1', 'preflight answers 204 with a pinned admin origin', opt.status === 204 && has(opt.headers, 'access-control-allow-origin') === ADMIN, opt.status + ' acao=' + has(opt.headers, 'access-control-allow-origin'));
+const shopOpt = await req(WORKER + '/push/notify', { method: 'OPTIONS', headers: { Origin: SHOP, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization,content-type' } });
+check('WK-11', 'storefront can preflight its own push route', shopOpt.status === 204 && has(shopOpt.headers, 'access-control-allow-origin') === SHOP, shopOpt.status + ' acao=' + has(shopOpt.headers, 'access-control-allow-origin'), 'HIGH');
+const shopAdminOpt = await req(WORKER + '/send', { method: 'OPTIONS', headers: { Origin: SHOP, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': 'authorization,content-type' } });
+check('WK-12', 'storefront cannot call admin email routes', shopAdminOpt.status === 204 && !has(shopAdminOpt.headers, 'access-control-allow-origin'), shopAdminOpt.status + ' acao=' + (has(shopAdminOpt.headers, 'access-control-allow-origin') || '(none)'), 'HIGH');
+const health = await req(WORKER + '/health');
+let healthBody = {};
+try { healthBody = JSON.parse(health.body || '{}'); } catch (e) { healthBody = {}; }
+check('WK-13', 'health reports a deployable version', health.status === 200 && healthBody.ok === true && typeof healthBody.version === 'string' && healthBody.version.length > 0, health.status + ' version=' + (healthBody.version || '(none)'), 'HIGH');
 check('WK-2', 'GET on a POST-only route is 405', (await req(WORKER + '/send')).status === 405);
 for (const [id, p] of [['WK-3', '/send'], ['WK-5', '/'], ['WK-6', '/push/sub'], ['WK-7', '/push/notify'], ['WK-8', '/push/status'], ['WK-12', '/does-not-exist']]) {
   const x = await req(WORKER + p, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: ADMIN }, body: '{}' });

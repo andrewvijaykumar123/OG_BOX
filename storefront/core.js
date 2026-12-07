@@ -541,14 +541,16 @@
   const newEventId = () => `EV-${randomString(10)}`;
   const validEventId = (id) => typeof id === 'string' && /^EV-[A-Z0-9]{6,10}$/.test(id);
   const pad2 = (n) => String(n).padStart(2, '0');
-  const dateKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-  const parseDateKey = (s) => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d); };
+  const IST_MS = 330 * 60000;
+  // Business dates always use the cafe's day (Asia/Kolkata), even when an admin device travels or has a skew clock.
+  const dateKey = (d) => new Date(d.getTime() + IST_MS).toISOString().slice(0, 10);
+  const parseDateKey = (s) => new Date(`${s}T00:00:00+05:30`);
   const validDateKey = (s) => typeof s === 'string' && /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s) && dateKey(parseDateKey(s)) === s;
   // Today up to EVENT.DAYS ahead.
   const inEventWindow = (s) => {
     if (!validDateKey(s)) return false;
-    const t = new Date(now()); t.setHours(0, 0, 0, 0);
-    const days = Math.round((parseDateKey(s) - t) / 86400000);
+    const today = dateKey(new Date(now()));
+    const days = Math.round((parseDateKey(s) - parseDateKey(today)) / 86400000);
     return days >= 0 && days <= EVENT.DAYS;
   };
   const clock = (min) => { const h = Math.floor(min / 60) % 24; return `${h % 12 || 12}:${pad2(min % 60)} ${h < 12 ? 'AM' : 'PM'}`; };
@@ -821,13 +823,20 @@
     if (!order) throw new Error('Invalid order');
     const user = await ensureUser();
     const { db } = firebase();
-    const send = () => write(window.LH_FB.setDoc(window.LH_FB.doc(db, 'orders', order.id), { ...toDoc(order), uid: user.uid, at: window.LH_FB.serverTimestamp() }));
-    try { await send(); } catch (e) {
+    const send = () => window.LH_FB.setDoc(window.LH_FB.doc(db, 'orders', order.id), { ...toDoc(order), uid: user.uid, at: window.LH_FB.serverTimestamp() });
+    let acknowledged = false;
+    const submit = async () => {
+      const sent = send();
+      sent.then(() => { acknowledged = true; }, () => {});
+      await Promise.race([sent, new Promise((resolve) => setTimeout(resolve, 8000))]);
+    };
+    try { await submit(); } catch (e) {
       if (!(order.otp && e && e.code === 'permission-denied')) throw e;
       // Rules published before delivery codes existed refuse the extra field: place the order without a code (closed manually) rather than lose it.
       delete order.otp;
-      await send();
+      await submit();
     }
+    order.pending = !acknowledged;
     pushReport('order', order.id);
     return order;
   }
@@ -1280,6 +1289,12 @@
     };
     const MD = { includeMetadataChanges: true };
     let delay = 1000, timer = null, offs = [];
+    const backfilled = new Set();
+    const once = (key, fn) => {
+      if (backfilled.has(key)) return;
+      backfilled.add(key);
+      Promise.resolve().then(fn).catch((e) => console.warn(`LH ${key} backfill`, e && e.code ? e.code : e));
+    };
     const reattach = () => { timer = null; offs.splice(0).forEach((f) => { try { f(); } catch (x) { /* already closed */ } }); attach(); };
     // Listener errors (rules, network, sign-in not ready) are retried with backoff instead of staying down until a reload.
     const retry = (k, e) => {
@@ -1295,6 +1310,32 @@
     // A waiting retry is not left to its backoff once the device is back.
     wakers.push(() => { if (timer) { clearTimeout(timer); delay = 1000; reattach(); } });
     const synced = (k, snap) => { const ok = !snap.metadata.fromCache; mark(k, ok); if (ok) delay = 1000; };
+    // Live listeners keep only the newest page. Older records are backfilled once so history, analytics and reports never stop at the listener cap.
+    async function backfillOlder(col, field, afterDoc, apply) {
+      const FB = window.LH_FB;
+      let cursor = afterDoc;
+      for (;;) {
+        const snap = await FB.getDocs(FB.query(FB.collection(firebase().db, col), FB.orderBy(field, 'desc'), FB.startAfter(cursor), FB.limit(500)));
+        if (snap.empty) return;
+        snap.docs.forEach(apply);
+        cursor = snap.docs[snap.docs.length - 1];
+        if (snap.size < 500) return;
+      }
+    }
+    async function backfillWhere(col, field, op, value, apply) {
+      const FB = window.LH_FB;
+      let cursor = null;
+      for (;;) {
+        const parts = [FB.collection(firebase().db, col), FB.where(field, op, value), FB.orderBy(field, 'desc')];
+        if (cursor) parts.push(FB.startAfter(cursor));
+        parts.push(FB.limit(500));
+        const snap = await FB.getDocs(FB.query(...parts));
+        if (snap.empty) return;
+        snap.docs.forEach(apply);
+        cursor = snap.docs[snap.docs.length - 1];
+        if (snap.size < 500) return;
+      }
+    }
     async function attach() {
       try {
         const FB = window.LH_FB;
@@ -1333,10 +1374,15 @@
               const e = fromEventDoc({ ...ch.doc.data({ serverTimestamps: 'estimate' }), id: ch.doc.id });
               if (e) emit('event', e);
             });
+            if (snap.size) once('events', () => backfillOlder('events', 'at', snap.docs[snap.docs.length - 1], (doc) => {
+              const e = fromEventDoc({ ...doc.data({ serverTimestamps: 'estimate' }), id: doc.id });
+              if (e) emit('event', e);
+            }));
           }, (e) => retry('events', e)));
           offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'evstatus'), FB.orderBy('u', 'desc'), FB.limit(500)), MD, (snap) => {
             synced('evs', snap);
             snap.docChanges().forEach((ch) => { if (ch.type !== 'removed') emitEvStatus(ch.doc.id, ch.doc.data()); });
+            if (snap.size) once('evstatus', () => backfillOlder('evstatus', 'u', snap.docs[snap.docs.length - 1], (doc) => emitEvStatus(doc.id, doc.data())));
           }, (e) => retry('evs', e)));
           return;
         }
@@ -1352,10 +1398,15 @@
               const p = fromParkingDoc({ ...ch.doc.data({ serverTimestamps: 'estimate' }), id: ch.doc.id });
               if (p) emit('parking', p);
             });
+            if (snap.size) once('parking', () => backfillOlder('parking', 'at', snap.docs[snap.docs.length - 1], (doc) => {
+              const p = fromParkingDoc({ ...doc.data({ serverTimestamps: 'estimate' }), id: doc.id });
+              if (p) emit('parking', p);
+            }));
           }, (e) => retry('parking', e)));
           offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'pstatus'), FB.orderBy('u', 'desc'), FB.limit(500)), MD, (snap) => {
             synced('pstatus', snap);
             snap.docChanges().forEach((ch) => { if (ch.type !== 'removed') emitPkStatus(ch.doc.id, ch.doc.data()); });
+            if (snap.size) once('pstatus', () => backfillOlder('pstatus', 'u', snap.docs[snap.docs.length - 1], (doc) => emitPkStatus(doc.id, doc.data())));
           }, (e) => retry('pstatus', e)));
           offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'kids'), FB.orderBy('at', 'desc'), FB.limit(500)), MD, (snap) => {
             synced('kids', snap);
@@ -1365,10 +1416,15 @@
               const k = fromKidsDoc({ ...ch.doc.data({ serverTimestamps: 'estimate' }), id: ch.doc.id });
               if (k) emit('kids', k);
             });
+            if (snap.size) once('kids', () => backfillOlder('kids', 'at', snap.docs[snap.docs.length - 1], (doc) => {
+              const k = fromKidsDoc({ ...doc.data({ serverTimestamps: 'estimate' }), id: doc.id });
+              if (k) emit('kids', k);
+            }));
           }, (e) => retry('kids', e)));
           offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'kstatus'), FB.orderBy('u', 'desc'), FB.limit(500)), MD, (snap) => {
             synced('kstatus', snap);
             snap.docChanges().forEach((ch) => { if (ch.type !== 'removed') emitKdStatus(ch.doc.id, ch.doc.data()); });
+            if (snap.size) once('kstatus', () => backfillOlder('kstatus', 'u', snap.docs[snap.docs.length - 1], (doc) => emitKdStatus(doc.id, doc.data())));
           }, (e) => retry('kstatus', e)));
           return;
         }
@@ -1383,6 +1439,10 @@
               const f = fromFeedbackDoc({ ...ch.doc.data({ serverTimestamps: 'estimate' }), id: ch.doc.id });
               if (f) emit('feedback', f);
             });
+            if (snap.size) once('feedback', () => backfillOlder('feedback', 'at', snap.docs[snap.docs.length - 1], (doc) => {
+              const f = fromFeedbackDoc({ ...doc.data({ serverTimestamps: 'estimate' }), id: doc.id });
+              if (f) emit('feedback', f);
+            }));
           }, (e) => retry('fb', e)));
           return;
         }
@@ -1396,10 +1456,15 @@
             const o = fromDoc({ ...ch.doc.data({ serverTimestamps: 'estimate' }), id: ch.doc.id });
             if (o) emit('order', o);
           });
+          if (snap.size) once('orders', () => backfillOlder('orders', 'at', snap.docs[snap.docs.length - 1], (doc) => {
+            const o = fromDoc({ ...doc.data({ serverTimestamps: 'estimate' }), id: doc.id });
+            if (o) emit('order', o);
+          }));
         }, (e) => retry('orders', e)));
         offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'status'), FB.where('u', '>', now() - 3 * 86400000)), MD, (snap) => {
           synced('status', snap);
           snap.docChanges().forEach((ch) => { if (ch.type !== 'removed') emitStatus(ch.doc.id, ch.doc.data()); });
+          once('statuses', () => backfillWhere('status', 'u', '<=', now() - 3 * 86400000, (doc) => emitStatus(doc.id, doc.data())));
         }, (e) => retry('status', e)));
       } catch (e) { retry(name === 'ops' ? 'cfg' : name === 'feedback' ? 'fb' : name === 'events' ? 'events' : 'orders', e); }
     }

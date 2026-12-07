@@ -83,13 +83,21 @@ service cloud.firestore {
         && (d.svc == 'deliver' ? validDelivery(d) : !(('addr' in d) || ('lat' in d) || ('lng' in d) || ('fee' in d) || ('otp' in d)));
     }
 
+    // A customer can read status only for a document they own. Staff can read everything.
+    function ownsParent(collection, id) {
+      let path = /databases/$(database)/documents/$(collection)/$(id);
+      return exists(path) && get(path).data.uid == request.auth.uid;
+    }
+
     // Private: only the admin can list or read everyone's orders. Customers can create orders (only while the store is open), and read back only their own by id.
     match /orders/{id} {
       // A customer can read the order they placed: the push relay uses that, with the customer's own token, to check a new-order report is genuine.
       allow get: if signedIn() && resource.data.uid == request.auth.uid;
       allow read: if isAdmin();
       allow create: if signedIn() && storeOpen() && id.matches('(OG|LH)-[A-Z0-9]{6,10}') && validOrder(request.resource.data, id);
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin();
+      // Destructive removal is only part of the owner-approved clear/wipe, not a routine admin action.
+      allow delete: if isOwner();
     }
 
     // Customer feedback: one per order, created once by the customer who placed it after it is completed (no edits). Only the admin reads it.
@@ -110,7 +118,8 @@ service cloud.firestore {
     match /feedback/{id} {
       allow read: if isAdmin();
       allow create: if signedIn() && id.matches('(OG|LH)-[A-Z0-9]{6,10}') && validFeedback(request.resource.data, id);
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isOwner();
     }
 
     // Event bookings (parties, celebrations, meetups): open only while the admin has switched them on (config/events.on).
@@ -145,12 +154,13 @@ service cloud.firestore {
       allow get: if signedIn() && resource.data.uid == request.auth.uid;
       allow read: if isAdmin();
       allow create: if signedIn() && eventsOn() && id.matches('EV-[A-Z0-9]{6,10}') && validEvent(request.resource.data, id);
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isOwner();
     }
 
-    // Booking status, readable by id only (no listing), like status/{id} for orders.
+    // Booking status, readable only by the customer who owns the booking. Staff can list everything.
     match /evstatus/{id} {
-      allow get: if signedIn();
+      allow get: if isAdmin() || (signedIn() && ownsParent('events', id));
       allow list: if isAdmin();
       allow write: if isAdmin();
     }
@@ -191,25 +201,27 @@ service cloud.firestore {
       allow get: if signedIn() && resource.data.uid == request.auth.uid;
       allow read: if isAdmin();
       allow create: if signedIn() && perksOn('park') && id.matches('PK-[A-Z0-9]{6,10}') && validParking(request.resource.data, id);
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isOwner();
     }
 
     match /kids/{id} {
       allow get: if signedIn() && resource.data.uid == request.auth.uid;
       allow read: if isAdmin();
       allow create: if signedIn() && perksOn('kids') && id.matches('KD-[A-Z0-9]{6,10}') && validKids(request.resource.data, id);
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isOwner();
     }
 
-    // Token statuses (car collected; play session approved/playing/finished), readable by id only and written by the admin.
+    // Token statuses are readable only by the customer who owns the underlying token. Staff can list everything.
     match /pstatus/{id} {
-      allow get: if signedIn();
+      allow get: if isAdmin() || (signedIn() && ownsParent('parking', id));
       allow list: if isAdmin();
       allow write: if isAdmin();
     }
 
     match /kstatus/{id} {
-      allow get: if signedIn();
+      allow get: if isAdmin() || (signedIn() && ownsParent('kids', id));
       allow list: if isAdmin();
       allow write: if isAdmin();
     }
@@ -223,9 +235,9 @@ service cloud.firestore {
         && d.s == 'rejected' && d.r == 'Cancelled by customer' && d.ts is int && d.u is int;
     }
 
-    // Readable by id only (no listing): lets a customer follow their order without exposing personal data.
+    // Status is readable only by the customer who owns the order (no listing). Staff can read everything.
     match /status/{id} {
-      allow get: if signedIn();
+      allow get: if isAdmin() || (signedIn() && ownsParent('orders', id));
       allow list: if isAdmin();
       allow write: if isAdmin();
       allow create: if cancelOk(id) && request.resource.data.keys().hasOnly(['s', 'r', 'ts', 'u']);
@@ -236,12 +248,15 @@ service cloud.firestore {
     // Instant emails: mail/{id} records which emails were sent; mailq/{id}_{key} is a create-only claim so that
     // when several admin devices are open only one of them sends a given email.
     match /mail/{id} {
-      allow read, write: if isAdmin();
+      allow read, update: if isAdmin();
+      allow create: if isAdmin();
+      allow delete: if isOwner();
     }
     match /mailq/{id} {
-      allow read, delete: if isAdmin();
+      allow read: if isAdmin();
       allow create: if isAdmin() && id.matches('(OG|LH)-[A-Z0-9]{6,10}_[pcorx]');
       allow update: if false;
+      allow delete: if isOwner();
     }
 
     // Who receives the nightly sales report. Private to the owner (never public like config/*); the mailer reads it with the service account.
@@ -256,10 +271,14 @@ service cloud.firestore {
       allow delete: if isOwner();
     }
 
-    // Open/closed, sold-out items, prep time and banner.
+    // Open/closed, sold-out items, prep time and banner. Only named public documents are readable;
+    // future private configuration cannot leak by being placed in config/*.
     match /config/{doc} {
-      allow read: if true;
-      allow write: if isAdmin();
+      allow get, list: if doc in ['store', 'menu', 'events', 'perks'];
+      allow create: if isOwner() || (isAdmin() && !(request.resource.data.keys().hasAny(['clr', 'wipe'])));
+      allow update: if isOwner() || (isAdmin()
+        && !(request.resource.data.diff(resource.data).affectedKeys().hasAny(['clr', 'wipe'])));
+      allow delete: if isOwner();
     }
   }
 }

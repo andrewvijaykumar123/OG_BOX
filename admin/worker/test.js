@@ -45,10 +45,10 @@ function fakeServer(script) {
 (async () => {
   const src = fs.readFileSync(path.join(__dirname, 'relay.js'), 'utf8')
     .replace(/^import .*cloudflare:sockets.*$/m, 'const connect = () => { throw new Error("no sockets in tests"); };')
-    .replace('export default worker;', 'export { worker, smtpSend, handleSend, buildMessage, encryptPayload };');
+    .replace('export default worker;', 'export { worker, smtpSend, handleSend, buildMessage, encryptPayload, corsHeaders, readJson };');
   const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lhworker-')), 'relay.mjs');
   fs.writeFileSync(tmp, src);
-  const { worker, smtpSend, handleSend, encryptPayload } = await import(pathToFileURL(tmp).href);
+  const { worker, smtpSend, handleSend, encryptPayload, corsHeaders, readJson } = await import(pathToFileURL(tmp).href);
 
   const opener = (port) => () => {
     const s = net.connect(port, '127.0.0.1');
@@ -118,11 +118,22 @@ function fakeServer(script) {
   assert.strictEqual(codes[9], 429);
   srv.server.close();
 
-  // HTTP layer: no token, preflight
+  // HTTP layer: no token, preflight, CORS is route-specific and never reflected from an unknown origin
   const res = await worker.fetch(new Request('https://relay.test/send', { method: 'POST', body: '{}' }), env);
   assert.strictEqual(res.status, 401);
   assert.strictEqual((await worker.fetch(new Request('https://relay.test/send', { method: 'OPTIONS' }), env)).status, 204);
   assert.strictEqual((await worker.fetch(new Request('https://relay.test/send'), env)).status, 405);
+  const corsEnv = { ADMIN_ORIGINS: 'https://admin.example', SHOP_ORIGINS: 'https://shop.example' };
+  const originReq = (origin) => new Request('https://relay.test/', { headers: { Origin: origin } });
+  assert.strictEqual(corsHeaders('/send', originReq('https://admin.example'), corsEnv)['Access-Control-Allow-Origin'], 'https://admin.example');
+  assert.strictEqual(corsHeaders('/push/notify', originReq('https://shop.example'), corsEnv)['Access-Control-Allow-Origin'], 'https://shop.example');
+  assert.strictEqual(corsHeaders('/send', originReq('https://shop.example'), corsEnv)['Access-Control-Allow-Origin'], undefined, 'shop origin cannot call admin routes');
+  assert.strictEqual(corsHeaders('/push/notify', originReq('https://evil.example'), corsEnv)['Access-Control-Allow-Origin'], undefined, 'unknown origins are not reflected');
+  const health = await worker.fetch(new Request('https://relay.test/health', { headers: { Origin: 'https://shop.example' } }), corsEnv);
+  assert.strictEqual(health.status, 200);
+  assert.strictEqual((await health.json()).service, 'ogbox-relay');
+  assert.strictEqual(await readJson(new Request('https://relay.test/send', { method: 'POST', body: '{"ok":true}' })).then((b) => b.ok), true);
+  assert.strictEqual(await readJson(new Request('https://relay.test/send', { method: 'POST', body: 'x'.repeat(300 * 1024) })), false, 'oversized bodies are refused');
 
   await pushTests({ worker, encryptPayload });
 

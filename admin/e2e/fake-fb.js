@@ -102,6 +102,7 @@
     where: (f, op, v) => ({ kind: 'where', f, op, v }),
     orderBy: (f, dir) => ({ kind: 'order', f, dir: dir || 'asc' }),
     limit: (n) => ({ kind: 'limit', n }),
+    startAfter: (d) => ({ kind: 'startAfter', path: (d && d.ref ? d.ref.path : d && d.path) || '' }),
     writeBatch, getDocs,
     serverTimestamp: () => ({ __serverTs: true }),
     enableNetwork: async () => {}, disableNetwork: async () => {}

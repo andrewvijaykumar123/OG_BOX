@@ -109,38 +109,65 @@ class Db {
     if (this.noFeedbackRules && col === 'feedback') return false;
     if (this.noEventRules && col === 'events' && op === 'create') return false;
     const admin = uid === ADMIN_UID || uid === ADMIN2_UID;
+    const owner = uid === 'owner';
     const signedIn = !!uid;
     if (col === 'events') {
       if (op === 'create') return signedIn && this.eventsOn() && /^EV-[A-Z0-9]{6,10}$/.test(id) && this.validEvent(data, id, uid);
-      return admin || (op === 'get' && signedIn && (this.docs.get(p) || {}).uid === uid);
+      if (op === 'delete') return owner;
+      return admin || owner || (op === 'get' && signedIn && (this.docs.get(p) || {}).uid === uid);
     }
-    if (col === 'evstatus') return op === 'get' ? signedIn : admin;
+    if (col === 'evstatus') {
+      if (op === 'get') return admin || owner || (signedIn && ((this.docs.get(`events/${id}`) || {}).uid === uid));
+      return admin || owner;
+    }
     if (col === 'parking') {
       if (op === 'create') return signedIn && !this.noPerkRules && this.perksOn('park') && /^PK-[A-Z0-9]{6,10}$/.test(id) && this.validParking(data, id, uid);
-      return admin || (op === 'get' && signedIn && (this.docs.get(p) || {}).uid === uid);
+      if (op === 'delete') return owner;
+      return admin || owner || (op === 'get' && signedIn && (this.docs.get(p) || {}).uid === uid);
     }
     if (col === 'kids') {
       if (op === 'create') return signedIn && !this.noPerkRules && this.perksOn('kids') && /^KD-[A-Z0-9]{6,10}$/.test(id) && this.validKids(data, id, uid);
-      return admin || (op === 'get' && signedIn && (this.docs.get(p) || {}).uid === uid);
+      if (op === 'delete') return owner;
+      return admin || owner || (op === 'get' && signedIn && (this.docs.get(p) || {}).uid === uid);
     }
-    if (col === 'pstatus' || col === 'kstatus') return op === 'get' ? signedIn : admin;
+    if (col === 'pstatus' || col === 'kstatus') {
+      if (op === 'get') {
+        if (admin || owner) return true;
+        const parent = col === 'pstatus' ? 'parking' : 'kids';
+        return signedIn && !!uid && ((this.docs.get(`${parent}/${id}`) || {}).uid === uid);
+      }
+      return admin || owner;
+    }
     if (col === 'feedback') {
       if (op === 'create') return signedIn && /^(?:OG|LH)-[A-Z0-9]{6,10}$/.test(id) && this.validFeedback(data, id, uid);
-      return admin;
+      if (op === 'delete') return owner;
+      return admin || owner;
     }
     if (col === 'orders') {
       if (op === 'create') return signedIn && this.cfg().open !== false && /^(?:OG|LH)-[A-Z0-9]{6,10}$/.test(id) && this.validOrder(data, id, uid);
-      return admin || (op === 'get' && signedIn && (this.docs.get(p) || {}).uid === uid);
+      if (op === 'delete') return owner;
+      return admin || owner || (op === 'get' && signedIn && (this.docs.get(p) || {}).uid === uid);
     }
-    if (col === 'status') return op === 'get' ? signedIn : admin || ((op === 'create' || op === 'update') && this.validCancel(op, id, uid, data));
-    if (col === 'config') return op === 'get' || op === 'list' ? true : admin;
-    if (col === 'mail') return admin;
+    if (col === 'status') {
+      if (op === 'delete') return owner;
+      if (op === 'get') return admin || owner || (signedIn && ((this.docs.get(`orders/${id}`) || {}).uid === uid));
+      return admin || owner || ((op === 'create' || op === 'update') && this.validCancel(op, id, uid, data));
+    }
+    if (col === 'config') {
+      if (op === 'get' || op === 'list') return owner || ['store', 'menu', 'events', 'perks'].includes(id || p.split('/')[1]);
+      if (op === 'delete') return owner;
+      return owner || (admin && !Object.keys(data || {}).some((k) => k === 'clr' || k === 'wipe'));
+    }
+    if (col === 'mail') return admin || owner;
     if (col === 'reportcfg') { // mirrors isOwner() and the reportcfg rules: only the owner's own sign-in, recipients doc only
       if (uid !== 'owner') return false;
       if (op === 'get' || op === 'list' || op === 'delete') return true;
       return id === 'recipients' && Object.keys(data).every((k) => ['to', 'ts', 'by'].includes(k)) && Array.isArray(data.to) && data.to.length <= 10 && Number.isInteger(data.ts);
     }
-    if (col === 'mailq') return op === 'update' ? false : admin && (op !== 'create' || /^(?:OG|LH)-[A-Z0-9]{6,10}_[pcorx]$/.test(id));
+    if (col === 'mailq') {
+      if (op === 'delete') return owner;
+      return (admin || owner) && (op !== 'update') && (op !== 'create' || /^(?:OG|LH)-[A-Z0-9]{6,10}_[pcorx]$/.test(id));
+    }
     return false;
   }
 
@@ -178,6 +205,11 @@ class Db {
     if (order) {
       rows = rows.filter((r) => r.data[order.f] !== undefined);
       rows.sort((a, b) => (this.val(a.data[order.f]) > this.val(b.data[order.f]) ? 1 : -1) * (order.dir === 'desc' ? -1 : 1));
+    }
+    const after = (spec.cons || []).find((c) => c.kind === 'startAfter');
+    if (after && after.path) {
+      const at = rows.findIndex((r) => r.path === after.path);
+      rows = at < 0 ? [] : rows.slice(at + 1);
     }
     const lim = (spec.cons || []).find((c) => c.kind === 'limit');
     return lim ? rows.slice(0, lim.n) : rows;
@@ -299,32 +331,71 @@ async function createWorld({ shopDir, adminDir, port = 8130, headed = false } = 
     return route.fulfill({ status: ok ? 200 : 400, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(ok ? { localId: 'owner', idToken: OWNER_TOKEN } : { error: { message: 'INVALID_LOGIN_CREDENTIALS' } }) });
   }
 
-  /* Firestore REST for reportcfg/recipients only (the owner-token path). Rules are enforced by Db.allowed. */
+  /* Firestore REST for owner-approved destructive operations and reportcfg/recipients. Rules are enforced by Db.allowed. */
   async function firestoreRoute(route) {
     const req = route.request();
-    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, PATCH, OPTIONS' };
+    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, PATCH, POST, OPTIONS' };
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    const m = /\/documents\/(reportcfg\/[A-Za-z0-9_-]+)$/.exec(new URL(req.url()).pathname);
-    if (!m) return route.fulfill({ status: 404, headers: cors, body: '{}' });
+    const u = new URL(req.url());
+    const target = (new RegExp('/documents/(.+)$').exec(u.pathname) || [])[1] || '';
     const auth = req.headers().authorization || '';
     const uid = auth === `Bearer ${OWNER_TOKEN}` ? 'owner' : auth === `Bearer fake-token-${ADMIN_UID}` ? ADMIN_UID : null;
     const deny = () => route.fulfill({ status: 403, contentType: 'application/json', headers: cors, body: JSON.stringify({ error: { status: 'PERMISSION_DENIED' } }) });
-    world.restCalls.push({ method: req.method(), path: m[1], uid });
-    if (req.method() === 'GET') {
-      if (!db.allowed('get', m[1], uid, {})) return deny();
-      const d = db.docs.get(m[1]);
-      if (!d) return route.fulfill({ status: 404, contentType: 'application/json', headers: cors, body: '{}' });
-      return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ fields: { to: { arrayValue: d.to.length ? { values: d.to.map((s) => ({ stringValue: s })) } : {} }, ts: { integerValue: String(d.ts) }, by: { stringValue: d.by } } }) });
+    const json = (status, body) => route.fulfill({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+    const docsBase = u.pathname.slice(0, u.pathname.indexOf('/documents/') + '/documents/'.length);
+    const toData = (fields) => {
+      const out = {};
+      Object.keys(fields || {}).forEach((k) => {
+        const v = fields[k];
+        out[k] = 'integerValue' in v ? Number(v.integerValue) : 'booleanValue' in v ? !!v.booleanValue
+          : v.arrayValue ? ((v.arrayValue.values || []).map((x) => x.stringValue)) : v.stringValue;
+      });
+      return out;
+    };
+    world.restCalls.push({ method: req.method(), path: target, uid });
+
+    if (req.method() === 'POST' && /documents:commit$/.test(u.pathname)) {
+      const writes = (req.postDataJSON() || {}).writes || [];
+      const ops = writes.map((w) => {
+        const name = String(w.delete || '');
+        const p = name.slice(name.indexOf('/documents/') + '/documents/'.length);
+        if (!p.includes('/')) throw Object.assign(new Error('bad delete'), { status: 400 });
+        return { op: 'delete', path: p };
+      });
+      try { db.write(ops, uid); return json(200, { writeResults: ops.map(() => ({})) }); } catch (e) { return deny(); }
     }
-    const f = (req.postDataJSON() || {}).fields || {};
-    const data = {};
-    Object.keys(f).forEach((k) => {
-      const v = f[k];
-      data[k] = k === 'to' ? ((v.arrayValue && v.arrayValue.values) || []).map((x) => x.stringValue) : 'integerValue' in v ? Number(v.integerValue) : v.stringValue;
-    });
-    if (!db.allowed(db.docs.has(m[1]) ? 'update' : 'create', m[1], uid, data)) return deny();
-    db.docs.set(m[1], data);
-    return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '{}' });
+
+    if (!target) return json(404, {});
+    const parts = target.split('/');
+    if (req.method() === 'GET' && parts.length === 1) {
+      const col = parts[0];
+      if (!db.allowed('list', `${col}/x`, uid, {})) return deny();
+      const docs = [...db.docs].filter(([p]) => p.startsWith(`${col}/`) && p.split('/').length === 2).slice(0, 300)
+        .map(([p]) => ({ name: `${docsBase}${p}`, fields: {} }));
+      return json(200, { documents: docs });
+    }
+    if (parts.length !== 2) return json(404, {});
+    const [col, id] = parts;
+    if (req.method() === 'GET') {
+      if (!db.allowed('get', target, uid, {})) return deny();
+      const d = db.docs.get(target);
+      if (!d) return json(404, {});
+      const fields = {};
+      Object.keys(d).forEach((k) => {
+        const v = d[k];
+        fields[k] = typeof v === 'number' ? { integerValue: String(v) } : typeof v === 'boolean' ? { booleanValue: v }
+          : Array.isArray(v) ? { arrayValue: { values: v.map((x) => ({ stringValue: String(x) })) } } : { stringValue: String(v) };
+      });
+      return json(200, { name: `${docsBase}${target}`, fields });
+    }
+    if (req.method() === 'PATCH') {
+      const data = toData((req.postDataJSON() || {}).fields || {});
+      try {
+        db.write([{ op: 'set', path: target, data, merge: true }], uid);
+        return json(200, { name: `${docsBase}${target}` });
+      } catch (e) { return deny(); }
+    }
+    return json(404, {});
   }
 
   /* kind: 'shop' | 'admin'. Each page gets its own browser context, like a separate phone. */

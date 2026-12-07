@@ -17,3 +17,7 @@ id = "c271ffa90fd84c2f9aa5b1ecf981f884"
 [vars]
 # A throwaway identity (reserved .invalid domain) created only for these tests.
 ADMIN_EMAILS = "ogbox-test-admin@ogbox.invalid"
+ADMIN_ORIGINS = "https://ogbox-admin.pages.dev"
+SHOP_ORIGINS = "https://ogbox.pages.dev"
+ENVIRONMENT = "staging"
+VERSION = "test"

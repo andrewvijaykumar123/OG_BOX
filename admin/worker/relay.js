@@ -19,17 +19,63 @@ const ADMIN_EMAIL = 'andrewvijaykumar123@gmail.com';
 const adminEmails = (env) => String((env && env.ADMIN_EMAILS) || ADMIN_EMAIL)
   .split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 const REPO = 'andrewvijaykumar123/OG_BOX';
-const ORIGIN = 'https://ogbox-admin.pages.dev';
+const DEFAULT_ADMIN_ORIGINS = 'https://ogbox-admin.pages.dev';
+const DEFAULT_SHOP_ORIGINS = 'https://ogbox.pages.dev';
+const CUSTOMER_PUSH_PATHS = new Set(['/push/sub', '/push/notify']);
 const WORKFLOWS = ['mailer.yml', 'daily-report.yml'];
 const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 const SENDER = 'andrewvijaykumar123@gmail.com';
 const SHOP = "OG Box";
 const SMTP_HOST = 'smtp.gmail.com';
 const SMTP_PORT = 465; // implicit TLS
+const MAX_BODY_BYTES = 256 * 1024;
 const EMAIL_RE = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i;
 const MAX_PER_WINDOW = 120; // emails per 10 minutes, per Worker instance
 const MAX_PER_RECIPIENT = 8; // emails per 10 minutes to one address, so the relay cannot be used to mail-bomb someone
 const WINDOW_MS = 600000;
+
+const originList = (value, fallback) => String(value || fallback)
+  .split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean);
+function corsHeaders(path, req, env) {
+  const requestOrigin = String(req.headers.get('Origin') || '').replace(/\/$/, '');
+  const adminOrigins = originList(env && env.ADMIN_ORIGINS, DEFAULT_ADMIN_ORIGINS);
+  const shopOrigins = originList(env && env.SHOP_ORIGINS, DEFAULT_SHOP_ORIGINS);
+  const allowed = requestOrigin && (adminOrigins.includes(requestOrigin)
+    || (CUSTOMER_PUSH_PATHS.has(path) && shopOrigins.includes(requestOrigin)));
+  const headers = {
+    'Access-Control-Allow-Headers': 'Authorization, Content-Type',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    Vary: 'Origin',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff'
+  };
+  if (allowed) headers['Access-Control-Allow-Origin'] = requestOrigin;
+  return headers;
+}
+
+async function readJson(req) {
+  const declared = Number(req.headers.get('Content-Length') || 0);
+  if (declared > MAX_BODY_BYTES) return false;
+  if (!req.body) return null;
+  const reader = req.body.getReader();
+  const chunks = [];
+  let total = 0;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_BODY_BYTES) {
+      try { await reader.cancel(); } catch (e) { /* already closed */ }
+      return false;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let at = 0;
+  for (const chunk of chunks) { bytes.set(chunk, at); at += chunk.byteLength; }
+  try { return JSON.parse(new TextDecoder().decode(bytes)); } catch (e) { return null; }
+}
+
 
 const enc = new TextEncoder();
 const b64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
@@ -42,7 +88,7 @@ async function verifyUser(idToken) {
   const header = json(b64(parts[0]));
   const claims = json(b64(parts[1]));
   if (header.alg !== 'RS256') return null;
-  const { keys } = await (await fetch(JWKS_URL, { cf: { cacheTtl: 3600, cacheEverything: true } })).json();
+  const { keys } = await (await withTimeout(fetch(JWKS_URL, { cf: { cacheTtl: 3600, cacheEverything: true } }), 5000, 'JWKS')).json();
   const jwk = keys.find((k) => k.kid === header.kid);
   if (!jwk) return null;
   const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
@@ -171,6 +217,25 @@ function allowSend(now = Date.now(), to = '') {
   if (to) { times.push(now); byRecipient.set(to, times); }
   return true;
 }
+// KV-backed counters survive isolate restarts and are shared by Worker instances. KV is eventually
+// consistent, so the in-memory check stays as the fast path; this is defense in depth, not a quota.
+async function bumpWindow(kv, key, limit, ttl) {
+  if (!kv) return true;
+  const n = Number(await kv.get(key)) || 0;
+  if (n >= limit) return false;
+  await kv.put(key, String(n + 1), { expirationTtl: Math.max(60, Math.ceil(ttl)) });
+  return true;
+}
+
+async function allowSendDurable(env, to) {
+  if (!env || !env.PUSH) return true;
+  try {
+    const id = await hashOf(to);
+    if (!(await bumpWindow(env.PUSH, `r:mail:${id}`, MAX_PER_RECIPIENT, WINDOW_MS / 1000))) return false;
+    if (!(await bumpWindow(env.PUSH, 'r:mail:all', MAX_PER_WINDOW, WINDOW_MS / 1000))) return false;
+    return true;
+  } catch (e) { return true; }
+}
 
 async function handleSend(body, env, open) {
   if (!env.GMAIL_APP_PASSWORD) return [501, 'Email sending is not configured on the relay'];
@@ -180,7 +245,7 @@ async function handleSend(body, env, open) {
   const html = typeof body.html === 'string' ? body.html : '';
   if (!EMAIL_RE.test(to) || to.length > 120) return [400, 'Invalid recipient'];
   if (!subject || subject.length > 200 || !text || text.length > 30000 || !html || html.length > 150000) return [400, 'Invalid message'];
-  if (!allowSend(Date.now(), to)) return [429, 'Too many emails, slow down'];
+  if (!allowSend(Date.now(), to) || !(await allowSendDurable(env, to))) return [429, 'Too many emails, slow down'];
   try {
     await smtpSend({ open, user: env.GMAIL_USER || SENDER, pass: String(env.GMAIL_APP_PASSWORD).replace(/\s+/g, ''), to, subject, text, html });
     return [204, null];
@@ -252,11 +317,11 @@ async function pushOne(env, sub, payload) {
   let detail = '';
   try {
     const body = await encryptPayload(sub, enc.encode(JSON.stringify(payload)));
-    const r = await fetch(sub.endpoint, {
+    const r = await withTimeout(fetch(sub.endpoint, {
       method: 'POST',
       headers: { 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'high', Authorization: await vapidAuth(sub.endpoint, env) },
       body
-    });
+    }), 10000, 'Push service');
     detail = `HTTP ${r.status}`;
     if (r.status === 404 || r.status === 410) result = 'gone';
     else if (r.status >= 200 && r.status < 300) result = 'sent';
@@ -283,7 +348,7 @@ const EVENT_PUSH = {
 };
 
 async function readDoc(path, idToken) {
-  const r = await fetch(`https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/${path}`, { headers: { Authorization: `Bearer ${idToken}` } });
+  const r = await withTimeout(fetch(`https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/${path}`, { headers: { Authorization: `Bearer ${idToken}` } }), 5000, 'Firestore read');
   return r.ok ? r.json() : null;
 }
 function field(doc, k) {
@@ -321,6 +386,10 @@ async function alertAdmins(env, payload) {
 async function handlePush(path, body, who, env) {
   if (!env.PUSH || !env.VAPID_PRIVATE_JWK) return [501, 'Notifications are not configured on the relay'];
   if (!allowPush(who.claims.sub)) return [429, 'Too many requests, slow down'];
+  try {
+    const key = `r:push:${(await hashOf(who.claims.sub)).slice(0, 24)}`;
+    if (!(await bumpWindow(env.PUSH, key, 30, WINDOW_MS / 1000))) return [429, 'Too many requests, slow down'];
+  } catch (e) { /* KV unavailable: the in-memory limiter still applies */ }
   const kind = body.k === 'event' ? 'event' : 'order';
 
   if (path === '/push/sub') {
@@ -398,15 +467,22 @@ async function handlePush(path, body, who, env) {
 
 const worker = {
   async fetch(req, env) {
-    const cors = {
-      'Access-Control-Allow-Origin': ORIGIN,
-      'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
-      Vary: 'Origin',
-      'Cache-Control': 'no-store',
-      'X-Content-Type-Options': 'nosniff'
-    };
+    const path = new URL(req.url).pathname;
+    const cors = corsHeaders(path, req, env);
     const reply = (status, text) => new Response(text || null, { status, headers: cors });
+    if (path === '/health') {
+      if (req.method !== 'GET') return reply(405, 'Method not allowed');
+      const body = JSON.stringify({
+        ok: true,
+        service: 'ogbox-relay',
+        version: String((env && env.VERSION) || 'dev'),
+        environment: String((env && env.ENVIRONMENT) || 'production'),
+        email: !!(env && env.GMAIL_APP_PASSWORD),
+        push: !!(env && env.PUSH && env.VAPID_PRIVATE_JWK),
+        workflows: !!(env && env.GH_TOKEN)
+      });
+      return new Response(body, { status: 200, headers: { ...cors, 'Content-Type': 'application/json' } });
+    }
     if (req.method === 'OPTIONS') return reply(204);
     if (req.method !== 'POST') return reply(405, 'Method not allowed');
 
@@ -415,11 +491,10 @@ const worker = {
     try { claims = await verifyUser(token); } catch (e) { claims = null; }
     if (!claims) return reply(401, 'Unauthorized');
     const admin = isAdminClaims(claims, env);
-    const path = new URL(req.url).pathname;
     if (!path.startsWith('/push/') && !admin) return reply(401, 'Unauthorized');
 
-    let body;
-    try { body = await req.json(); } catch (e) { return reply(400, 'Bad request'); }
+    const body = await readJson(req);
+    if (body === false) return reply(413, 'Request too large');
     if (!body || typeof body !== 'object') return reply(400, 'Bad request');
 
     if (path.startsWith('/push/')) {
@@ -437,7 +512,7 @@ const worker = {
     if (!WORKFLOWS.includes(body.workflow)) return reply(400, 'Unknown workflow');
     const inputs = body.workflow === 'daily-report.yml' && /^\d{4}-\d{2}-\d{2}$/.test(body.date || '') ? { date: body.date } : undefined;
 
-    const r = await fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${body.workflow}/dispatches`, {
+    const r = await withTimeout(fetch(`https://api.github.com/repos/${REPO}/actions/workflows/${body.workflow}/dispatches`, {
       method: 'POST',
       headers: {
         Accept: 'application/vnd.github+json',
@@ -447,7 +522,7 @@ const worker = {
         'Content-Type': 'application/json'
       },
       body: JSON.stringify({ ref: 'main', ...(inputs ? { inputs } : {}) })
-    });
+    }), 10000, 'GitHub dispatch');
     let detail = '';
     if (r.status !== 204) { try { detail = String((await r.json()).message || '').slice(0, 120); } catch (e) { /* no body */ } }
     return reply(r.status === 204 ? 204 : 502, r.status === 204 ? null : `GitHub ${r.status}: ${detail}`);

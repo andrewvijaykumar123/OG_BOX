@@ -1,5 +1,5 @@
 {
-  "at": "2026-12-07T19:28:59.600Z",
+  "at": "2026-12-07T21:23:37.715Z",
   "headers": {
     "storefront": {
       "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self' https://*.googleapis.com https://ogbox.andrewvijaykumar123.workers.dev; worker-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; upgrade-insecure-requests",
@@ -18,14 +18,14 @@
       "cache-control": "public, max-age=0, must-revalidate"
     }
   },
-  "passing": 32,
+  "passing": 35,
   "failing": 0,
   "results": [
     {
       "id": "SF-1",
       "name": "storefront serves the app shell",
       "ok": true,
-      "detail": "200 135ms",
+      "detail": "200 298ms",
       "severity": "HIGH"
     },
     {
@@ -53,7 +53,7 @@
       "id": "SF-5",
       "name": "service worker is served and versioned",
       "ok": true,
-      "detail": "200 lh-shell-v20",
+      "detail": "200 lh-shell-v17",
       "severity": "HIGH"
     },
     {
@@ -74,7 +74,7 @@
       "id": "AD-1",
       "name": "admin console serves the lock screen",
       "ok": true,
-      "detail": "200 162ms",
+      "detail": "200 255ms",
       "severity": "HIGH"
     },
     {
@@ -86,9 +86,30 @@
     },
     {
       "id": "WK-1",
-      "name": "preflight answers 204 with a pinned origin",
+      "name": "preflight answers 204 with a pinned admin origin",
       "ok": true,
       "detail": "204 acao=https://ogbox-admin.pages.dev",
+      "severity": "HIGH"
+    },
+    {
+      "id": "WK-11",
+      "name": "storefront can preflight its own push route",
+      "ok": true,
+      "detail": "204 acao=https://ogbox.pages.dev",
+      "severity": "HIGH"
+    },
+    {
+      "id": "WK-12",
+      "name": "storefront cannot call admin email routes",
+      "ok": true,
+      "detail": "204 acao=(none)",
+      "severity": "HIGH"
+    },
+    {
+      "id": "WK-13",
+      "name": "health reports a deployable version",
+      "ok": true,
+      "detail": "200 version=f07164a-dirty",
       "severity": "HIGH"
     },
     {
@@ -151,7 +172,7 @@
       "id": "WK-10",
       "name": "CORS does not reflect an attacker origin",
       "ok": true,
-      "detail": "acao=https://ogbox-admin.pages.dev",
+      "detail": "acao=(none)",
       "severity": "CRITICAL"
     },
     {
