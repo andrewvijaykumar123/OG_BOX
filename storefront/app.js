@@ -138,15 +138,12 @@
     picks.forEach((it) => updateCard(it.id));
   }
 
-  // Signatures advance one card at a time; any touch, hover or focus pauses it for a while.
+  // Signatures advance one card at a time; a touch or focus pauses it for a few seconds.
   {
     const row = $('#sigRow');
     let hold = 0;
-    const pause = () => { hold = Date.now() + 8000; };
-    ['pointerdown', 'wheel', 'focusin', 'touchstart'].forEach((ev) => row.addEventListener(ev, pause, { passive: true }));
-    row.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') hold = Infinity; });
-    row.addEventListener('pointerleave', () => { hold = Date.now() + 1500; });
-    row.addEventListener('scroll', () => { if (!row.dataset.auto) pause(); }, { passive: true });
+    const pause = () => { hold = Date.now() + 5000; };
+    ['pointerdown', 'focusin', 'touchstart'].forEach((ev) => row.addEventListener(ev, pause, { passive: true }));
     setInterval(() => {
       const cards = row.children;
       if (document.hidden || cards.length < 2 || Date.now() < hold || row.scrollWidth <= row.clientWidth + 4) return;
@@ -157,7 +154,7 @@
       row.dataset.auto = '1';
       row.scrollTo({ left: next, behavior: LHM.reduce ? 'auto' : 'smooth' });
       setTimeout(() => { delete row.dataset.auto; }, 900);
-    }, 3500);
+    }, 2800);
   }
 
   function buildMenu() {
