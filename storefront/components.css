@@ -9,7 +9,7 @@
 .icon-btn{width:2.75rem;height:2.75rem;border-radius:var(--r-sm)}
 .cart-btn{height:2.75rem;padding:0 .9rem;border-radius:var(--r-sm);font-size:var(--fs-caption);letter-spacing:var(--tracking-caps)}
 .cart-btn b{border-radius:var(--r-xs)}
-.add,.act{min-height:2.5rem;padding:.5rem 1rem;border-radius:var(--r-sm);font-size:var(--fs-sm)}
+.add,.act{min-height:44px;padding:.5rem 1rem;border-radius:var(--r-sm);font-size:var(--fs-sm)}
 /* Pills are self-contained boxes: an inline element with vertical padding paints outside its
    line box and overlaps neighbouring lines (the history status cell used to do exactly that). */
 .chip{display:inline-flex;align-items:center;gap:.3rem;line-height:1.2;border-radius:var(--r-full);padding:.5rem .9rem;font-size:var(--fs-sm)}

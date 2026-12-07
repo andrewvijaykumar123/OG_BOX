@@ -636,3 +636,9 @@ html[data-motion="off"] .sheet::backdrop{transition:none}
 .empty::before{content:"📦";position:absolute;left:50%;top:1.8rem;transform:translateX(-50%);font-size:2.7rem;opacity:.55}
 @media (prefers-reduced-motion:reduce){.skeleton-grid i,.hero::after{animation:none}}
 
+
+/* touch targets: keep brand link and Add buttons comfortably tappable */
+.brand{min-width:44px}
+
+/* very narrow phones (320px, foldable covers): the top bar wraps instead of shrinking tap targets */
+@media (max-width:340px){.topbar{flex-wrap:wrap}.top-actions{flex:1 1 100%;justify-content:space-between;gap:2px}.live-pill>span,.cart-btn>span{display:none}.icon-btn{flex:none;min-width:44px}.top-actions{flex-wrap:wrap}.pk-nudge{top:calc(env(safe-area-inset-top,0px) + 8.5rem)}}

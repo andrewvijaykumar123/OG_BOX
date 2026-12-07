@@ -38,7 +38,14 @@ const VIEWPORTS = QUICK
       { name: 'tablet', w: 768, h: 1024, mobile: true },
       { name: 'laptop', w: 1024, h: 768, mobile: false },
       { name: 'desktop', w: 1280, h: 800, mobile: false },
-      { name: 'wide', w: 1440, h: 900, mobile: false }
+      { name: 'wide', w: 1440, h: 900, mobile: false },
+      { name: 'phone-xs', w: 320, h: 568, mobile: true },
+      { name: 'fold-cover', w: 280, h: 653, mobile: true },
+      { name: 'phone-land', w: 844, h: 390, mobile: true },
+      { name: 'tablet-land', w: 1180, h: 820, mobile: true },
+      { name: 'ipad-pro', w: 1024, h: 1366, mobile: true },
+      { name: 'fullhd', w: 1920, h: 1080, mobile: false },
+      { name: 'ultrawide', w: 2560, h: 1080, mobile: false }
     ];
 
 /* This function runs inside the page. Keep it self-contained. */
@@ -126,7 +133,7 @@ function componentsInPage(kind) {
       add('lock card fits the viewport', r.left >= -1 && r.right <= innerWidth + 1 && r.top >= -1, `${Math.round(r.left)}..${Math.round(r.right)} of ${innerWidth}`);
     }
     const inputs = [...document.querySelectorAll('.pw')];
-    add('console inputs are 48px', inputs.length > 0 && inputs.every((i) => Math.round(i.getBoundingClientRect().height) === 48), inputs.map((i) => Math.round(i.getBoundingClientRect().height)).join(','));
+    add('console inputs are 3rem', inputs.length > 0 && inputs.every((i) => Math.round(i.getBoundingClientRect().height) === Math.round(3 * parseFloat(getComputedStyle(document.documentElement).fontSize))), inputs.map((i) => Math.round(i.getBoundingClientRect().height)).join(','));
   }
   return out;
 }

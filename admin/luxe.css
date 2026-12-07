@@ -636,3 +636,6 @@ html[data-motion="off"] .sheet::backdrop{transition:none}
 .empty::before{content:"📦";position:absolute;left:50%;top:1.8rem;transform:translateX(-50%);font-size:2.7rem;opacity:.55}
 @media (prefers-reduced-motion:reduce){.skeleton-grid i,.hero::after{animation:none}}
 
+
+/* touch targets: keep brand link and Add buttons comfortably tappable */
+.brand{min-width:44px}

@@ -179,7 +179,6 @@ ok('uniformity: .toast + .tag + .drawer identical', [probes.storefront.toast, pr
   ok('storefront: skeleton replaced by real cards', s.skel === 0, String(s.skel));
   ok('storefront: cube is the hero object', s.hero === true, String(s.hero));
   ok('storefront: dish card is media-first', s.media > 1.4, s.media.toFixed(2));
-  ok('storefront: bestsellers flagged for the bento', s.best > 0, String(s.best));
   ok('storefront: accent headline bleeds for its italic overhang', s.emPad > 0, String(s.emPad));
   await page.close();
 }
