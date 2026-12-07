@@ -143,17 +143,19 @@
     const row = $('#sigRow');
     let hold = 0;
     const pause = () => { hold = Date.now() + 8000; };
-    ['pointerdown', 'pointerenter', 'wheel', 'focusin', 'touchstart'].forEach((ev) => row.addEventListener(ev, pause, { passive: true }));
+    ['pointerdown', 'wheel', 'focusin', 'touchstart'].forEach((ev) => row.addEventListener(ev, pause, { passive: true }));
+    row.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') hold = Infinity; });
+    row.addEventListener('pointerleave', () => { hold = Date.now() + 1500; });
     row.addEventListener('scroll', () => { if (!row.dataset.auto) pause(); }, { passive: true });
     setInterval(() => {
       const cards = row.children;
-      if (document.hidden || LHM.reduce || cards.length < 2 || Date.now() < hold || row.scrollWidth <= row.clientWidth + 4) return;
+      if (document.hidden || cards.length < 2 || Date.now() < hold || row.scrollWidth <= row.clientWidth + 4) return;
       const r = row.getBoundingClientRect();
       if (r.bottom < 0 || r.top > innerHeight) return;
       const atEnd = row.scrollLeft + row.clientWidth >= row.scrollWidth - 4;
       const next = atEnd ? 0 : (Array.from(cards).find((c) => c.offsetLeft - cards[0].offsetLeft > row.scrollLeft + 4) || cards[0]).offsetLeft - cards[0].offsetLeft;
       row.dataset.auto = '1';
-      row.scrollTo({ left: next, behavior: 'smooth' });
+      row.scrollTo({ left: next, behavior: LHM.reduce ? 'auto' : 'smooth' });
       setTimeout(() => { delete row.dataset.auto; }, 900);
     }, 3500);
   }
