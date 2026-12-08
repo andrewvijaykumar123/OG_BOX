@@ -131,10 +131,13 @@
     const picks = [...ITEMS.values()].filter((i) => i.best && !i.hide);
     const box = $('#signature');
     box.hidden = picks.length < 3;
-    $('#sigRow').innerHTML = box.hidden ? '' : picks.map((it) => {
+    const row = $('#sigRow');
+    const html = box.hidden ? '' : picks.map((it) => {
       const c = MENU.find((x) => x.id === it.cat);
       return `<article class="sig" data-id="${it.id}" style="--h:${hueOf(it.cat)}"><div class="sig-ico" aria-hidden="true">${it.icon}</div><h3>${esc(it.name)}</h3><p>${esc(it.desc || c.tagline)}</p><div class="sig-bot"><span class="price">${fmt(it.price)}</span><button class="add" data-sig="${it.id}">Add</button></div></article>`;
     }).join('');
+    // Live menu updates rebuild this often; rewriting identical cards would snap the carousel back to the start.
+    if (row.dataset.h !== html) { const x = row.scrollLeft; row.innerHTML = html; row.dataset.h = html; row.scrollLeft = x; }
     picks.forEach((it) => updateCard(it.id));
   }
 
