@@ -1,0 +1,64 @@
+name: Load test - busy day
+
+# Manual only. Drives a compressed busy trading day (default 100 users, 30 min) against the live Worker, the storefront,
+# the Ayini console and Firebase. Writes only the isolated `loadtest` tenant and the `loadtest_orders` collection.
+# Provision first with platform/scripts/loadtest-setup.js; tear down afterwards (see docs/LOAD_TEST.md).
+# Repository secrets: LT_API (Worker URL), LT_AYINI (Ayini site URL), LT_CREDS (JSON from loadtest-setup.js),
+# FIREBASE_SERVICE_ACCOUNT (optional; skips the Firebase persona when absent).
+
+on:
+  workflow_dispatch:
+    inputs:
+      users:
+        description: 'Peak concurrent users'
+        default: '100'
+      minutes:
+        description: 'Length of the compressed day'
+        default: '30'
+      maxOrders:
+        description: 'Order budget (each order costs roughly 20 D1 writes)'
+        default: '800'
+      dryOnly:
+        description: 'Only run the 90-second dry run'
+        type: boolean
+        default: false
+
+concurrency:
+  group: load-test
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  load:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      LT_API: ${{ secrets.LT_API }}
+      LT_AYINI: ${{ secrets.LT_AYINI }}
+      LT_STORE: https://ogbox.pages.dev
+      LT_CREDS: ${{ secrets.LT_CREDS }}
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Firebase Admin
+        working-directory: admin/mailer
+        run: npm ci --omit=dev || npm install --omit=dev
+      - name: Dry run
+        run: node tests/load/busy-day.mjs --dry --out tests/reports/busy-day-dry
+      - name: Busy day
+        if: ${{ !inputs.dryOnly }}
+        env:
+          USERS: ${{ inputs.users }}
+          MINUTES: ${{ inputs.minutes }}
+          MAX_ORDERS: ${{ inputs.maxOrders }}
+        run: node tests/load/busy-day.mjs --users "$USERS" --minutes "$MINUTES" --max-orders "$MAX_ORDERS" --out tests/reports/busy-day
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: busy-day-report
+          path: tests/reports/busy-day*
