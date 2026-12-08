@@ -649,4 +649,5 @@ html[data-motion="off"] .sheet::backdrop{transition:none}
 .sig-track .sig{flex:0 0 min(17rem,78vw)}
 .sig-row:hover .sig-track,.sig-row:focus-within .sig-track{animation-play-state:paused}
 @keyframes sigScroll{to{transform:translateX(calc(-50% - .55rem))}}
-@media (prefers-reduced-motion:reduce){.sig-row{overflow-x:auto}.sig-track{animation:none}}
+/* Signatures keep moving even when decorative motion is off (it is slow and pauses on hover/focus). */
+[data-motion=off] .sig-track{animation-duration:var(--sig-dur,30s)!important;animation-iteration-count:infinite!important}
