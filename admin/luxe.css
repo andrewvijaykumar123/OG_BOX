@@ -192,11 +192,13 @@ h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s;p
 .oc-foot .acts{flex:1 1 auto;justify-content:flex-end}
 .act{padding:.45rem .7rem}
 .badge{border-radius:2px;filter:saturate(.75);font-family:var(--caps);font-weight:600;font-size:.6rem;letter-spacing:.14em;text-transform:uppercase}
-.tracker .st{font-family:var(--caps);font-weight:500;font-size:.54rem;letter-spacing:.1em;text-transform:uppercase}
+.tracker .st{font-family:var(--caps);font-weight:500;font-size:.54rem;letter-spacing:.1em;text-transform:uppercase;padding-inline:2px;min-width:0;line-height:1.25}
+@media (max-width:520px){.tracker .st{font-size:.5rem;letter-spacing:.04em;padding-inline:1px}}
 .tracker .st.done i{background:var(--accent);border-color:var(--accent);color:var(--on-gold)}
 .tracker .st.now i{background:var(--bg2);border-color:var(--accent);color:var(--accent)}
 /* the "done" connector flow and the status pulse live in brand.css / styles.css (one each) */
-.stars button.on,.stars button:hover{color:var(--accent)}
+.stars button.on{color:var(--accent)}
+@media (hover:hover){.stars button:hover,.stars button:has(~ button:hover){color:var(--accent)}}
 .cx{--rgb:255,106,61}
 .cx[data-lvl=warn]{--rgb:226,150,80}
 .cx[data-lvl=low]{--rgb:229,131,122}
@@ -356,7 +358,7 @@ h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s;p
 @media (pointer:coarse){
   .icon-btn{width:2.75rem;height:2.75rem}
   .cart-btn{height:2.75rem}
-  .brand{min-height:2.75rem}
+  .brand{min-width:2.75rem;min-height:2.75rem}
   .diet button,.seg button,.btn.sm,.link,.side-foot .link,.act,.switch,.switch.big,.oc-links a,.oc-links button,.oc-cust a,.back{min-height:2.75rem}
   .act,.diet button{min-width:2.75rem}
   .oc-cust a{display:inline-flex;align-items:center}
@@ -428,8 +430,9 @@ p,.lead,.desc{text-wrap:pretty}
    cannot move <main> (this was the last measurable layout shift). */
 @keyframes ogNotice{from{opacity:0;transform:translate(-50%,-10px)}to{opacity:1;transform:translate(-50%,0)}}
 @keyframes ogNoticeUp{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
-.banner{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 4.6rem);transform:translateX(-50%);z-index:70;width:max-content;max-width:min(92vw,44rem);border-radius:10px;box-shadow:var(--shadow);animation:ogNotice .4s var(--ease) both}
-.push-bar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 1rem);transform:translateX(-50%);z-index:65;max-width:min(92vw,36rem);margin:0;border-radius:10px;background:var(--glass);box-shadow:var(--shadow);backdrop-filter:blur(12px);animation:ogNoticeUp .45s var(--ease) both}
+.banner{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 4.6rem);transform:translateX(-50%);z-index:48;width:max-content;max-width:min(92vw,44rem);border-radius:10px;box-shadow:var(--shadow);animation:ogNotice .4s var(--ease) both}
+.push-bar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 1rem);transform:translateX(-50%);z-index:45;max-width:min(92vw,36rem);margin:0;border-radius:10px;background:var(--glass);box-shadow:var(--shadow);backdrop-filter:blur(12px);animation:ogNoticeUp .45s var(--ease) both}
+.push-bar[hidden],.banner[hidden]{display:none!important}
 [data-theme=light] .push-bar{background:var(--card)}
 @media (prefers-reduced-motion:reduce){.banner,.push-bar{animation:none!important}}
 .sig-eyebrow{margin:0;font-family:var(--caps);font-size:.72rem;letter-spacing:.3em;text-transform:uppercase;color:var(--text);opacity:.92}
@@ -636,6 +639,119 @@ html[data-motion="off"] .sheet::backdrop{transition:none}
 .empty::before{content:"📦";position:absolute;left:50%;top:1.8rem;transform:translateX(-50%);font-size:2.7rem;opacity:.55}
 @media (prefers-reduced-motion:reduce){.skeleton-grid i,.hero::after{animation:none}}
 
+/* ---------- v2.2: World-class graphics, studio lighting & micro-choreography ---------- */
+/* 1. Architectural dot-grid texture on the atmospheric backdrop */
+.aurora::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:.22;background-image:radial-gradient(rgba(255,177,153,.22) 1px,transparent 1px);background-size:28px 28px;-webkit-mask-image:radial-gradient(ellipse 78% 68% at 50% 34%,#000 18%,transparent 80%);mask-image:radial-gradient(ellipse 78% 68% at 50% 34%,#000 18%,transparent 80%)}
+[data-theme=light] .aurora::before{opacity:.28;background-image:radial-gradient(rgba(20,18,28,.14) 1px,transparent 1px)}
 
-/* touch targets: keep brand link and Add buttons comfortably tappable */
-.brand{min-width:44px}
+/* 2. Launch splash ambient ember halo */
+#ogsplash::before{content:"";position:absolute;width:22rem;height:22rem;border-radius:50%;background:radial-gradient(circle,rgba(255,122,26,.24),rgba(47,212,101,.08) 48%,transparent 72%);filter:blur(28px);pointer-events:none;animation:ogSplashGlow 1.1s var(--expo) both}
+
+/* 3. Hero eyebrow & lead hairline draw-ins */
+.og-js .eyebrow::before,.og-js .eyebrow::after{transform:scaleX(0);transition:transform .85s var(--expo) .12s}
+.og-js .eyebrow::before{transform-origin:100% 50%}
+.og-js .eyebrow::after{transform-origin:0 50%}
+.og-js .eyebrow.in::before,.og-js .eyebrow.in::after{transform:scaleX(1)}
+.og-js .lead::before{transform:scaleX(0);transform-origin:50% 50%;transition:transform .9s var(--expo) .24s}
+@media (min-width:1080px){.og-js .lead::before{transform-origin:0 50%}}
+.og-js .lead.in::before{transform:scaleX(1)}
+
+/* 4. Topbar & icon micro-interactions */
+.brand-mark,.logo span:first-child{transition:transform .45s var(--spring),border-color .3s,box-shadow .35s}
+.brand:hover .brand-mark,.logo:hover span:first-child{transform:scale(1.07) rotate(-8deg);border-color:var(--accent);box-shadow:0 0 18px rgba(255,106,61,.32),inset 0 0 0 .18rem var(--bg),inset 0 0 0 calc(.18rem + 1px) var(--accent)}
+.icon-btn .ic{transition:transform .45s var(--spring)}
+#themeBtn:hover .ic{transform:rotate(24deg) scale(1.08)}
+#eventsBtn:hover .ic{transform:rotate(18deg) scale(1.12)}
+#soundBtn:hover .ic{transform:rotate(-14deg) scale(1.08)}
+#ordersBtn:hover .ic,#perksBtn:hover .ic{transform:translateY(-1px) scale(1.08)}
+
+/* 5. Studio-lit dish banners, medallions & bestseller flagship accents */
+.card .emoji,.cat-ico,.sig-ico,.sheet-ico{position:relative;overflow:hidden;isolation:isolate}
+.card .emoji::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(circle at 78% 18%,hsl(var(--h,32) 95% 68%/.26),transparent 46%),radial-gradient(rgba(255,255,255,.11) 1px,transparent 1px);background-size:100% 100%,14px 14px;opacity:.85}
+[data-theme=light] .card .emoji::before{background:radial-gradient(circle at 78% 18%,hsl(var(--h,32) 90% 56%/.22),transparent 46%),radial-gradient(rgba(20,18,28,.07) 1px,transparent 1px);background-size:100% 100%,14px 14px}
+.card .emoji::after{content:"";position:absolute;width:68%;height:68%;border-radius:50%;z-index:-1;pointer-events:none;background:radial-gradient(circle,hsl(var(--h,32) 90% 62%/.26),transparent 68%);filter:blur(14px);transform:scale(.9);transition:transform .55s var(--expo),opacity .45s}
+.card:hover .emoji::after{transform:scale(1.18);opacity:1}
+.card:hover .emoji{filter:drop-shadow(0 6px 14px rgba(0,0,0,.22))}
+.card.is-best{border-color:rgba(255,122,26,.34);box-shadow:inset 0 1px 0 rgba(255,214,190,.16),0 18px 42px rgba(0,0,0,.38)}
+[data-theme=light] .card.is-best{box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 14px 34px rgba(224,80,42,.12)}
+.card.is-best .tag:not(.out){position:relative;overflow:hidden;background:linear-gradient(120deg,rgba(255,122,26,.22),rgba(47,212,101,.14));border-color:rgba(255,122,26,.48)}
+.card.is-best .tag:not(.out)::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 25%,rgba(255,255,255,.45) 50%,transparent 75%);transform:translateX(-140%);animation:ogBestSheen 4.8s ease-in-out infinite;pointer-events:none}
+
+/* 6. Category header progressive hairline + medallion glow */
+.cat-head{position:relative}
+.cat-head::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:linear-gradient(90deg,var(--accent),var(--accent2) 45%,transparent 92%);transform:scaleX(0);transform-origin:0 50%;transition:transform .95s var(--expo) .12s;pointer-events:none}
+.cat.in .cat-head::after{transform:scaleX(1)}
+.cat-ico{box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 8px 22px hsl(var(--h,32) 85% 50%/.18)}
+
+/* 7. Signature cards: cursor spotlight + travelling conic rim + 3D tilt */
+.sig{position:relative;overflow:hidden;transform-style:preserve-3d}
+.sig::before{content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .35s;background:radial-gradient(20rem circle at var(--mx,50%) var(--my,0%),hsl(var(--h,32) 90% 60%/.18),transparent 52%)}
+.sig::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;opacity:0;transition:opacity .45s;background:conic-gradient(from var(--ang),transparent 0 62%,var(--gold-hi) 82%,transparent 100%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
+@media (hover:hover) and (pointer:fine){
+  .sig:hover{border-color:var(--accent);transform:perspective(1000px) translateY(-5px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));box-shadow:var(--shadow)}
+  .sig:hover::before{opacity:1}
+  .sig:hover::after{opacity:1;animation:ang 4s linear infinite}
+  .sig:hover .sig-ico{transform:scale(1.1) rotate(-5deg)}
+}
+
+/* 8. Gliding spring pill indicator for .diet and .seg filter groups */
+.diet.has-glider,.seg.has-glider{position:relative;isolation:isolate}
+.diet.has-glider>button,.seg.has-glider>button{position:relative;z-index:1}
+.glider-ink{position:absolute;left:0;top:0;z-index:0;border-radius:var(--r-xs);pointer-events:none;opacity:0;will-change:transform;transition:transform .62s var(--spring,cubic-bezier(.3,1.35,.5,1)),width .62s var(--spring,cubic-bezier(.3,1.35,.5,1)),height .62s var(--spring,cubic-bezier(.3,1.35,.5,1)),opacity .22s}
+.glider-ink.on{opacity:1}
+.diet .glider-ink{background:var(--gold);box-shadow:0 4px 14px rgba(255,106,61,.28)}
+.diet.has-glider button.on{background:transparent}
+.seg .glider-ink{background:var(--tint);border:1px solid var(--accent);border-radius:var(--r-full)}
+.seg.has-glider button.on{background:transparent;border-color:transparent}
+
+/* 9. Cart-land expanding ring burst */
+.og-ring-hit{position:absolute;inset:-2px;border-radius:inherit;border:2px solid var(--accent);pointer-events:none;animation:ogRingOut .65s var(--expo) forwards}
+
+/* 10. Admin Lock Screen: sculptural glass rim + pulsing emblem */
+.lock-card{position:relative;overflow:hidden;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.lock-card::after{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;pointer-events:none;opacity:.85;background:conic-gradient(from var(--ang),transparent 0 58%,var(--og-orange) 76%,var(--og-leaf) 88%,transparent 100%);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);animation:ang 7s linear infinite}
+.lock-ico{position:relative;background:radial-gradient(circle at 32% 28%,var(--tint),transparent 72%)}
+.lock-ico::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:1px solid var(--accent);opacity:0;pointer-events:none;animation:ogLockPulse 3.2s var(--expo) infinite}
+
+/* 11. Admin KPI cards: cursor spotlight + growing top accent + hover depth */
+.kpi{position:relative;overflow:hidden;transition:transform var(--dur-3) var(--ease),border-color var(--dur-2),box-shadow var(--dur-3) var(--ease)}
+.kpi::before{background:linear-gradient(90deg,var(--c,var(--accent)),transparent);width:3.25rem;transform-origin:0 50%;animation:ogFill .8s var(--expo) both}
+.kpi::after{display:block!important;content:"";position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .35s;background:radial-gradient(16rem circle at var(--mx,50%) var(--my,0%),rgba(255,106,61,.13),transparent 55%)}
+@media (hover:hover) and (pointer:fine){
+  .kpi:hover{transform:translateY(-3px);border-color:var(--line2);box-shadow:var(--shadow-md)}
+  .kpi:hover::after{opacity:1}
+}
+
+/* 12. Admin Kanban columns, empty radar state, analytics polish */
+.col>header i{box-shadow:0 0 10px currentColor}
+.col-empty{position:relative}
+.col-empty::after{content:"";position:absolute;left:50%;top:1.5rem;width:1.5rem;height:1.5rem;margin-left:-.75rem;border-radius:50%;border:1px solid var(--accent);opacity:0;pointer-events:none;animation:ogRadar 2.8s var(--expo) infinite}
+@media (hover:hover) and (pointer:fine){
+  .ocard:hover{transform:translateY(-2px);border-color:var(--line2);box-shadow:var(--shadow-sm)}
+  .bars .bar-col>div:hover{filter:brightness(1.16);transform:scaleY(1.03)}
+}
+.bars .bar-col>div{position:relative;box-shadow:inset 0 1px 0 rgba(255,255,255,.35);transition:height .6s var(--spring-soft),transform .25s var(--spring-snap),filter .2s}
+.rank-row .meter i{box-shadow:inset 0 1px 0 rgba(255,255,255,.32)}
+.tbl tbody tr{transition:background .2s ease}
+.tbl tbody tr:hover{background:var(--tint)}
+
+/* 13. Reduced-motion & data-motion="off" guards for v2.2 */
+@media (prefers-reduced-motion:reduce){
+  .og-js .eyebrow::before,.og-js .eyebrow::after,.og-js .lead::before,.cat-head::after{transform:none!important;transition:none!important}
+  .sig:hover,.kpi:hover,.ocard:hover{transform:none!important}
+  .sig:hover::after,.lock-card::after,.kpi::before,.og-ring-hit{animation:none!important}
+  .glider-ink{transition:none!important}
+}
+html[data-motion="off"] .og-js .eyebrow::before,
+html[data-motion="off"] .og-js .eyebrow::after,
+html[data-motion="off"] .og-js .lead::before,
+html[data-motion="off"] .cat-head::after{transform:none!important;transition:none!important}
+html[data-motion="off"] .sig:hover,
+html[data-motion="off"] .kpi:hover,
+html[data-motion="off"] .ocard:hover{transform:none!important}
+html[data-motion="off"] .sig:hover::after,
+html[data-motion="off"] .lock-card::after,
+html[data-motion="off"] .kpi::before,
+html[data-motion="off"] .og-ring-hit{animation:none!important}
+html[data-motion="off"] .glider-ink{transition:none!important}
+

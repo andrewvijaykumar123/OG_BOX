@@ -4,89 +4,113 @@
 
   const UPI = { phone: '9003061876' };
 
-  /* ---------- Menu (source: Menu/OG_BOX_Menu_A4_Final_Packaging_Charges_Inside_Pages_Only.pdf) ---------- */
+  /* ---------- Menu (source: OG_BOX_Menu_A4_Final_Packaging_Charges_Inside_Pages_Only.pdf, 203 items across 22 categories) ---------- */
   // diet: v = veg, e = egg, n = non-veg. A fourth value pins the id of a product that already existed, so its price history and old orders carry over.
   const RAW_MENU = [
-    ['Tea & Coffee', '☕', 28, 'Food Favourites', [
-      ['Black Tea', 20, 'v'], ['Black Coffee', 20, 'v'], ['Lemon Tea', 25, 'v'], ['Honey Lemon Tea', 30, 'v'], ['Black Coffee with Karupatti', 30, 'v'],
-      ['Black Coffee with Naatusakkarai', 25, 'v'], ['Black Tea with Karupatti', 30, 'v'], ['Black Tea with Naatusakkarai', 25, 'v'], ['Pineapple Lemon Tea', 30, 'v'],
-      ['Sukku Malli Coffee', 25, 'v'], ['OG Tea', 25, 'v'], ["90's Tea", 30, 'v'], ['OG Karupatti Coffee', 30, 'v'], ['Tea Without Sugar', 25, 'v'],
-      ['Coffee Without Sugar', 30, 'v'], ['Boost', 30, 'v'], ['Horlicks', 30, 'v'], ['OG Tea with Karupatti', 30, 'v'], ['OG Tea with Naattuchakkarai', 30, 'v'],
+    ['Tea & Coffee', '☕', 28, 'Brewed fresh, traditional & classic', [
+      ['Black Tea', 20, 'v'], ['Black Coffee', 20, 'v'], ['Lemon Tea', 25, 'v'], ['Honey Lemon Tea', 30, 'v'],
+      ['Black Coffee with Karupatti', 30, 'v'], ['Black Coffee with Naatusakkarai', 25, 'v'],
+      ['Black Tea with Karupatti', 30, 'v'], ['Black Tea with Naatusakkarai', 25, 'v'],
+      ['Pineapple Lemon Tea', 30, 'v'], ['Sukku Malli Coffee', 25, 'v'], ['OG Tea', 25, 'v', 'tea'],
+      ["90's Tea", 30, 'v'], ['OG Karupatti Coffee', 30, 'v'], ['Tea Without Sugar', 25, 'v'],
+      ['Coffee Without Sugar', 30, 'v'], ['Boost', 30, 'v'], ['Horlicks', 30, 'v'],
+      ['OG Tea with Karupatti', 30, 'v'], ['OG Tea with Naattuchakkarai', 30, 'v'],
       ['Milk', 25, 'v'], ['Biscuits', 5, 'v'], ['Panankarkandu Paal', 30, 'v']]],
-    ['Fries & Nuggets', '🍟', 12, 'Food Favourites', [
-      ['French Fries (150 gm)', 80, 'v'], ['Peri Peri French Fries (150 gm)', 90, 'v'], ['Masala French Fries (150 gm)', 100, 'v'], ['Smiley (6 pcs)', 70, 'v'],
-      ['Veg Nuggets (8 pcs)', 90, 'v'], ['Cheese Corn Nuggets (7 pcs)', 90, 'v'], ['Chicken Nuggets (8 pcs)', 110, 'n'], ['Chicken Fingers (7 pcs)', 120, 'n'],
-      ['Chicken Popcorn (120 gm)', 140, 'n'], ['Loaded Fries', 300, 'n'], ['Nashville Loaded Fries', 350, 'n'], ['Korean Loaded Fries', 360, 'n']]],
-    ['Sandwiches', '🥪', 38, 'Food Favourites', [
-      ['Veg Sandwich', 110, 'v'], ['Egg Sandwich', 120, 'e'], ['Veg Cheese Sandwich', 130, 'v'], ['Mushroom Sandwich', 140, 'v'], ['Paneer Sandwich', 150, 'v'],
-      ['Chicken Sandwich', 160, 'n'], ['Chicken Cheese Sandwich', 170, 'n'], ['Special Club Chicken Sandwich', 250, 'n']]],
-    ['Rolls', '🌯', 5, 'Food Favourites', [
-      ['Veg Roll', 90, 'v'], ['Paneer Roll', 120, 'v'], ['Crispy Chicken Roll', 130, 'n'], ['Chicken Cheese Roll', 140, 'n'], ['Peri Peri Chicken Roll', 140, 'n'],
-      ['BBQ Chicken Roll', 180, 'n']]],
-    ['Burgers', '🍔', 20, 'Food Favourites', [
-      ['Veg Burger', 120, 'v'], ['Paneer Burger', 140, 'v'], ['Chicken Burger', 160, 'n'], ['Crispy Paneer Burger', 200, 'v'], ['Crispy Chicken Burger', 220, 'n'],
-      ['Crispy Chicken Cheese Burger', 240, 'n'], ['Double Crispy Chicken Burger', 300, 'n'], ['Double Crispy Chicken Cheese Burger', 350, 'n'],
-      ['Special Triple Tower Burger', 400, 'n'], ['Nashville Fried Chicken Burger', 280, 'n'], ['Korean Fried Chicken Burger', 300, 'n']]],
-    ['Bread Omelette', '🍳', 45, 'Food Favourites', [
-      ['Bread Omelette', 70, 'e'], ['Cheese Bread Omelette', 90, 'e'], ['Paneer Bread Omelette', 100, 'e'], ['Chicken Bread Omelette', 110, 'n'],
-      ['Chicken Cheese Bread Omelette', 120, 'n'], ['Special Chicken Cheese Bread Omelette', 160, 'n']]],
-    ['Maggi', '🍜', 48, 'Food Favourites', [
-      ['Maggi', 70, 'v'], ['Peri Peri Maggi', 80, 'v'], ['Egg Maggi', 90, 'e'], ['Cheese Maggi', 90, 'v'], ['Chicken Maggi', 110, 'n'],
-      ['Chicken Cheese Maggi', 130, 'n'], ['Special BBQ Cheese Maggi', 180, 'n']]],
-    ['Fresh Juice', '🍹', 150, 'Fresh & Refreshing', [
-      ['Sapota Juice', 90, 'v'], ['Fig Juice', 90, 'v'], ['Muskmelon Juice', 80, 'v'], ['Pineapple Juice', 80, 'v'], ['Watermelon Juice', 80, 'v'],
-      ['Apple Juice', 110, 'v'], ['Mosambi Juice', 100, 'v'], ['Pomegranate Juice', 120, 'v'], ['Orange Juice', 120, 'v'], ['Red Banana Juice', 130, 'v'],
-      ['Avocado Juice', 150, 'v'], ['Dragon Fruit Juice', 160, 'v'], ['Papaya Juice', 70, 'v']]],
-    ['Lime & Fruit Coolers', '🍋', 90, 'Fresh & Refreshing', [
-      ['Strawberry Lime', 100, 'v'], ['Carrot Lime', 70, 'v'], ['Grape Lime', 80, 'v'], ['Lime Sweet', 50, 'v'], ['Lime Salt', 50, 'v'], ['Pineapple Lime', 90, 'v'],
+    ['Fries & Nuggets', '🍟', 12, 'Golden, crunchy, shareable', [
+      ['French Fries (150 gm)', 80, 'v'], ['Peri Peri French Fries (150 gm)', 90, 'v'],
+      ['Masala French Fries (150 gm)', 100, 'v'], ['Smiley (6 pcs)', 70, 'v'],
+      ['Veg Nuggets (8 pcs)', 90, 'v'], ['Cheese Corn Nuggets (7 pcs)', 90, 'v'],
+      ['Chicken Nuggets (8 pcs)', 110, 'n'], ['Chicken Fingers (7 pcs)', 120, 'n'],
+      ['Chicken Popcorn (120 gm)', 140, 'n'], ['Loaded Fries', 300, 'v'],
+      ['Nashville Loaded Fries', 350, 'n'], ['Korean Loaded Fries', 360, 'n']]],
+    ['Sandwiches', '🥪', 38, 'Toasted, stuffed, never boring', [
+      ['Veg Sandwich', 110, 'v'], ['Egg Sandwich', 120, 'e'], ['Veg Cheese Sandwich', 130, 'v'],
+      ['Mushroom Sandwich', 140, 'v'], ['Paneer Sandwich', 150, 'v'], ['Chicken Sandwich', 160, 'n'],
+      ['Chicken Cheese Sandwich', 170, 'n'], ['Special Club Chicken Sandwich', 250, 'n']]],
+    ['Rolls', '🌯', 5, 'Rolled, wrapped, packed with flavour', [
+      ['Veg Roll', 90, 'v'], ['Paneer Roll', 120, 'v'], ['Crispy Chicken Roll', 130, 'n'],
+      ['Chicken Cheese Roll', 140, 'n'], ['Peri Peri Chicken Roll', 140, 'n'], ['BBQ Chicken Roll', 180, 'n']]],
+    ['Burgers', '🍔', 20, 'Stacked, saucy, unforgettable', [
+      ['Veg Burger', 120, 'v'], ['Paneer Burger', 140, 'v'], ['Chicken Burger', 160, 'n'],
+      ['Crispy Paneer Burger', 200, 'v'], ['Crispy Chicken Burger', 220, 'n'],
+      ['Crispy Chicken Cheese Burger', 240, 'n'], ['Double Crispy Chicken Burger', 300, 'n'],
+      ['Double Crispy Chicken Cheese Burger', 350, 'n'], ['Special Triple Tower Burger', 400, 'n'],
+      ['Nashville Fried Chicken Burger', 280, 'n'], ['Korean Fried Chicken Burger', 300, 'n']]],
+    ['Bread Omelette', '🍳', 45, 'Fluffy, hot, made to order', [
+      ['Bread Omelette', 70, 'e'], ['Cheese Bread Omelette', 90, 'e'], ['Paneer Bread Omelette', 100, 'e'],
+      ['Chicken Bread Omelette', 110, 'n'], ['Chicken Cheese Bread Omelette', 120, 'n'],
+      ['Special Chicken Cheese Bread Omelette', 160, 'n']]],
+    ['Maggi', '🍜', 48, 'Comfort in a bowl', [
+      ['Maggi', 70, 'v'], ['Peri Peri Maggi', 80, 'v'], ['Egg Maggi', 90, 'e'],
+      ['Cheese Maggi', 90, 'v'], ['Chicken Maggi', 110, 'n'], ['Chicken Cheese Maggi', 130, 'n'],
+      ['Special BBQ Cheese Maggi', 180, 'n']]],
+    ['Fresh Juice', '🍹', 150, 'Freshly pressed, cool and fruity', [
+      ['Sapota Juice', 90, 'v'], ['Fig Juice', 90, 'v'], ['Muskmelon Juice', 80, 'v'],
+      ['Pineapple Juice', 80, 'v'], ['Watermelon Juice', 80, 'v'], ['Apple Juice', 110, 'v'],
+      ['Mosambi Juice', 100, 'v'], ['Pomegranate Juice', 120, 'v'], ['Orange Juice', 120, 'v'],
+      ['Red Banana Juice', 130, 'v'], ['Avocado Juice', 150, 'v'], ['Dragon Fruit Juice', 160, 'v'],
+      ['Papaya Juice', 70, 'v']]],
+    ['Lime & Fruit Coolers', '🍋', 95, 'Zesty, chilled coolers', [
+      ['Strawberry Lime', 100, 'v'], ['Carrot Lime', 70, 'v'], ['Grape Lime', 80, 'v'],
+      ['Lime Sweet', 50, 'v'], ['Lime Salt', 50, 'v'], ['Pineapple Lime', 90, 'v'],
       ['Mint Lime', 90, 'v'], ['Ginger Lime', 70, 'v'], ['Musk Lime', 90, 'v'], ['Beetroot Lime', 70, 'v']]],
-    ['Mojitos', '🍸', 170, 'Fresh & Refreshing', [
-      ['Blue Curacao', 90, 'v'], ['Mangusthan', 80, 'v'], ['Mint & Lime Mojito', 90, 'v'], ['Spicy Pink Guava', 110, 'v'], ['Original Mojito', 120, 'v'],
-      ['Orange Mojito', 110, 'v']]],
-    ['Healthy Juice', '🥕', 110, 'Fresh & Refreshing', [
-      ['Amla', 60, 'v'], ['Cucumber', 60, 'v'], ['Beetroot', 70, 'v'], ['Cucumber Pepper Lime', 80, 'v'], ['Carrot Beetroot', 100, 'v'],
+    ['Mojitos', '🍹', 170, 'Crisp, fizzy and refreshing', [
+      ['Blue Curacao', 90, 'v'], ['Mangusthan', 80, 'v'], ['Mint & Lime Mojito', 90, 'v'],
+      ['Spicy Pink Guava', 110, 'v'], ['Original Mojito', 120, 'v'], ['Orange Mojito', 110, 'v']]],
+    ['Healthy Juice', '🥬', 125, 'Clean, green & wholesome', [
+      ['Amla', 60, 'v'], ['Cucumber', 60, 'v'], ['Beetroot', 70, 'v'],
+      ['Cucumber Pepper Lime', 80, 'v'], ['Carrot Beetroot', 100, 'v'],
       ['Carrot Beetroot Cucumber', 110, 'v'], ['ABC', 120, 'v']]],
-    ['Lime Soda', '🥤', 190, 'Fresh & Refreshing', [
-      ['Lemon Soda', 60, 'v'], ['Pepper Soda', 70, 'v'], ['Chilli Soda', 80, 'v'], ['Jaljeera Soda', 90, 'v'], ['Orange Chilli Soda', 100, 'v'],
-      ['Grape Chilli Soda', 100, 'v'], ['Pine Chilli Soda', 100, 'v'], ['Grape Pepper Soda', 100, 'v']]],
-    ['Fruits With Ice Cream Milkshakes', '🥛', 320, 'Shakes & Dessert Drinks', [
-      ['Apple Milkshake', 90, 'v'], ['Sapota Milkshake', 130, 'v'], ['Banana Milkshake', 130, 'v'], ['Strawberry Milkshake', 150, 'v'], ['Mango Milkshake', 120, 'v'],
-      ['Dates Milkshake', 140, 'v'], ['Kiwi Milkshake', 160, 'v'], ['Pomegranate Milkshake', 150, 'v'], ['Dragon Fruit Milkshake', 180, 'v'],
+    ['Lime Soda', '🫧', 195, 'Sparkling, tangy & spiced', [
+      ['Lemon Soda', 60, 'v'], ['Pepper Soda', 70, 'v'], ['Chilli Soda', 80, 'v'],
+      ['Jaljeera Soda', 90, 'v'], ['Orange Chilli Soda', 100, 'v'], ['Grape Chilli Soda', 100, 'v'],
+      ['Pine Chilli Soda', 100, 'v'], ['Grape Pepper Soda', 100, 'v']]],
+    ['Fruits with Ice Cream Milkshakes', '🍨', 310, 'Real fruit blended with ice cream', [
+      ['Apple Milkshake', 90, 'v'], ['Sapota Milkshake', 130, 'v'], ['Banana Milkshake', 130, 'v'],
+      ['Strawberry Milkshake', 150, 'v'], ['Mango Milkshake', 120, 'v'], ['Dates Milkshake', 140, 'v'],
+      ['Kiwi Milkshake', 160, 'v'], ['Pomegranate Milkshake', 150, 'v'], ['Dragon Fruit Milkshake', 180, 'v'],
       ['Red Banana Milkshake', 160, 'v'], ['Avocado Milkshake', 180, 'v']]],
-    ['Lassi', '🥛', 60, 'Shakes & Dessert Drinks', [
-      ['Sweet Lassi', 80, 'v'], ['Papaya Lassi', 50, 'v'], ['Pista Lassi', 90, 'v'], ['Strawberry Lassi', 110, 'v'], ['Grape Lassi', 110, 'v'], ['Mango Lassi', 90, 'v'],
+    ['Lassi', '🥛', 285, 'Thick, chilled & creamy', [
+      ['Sweet Lassi', 80, 'v'], ['Papaya Lassi', 50, 'v'], ['Pista Lassi', 90, 'v'],
+      ['Strawberry Lassi', 110, 'v'], ['Grape Lassi', 110, 'v'], ['Mango Lassi', 90, 'v'],
       ['Pineapple Lassi', 110, 'v'], ['Banana Lassi', 120, 'v'], ['Sapota Lassi', 120, 'v']]],
-    ['Falooda', '🍨', 300, 'Shakes & Dessert Drinks', [
-      ['Vanilla Falooda', 220, 'v'], ['Strawberry Falooda', 220, 'v'], ['Chocolate Falooda', 220, 'v'], ['Butterscotch Falooda', 220, 'v'], ['Pista Falooda', 220, 'v'],
-      ['Blackcurrant Falooda', 220, 'v'], ['Royal Falooda', 300, 'v'], ['Titan Falooda', 400, 'v']]],
-    ['Ice Cream & Other Milkshakes', '🍦', 340, 'Shakes & Dessert Drinks', [
-      ['Vanilla Milkshake', 190, 'v'], ['Chocolate Milkshake', 190, 'v'], ['Butterscotch Milkshake', 190, 'v'], ['Pista Milkshake', 150, 'v'],
-      ['Black Currant Milkshake', 190, 'v'], ['Coffee Milkshake', 150, 'v'], ['Blueberry Milkshake', 150, 'v'], ['Kulfi Milkshake', 150, 'v'], ['Oreo Milkshake', 120, 'v'],
-      ['Dairy Milkshake', 140, 'v'], ['KitKat Milkshake', 150, 'v'], ['Dark Fantasy Milkshake', 200, 'v'], ['OG Special Sharjah', 250, 'v'],
-      ['OG Special Dubai Milkshake', 300, 'v'], ['OG Special Milkshake', 380, 'v']]],
-    ['Smoothies', '🥤', 280, 'Shakes & Dessert Drinks', [
-      ['Papaya Smoothie', 240, 'v'], ['Blueberry Smoothie', 280, 'v'], ['Mix Berry Smoothie', 350, 'v'], ['Strawberry Smoothie', 230, 'v'], ['Chocolate Smoothie', 230, 'v'],
-      ['Mango Smoothie', 180, 'v'], ['Avocado Smoothie', 280, 'v'], ['Banana Smoothie', 250, 'v'], ['Grape Smoothie', 240, 'v'], ['Apple Smoothie', 240, 'v'],
-      ['OG Special Ben10 Smoothie', 300, 'v']]],
-    ['Tender Milk', '🥥', 130, 'Traditional Favourites', [
-      ['Tender Milk', 100, 'v'], ['Tender Athi Milk', 140, 'v'], ['Tender Sapota Milk', 130, 'v'], ['Tender Oreo Milk', 130, 'v'], ['Tender Avocado Milk', 170, 'v'],
-      ['Tender Strawberry Milk', 180, 'v']]],
-    ['Madurai OG', '🍵', 35, 'Traditional Favourites', [
-      ['Paruthi Paal', 40, 'v'], ['Verkadalai', 20, 'v'], ['Sundal', 20, 'v'], ['Paal Kolukattai', 40, 'v'], ['Paniyaram Sweet (5 pcs)', 40, 'v'],
+    ['Falooda', '🍧', 330, 'Layered, rich & indulgent', [
+      ['Vanilla Falooda', 220, 'v'], ['Strawberry Falooda', 220, 'v'], ['Chocolate Falooda', 220, 'v'],
+      ['Butterscotch Falooda', 220, 'v'], ['Pista Falooda', 220, 'v'], ['Blackcurrant Falooda', 220, 'v'],
+      ['Royal Falooda', 300, 'v'], ['Titan Falooda', 400, 'v']]],
+    ['Ice Cream & Other Milkshakes', '🥤', 320, 'Thick, creamy, indulgent', [
+      ['Vanilla Milkshake', 190, 'v'], ['Chocolate Milkshake', 190, 'v'], ['Butterscotch Milkshake', 190, 'v'],
+      ['Pista Milkshake', 150, 'v'], ['Black Currant Milkshake', 190, 'v'], ['Coffee Milkshake', 150, 'v'],
+      ['Blueberry Milkshake', 150, 'v'], ['Kulfi Milkshake', 150, 'v'], ['Oreo Milkshake', 120, 'v'],
+      ['Dairy Milkshake', 140, 'v'], ['KitKat Milkshake', 150, 'v'], ['Dark Fantasy Milkshake', 200, 'v'],
+      ['OG Special Sharjah', 250, 'v'], ['OG Special Dubai Milkshake', 300, 'v'], ['OG Special Milkshake', 380, 'v']]],
+    ['Smoothies', '🍓', 340, 'Velvety fruit & chocolate blends', [
+      ['Papaya Smoothie', 240, 'v'], ['Blueberry Smoothie', 280, 'v'], ['Mix Berry Smoothie', 350, 'v'],
+      ['Strawberry Smoothie', 230, 'v'], ['Chocolate Smoothie', 230, 'v'], ['Mango Smoothie', 180, 'v'],
+      ['Avocado Smoothie', 280, 'v'], ['Banana Smoothie', 250, 'v'], ['Grape Smoothie', 240, 'v'],
+      ['Apple Smoothie', 240, 'v'], ['OG Special Ben10 Smoothie', 300, 'v']]],
+    ['Tender Milk', '🥥', 180, 'Cool tender coconut milk blends', [
+      ['Tender Milk', 100, 'v'], ['Tender Athi Milk', 140, 'v'], ['Tender Sapota Milk', 130, 'v'],
+      ['Tender Oreo Milk', 130, 'v'], ['Tender Avocado Milk', 170, 'v'], ['Tender Strawberry Milk', 180, 'v']]],
+    ['Madurai OG', '🏮', 35, 'Traditional Madurai favourites', [
+      ['Paruthi Paal', 40, 'v'], ['Verkadalai', 20, 'v'], ['Sundal', 20, 'v'],
+      ['Paal Kolukattai', 40, 'v'], ['Paniyaram Sweet (5 pcs)', 40, 'v'],
       ['Paniyaram Spicy (5 pcs)', 40, 'v'], ['Badam Paal', 40, 'v']]],
-    ["OG Chef's Special", '🔥', 8, 'OG Specials & Parcels', [
+    ["OG Chef's Special", '🔥', 8, 'Signature dish from our kitchen', [
       ['Special Peri Peri Crispy Mushroom', 220, 'v']]],
-    ['Extras', '➕', 210, 'OG Specials & Parcels', [
-      ['Extra Cheese', 30, 'v'], ['Extra Mayo', 20, 'v'], ['Extra Veggies', 40, 'v'], ['Extra Chicken', 50, 'n'], ['Extra Toppings', 20, 'v'], ['Extra Nuts and Dates', 40, 'v']]],
-    ['Tea, Coffee & Other Parcels', '📦', 25, 'OG Specials & Parcels', [
-      ['OG Tea Parcel – Silver Cover (3 servings)', 75, 'v'], ['OG Tea Parcel – Silver Cover (4 servings)', 100, 'v'],
-      ['OG Karupatti Coffee Parcel – Silver Cover (3 servings)', 90, 'v'], ['OG Karupatti Coffee Parcel – Silver Cover (4 servings)', 120, 'v'],
-      ['OG Tea Parcel – Thermal Pack (3 servings)', 120, 'v'], ['OG Tea Parcel – Thermal Pack (4 servings)', 140, 'v'],
-      ['OG Karupatti Coffee Parcel – Thermal Pack (3 servings)', 130, 'v'], ['OG Karupatti Coffee Parcel – Thermal Pack (4 servings)', 160, 'v'],
-      ['Badam Paal Parcel', 50, 'v'], ['Paruthi Paal Parcel', 50, 'v'], ['Sundal Parcel', 25, 'v'], ['Paniyaram Spicy Parcel', 45, 'v'], ['Paniyaram Sweet Parcel', 45, 'v']]]
+    ['Tea, Coffee & Other Parcels', '📦', 25, 'Packed hot & fresh to go', [
+      ['OG Tea Parcel - Silver Cover (3 servings)', 75, 'v'], ['OG Tea Parcel - Silver Cover (4 servings)', 100, 'v'],
+      ['OG Karupatti Coffee Parcel - Silver Cover (3 servings)', 90, 'v'], ['OG Karupatti Coffee Parcel - Silver Cover (4 servings)', 120, 'v'],
+      ['OG Tea Parcel - Thermal Pack (3 servings)', 120, 'v'], ['OG Tea Parcel - Thermal Pack (4 servings)', 140, 'v'],
+      ['OG Karupatti Coffee Parcel - Thermal Pack (3 servings)', 130, 'v'], ['OG Karupatti Coffee Parcel - Thermal Pack (4 servings)', 160, 'v'],
+      ['Badam Paal Parcel', 50, 'v'], ['Paruthi Paal Parcel', 50, 'v'], ['Sundal Parcel', 25, 'v'],
+      ['Paniyaram Spicy Parcel', 45, 'v'], ['Paniyaram Sweet Parcel', 45, 'v']]],
+    ['Extras', '🧀', 40, 'Add a little extra', [
+      ['Extra Cheese', 30, 'v'], ['Extra Mayo', 20, 'v'], ['Extra Veggies', 40, 'v'],
+      ['Extra Chicken', 50, 'n'], ['Extra Toppings', 20, 'v'], ['Extra Nuts and Dates', 40, 'v']]]
   ];
 
-  /* The menu before the PDF menu (50 items). Kept so its products stay known (retired) and old orders still read and price correctly. */
+  /* Previous built-in 50-item menu, retired so old orders still read and price correctly. */
   const PREV_MENU = [
     ['Brewed With Care', '☕', 28, 'Tea and coffee, brewed fresh', [
       ['Chai', 25, 'v', 'tea'], ['Ginger Tea', 30, 'v'], ['Lemon Tea', 25, 'v'], ['Black Coffee', 25, 'v'], ['Filter Coffee', 35, 'v']]],
@@ -96,7 +120,7 @@
       ['Mango', 159, 'v'], ['Tender Coconut', 149, 'v'], ['Avocado', 169, 'v'], ['Chocolate Shake', 169, 'v']]],
     ['Crispy Bites', '🍟', 12, 'Golden, crunchy, shareable', [
       ['French Fries', 99, 'v'], ['Peri Peri Fries', 109, 'v'], ['Chicken Popcorn', 119, 'n'], ['Paneer Popcorn', 119, 'v']]],
-    ["OG Box Special", '🍫', 25, 'Our most-loved sips', [
+    ['OG Box Special', '🍫', 25, 'Our most-loved sips', [
       ['Hot Chocolate', 169, 'v'], ['Protein Shake (No Sugar)', 169, 'v', 'protein-shake'], ['Cold Coffee', 159, 'v']]],
     ['Salads', '🥗', 120, 'Fresh, crisp and protein-rich', [
       ['Chicken Salad', 249, 'n'], ['Veg Protein Salad', 249, 'v']]],
@@ -165,13 +189,15 @@
       ['Non Veg Salad + Red Banana Shake', 329, 'n'], ['Veg Salad + Red Banana Shake', 299, 'v']]]
   ];
 
-  const BESTSELLERS = new Set();
+  const BESTSELLERS = new Set(['special-peri-peri-crispy-mushroom', 'og-special-milkshake', 'tea', 'loaded-fries', 'special-triple-tower-burger', 'royal-falooda']);
   const ICON_RULES = [
-    [/coffee|mocha|brew/i, '☕'], [/tea|chai/i, '🍵'], [/mojito/i, '🍹'], [/dragon fire/i, '🔥'], [/cheesy/i, '🧀'], [/popcorn/i, '🍿'], [/sandwich/i, '🥪'], [/maggie/i, '🍜'], [/omelette/i, '🍳'], [/momo/i, '🥟'],
-    [/burger/i, '🍔'], [/wrap/i, '🌯'], [/loaded|fries/i, '🍟'], [/pops/i, '🍗'], [/watermelon/i, '🍉'], [/musk/i, '🍈'],
-    [/lemon|mint lime/i, '🍋'], [/guava/i, '🍐'], [/sapodilla/i, '🥔'], [/grape/i, '🍇'], [/coconut/i, '🥥'], [/avocado/i, '🥑'],
-    [/jackfruit/i, '🍈'], [/strawberry/i, '🍓'], [/custard/i, '🍏'], [/mango/i, '🥭'], [/fig/i, '🫐'], [/chocolate|milo/i, '🍫'],
-    [/fuel|shake/i, '🥤'], [/salad/i, '🥗'], [/tikka|chicken/i, '🍢'], [/paneer|mushroom/i, '🧀']
+    [/coffee|mocha|brew/i, '☕'], [/tea|chai/i, '🍵'], [/mojito/i, '🍹'], [/falooda/i, '🍧'], [/lassi/i, '🥛'], [/smoothie/i, '🥤'],
+    [/soda/i, '🫧'], [/dragon fire|crispy mushroom/i, '🔥'], [/cheesy|cheese/i, '🧀'], [/popcorn/i, '🍿'], [/sandwich/i, '🥪'],
+    [/magg/i, '🍜'], [/omelette/i, '🍳'], [/momo/i, '🥟'], [/burger/i, '🍔'], [/wrap|roll/i, '🌯'], [/loaded|fries|smiley|nuggets/i, '🍟'],
+    [/watermelon/i, '🍉'], [/musk/i, '🍈'], [/lemon|lime/i, '🍋'], [/guava/i, '🍐'], [/sapodilla|sapota/i, '🥔'], [/grape/i, '🍇'],
+    [/tender|coconut/i, '🥥'], [/avocado/i, '🥑'], [/strawberry/i, '🍓'], [/apple/i, '🍎'], [/mango/i, '🥭'], [/fig|berry/i, '🫐'],
+    [/chocolate|milo|oreo|kitkat|dark fantasy/i, '🍫'], [/milkshake|shake|milk|paal/i, '🥤'], [/salad/i, '🥗'],
+    [/tikka|chicken|pops|fingers/i, '🍗'], [/paneer|mushroom/i, '🧀'], [/parcel/i, '📦']
   ];
   const slug = (s) => s.toLowerCase().replace(/&/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const iconFor = (name, fallback) => {
@@ -193,14 +219,17 @@
   }
   const BASE_ITEMS = new Map(BASE.flatMap((c) => c.items).map((i) => [i.id, i]));
 
-  // Every product the cafe has ever sold from the built-in menu (plus two created in the live editor), with the price it last had there.
-  const LEGACY = new Map([...LEGACY_MENU, ...PREV_MENU].flatMap(([, icon, , , items]) => items.map(([name, price, diet, pinned]) => [pinned || slug(name), { id: pinned || slug(name), name, price, diet, icon: iconFor(name, icon) }])));
+  // Every product the cafe has ever sold from the built-in menus (plus two created in the live editor), with the price it last had there.
+  const LEGACY = new Map([...LEGACY_MENU, ...PREV_MENU].flatMap(([, icon, , , items]) => items.map(([name, price, diet, pinned]) => {
+    const id = pinned || slug(name);
+    return [id, { id, name, price, diet, icon: iconFor(name, icon) }];
+  })));
   [['chocolate-shake-2', 'Chocolate Shake', 169], ['test', 'Test', 1]].forEach(([id, name, price]) => LEGACY.set(id, { id, name, price, diet: 'v', icon: iconFor(name, '🍽️') }));
   const RETIRED = new Map([...LEGACY].filter(([id]) => !BASE_ITEMS.has(id)));
   // config/menu docs written before this version carry the old layout; they are reset to the built-in menu and only their price history is kept.
   const MENU_V = 3;
   // Just after the owner's last edit of the old layout, so older orders keep the price they were placed at.
-  const MENU_EPOCH = 1796634000000;
+  const MENU_EPOCH = 1795560000000;
 
   /* The owner's changes live in config/menu: price history (px: id -> ["ts:price", ...]), hidden items (hid), extra categories (cats)
      extra products (items) and deleted items (del). Built-in products and sections are edited through overrides (ov, cov); deleted sections
@@ -210,7 +239,7 @@
   const MENU = [];
   const HIDDEN = [];
   const GONE_CATS = [];
-  const MENU_MAX = { items: 300, cats: 24, catDocs: 60, hist: 12, price: 9999 };
+  const MENU_MAX = { items: 300, cats: 36, catDocs: 60, hist: 12, price: 9999 };
   const DIET_IDS = ['v', 'e', 'n'];
   let menuDoc = { v: MENU_V, ts: 0, px: {}, hid: [], del: [], cats: [], items: [], ov: {}, cov: {}, dcat: [], ord: [] };
   const menuId = (s) => typeof s === 'string' && /^[a-z0-9][a-z0-9-]{0,59}$/.test(s);
@@ -512,14 +541,16 @@
   const newEventId = () => `EV-${randomString(10)}`;
   const validEventId = (id) => typeof id === 'string' && /^EV-[A-Z0-9]{6,10}$/.test(id);
   const pad2 = (n) => String(n).padStart(2, '0');
-  const dateKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-  const parseDateKey = (s) => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, m - 1, d); };
+  const IST_MS = 330 * 60000;
+  // Business dates always use the cafe's day (Asia/Kolkata), even when an admin device travels or has a skew clock.
+  const dateKey = (d) => new Date(d.getTime() + IST_MS).toISOString().slice(0, 10);
+  const parseDateKey = (s) => new Date(`${s}T00:00:00+05:30`);
   const validDateKey = (s) => typeof s === 'string' && /^20\d\d-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(s) && dateKey(parseDateKey(s)) === s;
   // Today up to EVENT.DAYS ahead.
   const inEventWindow = (s) => {
     if (!validDateKey(s)) return false;
-    const t = new Date(now()); t.setHours(0, 0, 0, 0);
-    const days = Math.round((parseDateKey(s) - t) / 86400000);
+    const today = dateKey(new Date(now()));
+    const days = Math.round((parseDateKey(s) - parseDateKey(today)) / 86400000);
     return days >= 0 && days <= EVENT.DAYS;
   };
   const clock = (min) => { const h = Math.floor(min / 60) % 24; return `${h % 12 || 12}:${pad2(min % 60)} ${h < 12 ? 'AM' : 'PM'}`; };
@@ -792,13 +823,20 @@
     if (!order) throw new Error('Invalid order');
     const user = await ensureUser();
     const { db } = firebase();
-    const send = () => write(window.LH_FB.setDoc(window.LH_FB.doc(db, 'orders', order.id), { ...toDoc(order), uid: user.uid, at: window.LH_FB.serverTimestamp() }));
-    try { await send(); } catch (e) {
+    const send = () => window.LH_FB.setDoc(window.LH_FB.doc(db, 'orders', order.id), { ...toDoc(order), uid: user.uid, at: window.LH_FB.serverTimestamp() });
+    let acknowledged = false;
+    const submit = async () => {
+      const sent = send();
+      sent.then(() => { acknowledged = true; }, () => {});
+      await Promise.race([sent, new Promise((resolve) => setTimeout(resolve, 8000))]);
+    };
+    try { await submit(); } catch (e) {
       if (!(order.otp && e && e.code === 'permission-denied')) throw e;
       // Rules published before delivery codes existed refuse the extra field: place the order without a code (closed manually) rather than lose it.
       delete order.otp;
-      await send();
+      await submit();
     }
+    order.pending = !acknowledged;
     pushReport('order', order.id);
     return order;
   }
@@ -1251,6 +1289,12 @@
     };
     const MD = { includeMetadataChanges: true };
     let delay = 1000, timer = null, offs = [];
+    const backfilled = new Set();
+    const once = (key, fn) => {
+      if (backfilled.has(key)) return;
+      backfilled.add(key);
+      Promise.resolve().then(fn).catch((e) => console.warn(`LH ${key} backfill`, e && e.code ? e.code : e));
+    };
     const reattach = () => { timer = null; offs.splice(0).forEach((f) => { try { f(); } catch (x) { /* already closed */ } }); attach(); };
     // Listener errors (rules, network, sign-in not ready) are retried with backoff instead of staying down until a reload.
     const retry = (k, e) => {
@@ -1266,6 +1310,32 @@
     // A waiting retry is not left to its backoff once the device is back.
     wakers.push(() => { if (timer) { clearTimeout(timer); delay = 1000; reattach(); } });
     const synced = (k, snap) => { const ok = !snap.metadata.fromCache; mark(k, ok); if (ok) delay = 1000; };
+    // Live listeners keep only the newest page. Older records are backfilled once so history, analytics and reports never stop at the listener cap.
+    async function backfillOlder(col, field, afterDoc, apply) {
+      const FB = window.LH_FB;
+      let cursor = afterDoc;
+      for (;;) {
+        const snap = await FB.getDocs(FB.query(FB.collection(firebase().db, col), FB.orderBy(field, 'desc'), FB.startAfter(cursor), FB.limit(500)));
+        if (snap.empty) return;
+        snap.docs.forEach(apply);
+        cursor = snap.docs[snap.docs.length - 1];
+        if (snap.size < 500) return;
+      }
+    }
+    async function backfillWhere(col, field, op, value, apply) {
+      const FB = window.LH_FB;
+      let cursor = null;
+      for (;;) {
+        const parts = [FB.collection(firebase().db, col), FB.where(field, op, value), FB.orderBy(field, 'desc')];
+        if (cursor) parts.push(FB.startAfter(cursor));
+        parts.push(FB.limit(500));
+        const snap = await FB.getDocs(FB.query(...parts));
+        if (snap.empty) return;
+        snap.docs.forEach(apply);
+        cursor = snap.docs[snap.docs.length - 1];
+        if (snap.size < 500) return;
+      }
+    }
     async function attach() {
       try {
         const FB = window.LH_FB;
@@ -1304,10 +1374,15 @@
               const e = fromEventDoc({ ...ch.doc.data({ serverTimestamps: 'estimate' }), id: ch.doc.id });
               if (e) emit('event', e);
             });
+            if (snap.size) once('events', () => backfillOlder('events', 'at', snap.docs[snap.docs.length - 1], (doc) => {
+              const e = fromEventDoc({ ...doc.data({ serverTimestamps: 'estimate' }), id: doc.id });
+              if (e) emit('event', e);
+            }));
           }, (e) => retry('events', e)));
           offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'evstatus'), FB.orderBy('u', 'desc'), FB.limit(500)), MD, (snap) => {
             synced('evs', snap);
             snap.docChanges().forEach((ch) => { if (ch.type !== 'removed') emitEvStatus(ch.doc.id, ch.doc.data()); });
+            if (snap.size) once('evstatus', () => backfillOlder('evstatus', 'u', snap.docs[snap.docs.length - 1], (doc) => emitEvStatus(doc.id, doc.data())));
           }, (e) => retry('evs', e)));
           return;
         }
@@ -1323,10 +1398,15 @@
               const p = fromParkingDoc({ ...ch.doc.data({ serverTimestamps: 'estimate' }), id: ch.doc.id });
               if (p) emit('parking', p);
             });
+            if (snap.size) once('parking', () => backfillOlder('parking', 'at', snap.docs[snap.docs.length - 1], (doc) => {
+              const p = fromParkingDoc({ ...doc.data({ serverTimestamps: 'estimate' }), id: doc.id });
+              if (p) emit('parking', p);
+            }));
           }, (e) => retry('parking', e)));
           offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'pstatus'), FB.orderBy('u', 'desc'), FB.limit(500)), MD, (snap) => {
             synced('pstatus', snap);
             snap.docChanges().forEach((ch) => { if (ch.type !== 'removed') emitPkStatus(ch.doc.id, ch.doc.data()); });
+            if (snap.size) once('pstatus', () => backfillOlder('pstatus', 'u', snap.docs[snap.docs.length - 1], (doc) => emitPkStatus(doc.id, doc.data())));
           }, (e) => retry('pstatus', e)));
           offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'kids'), FB.orderBy('at', 'desc'), FB.limit(500)), MD, (snap) => {
             synced('kids', snap);
@@ -1336,10 +1416,15 @@
               const k = fromKidsDoc({ ...ch.doc.data({ serverTimestamps: 'estimate' }), id: ch.doc.id });
               if (k) emit('kids', k);
             });
+            if (snap.size) once('kids', () => backfillOlder('kids', 'at', snap.docs[snap.docs.length - 1], (doc) => {
+              const k = fromKidsDoc({ ...doc.data({ serverTimestamps: 'estimate' }), id: doc.id });
+              if (k) emit('kids', k);
+            }));
           }, (e) => retry('kids', e)));
           offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'kstatus'), FB.orderBy('u', 'desc'), FB.limit(500)), MD, (snap) => {
             synced('kstatus', snap);
             snap.docChanges().forEach((ch) => { if (ch.type !== 'removed') emitKdStatus(ch.doc.id, ch.doc.data()); });
+            if (snap.size) once('kstatus', () => backfillOlder('kstatus', 'u', snap.docs[snap.docs.length - 1], (doc) => emitKdStatus(doc.id, doc.data())));
           }, (e) => retry('kstatus', e)));
           return;
         }
@@ -1354,6 +1439,10 @@
               const f = fromFeedbackDoc({ ...ch.doc.data({ serverTimestamps: 'estimate' }), id: ch.doc.id });
               if (f) emit('feedback', f);
             });
+            if (snap.size) once('feedback', () => backfillOlder('feedback', 'at', snap.docs[snap.docs.length - 1], (doc) => {
+              const f = fromFeedbackDoc({ ...doc.data({ serverTimestamps: 'estimate' }), id: doc.id });
+              if (f) emit('feedback', f);
+            }));
           }, (e) => retry('fb', e)));
           return;
         }
@@ -1367,10 +1456,15 @@
             const o = fromDoc({ ...ch.doc.data({ serverTimestamps: 'estimate' }), id: ch.doc.id });
             if (o) emit('order', o);
           });
+          if (snap.size) once('orders', () => backfillOlder('orders', 'at', snap.docs[snap.docs.length - 1], (doc) => {
+            const o = fromDoc({ ...doc.data({ serverTimestamps: 'estimate' }), id: doc.id });
+            if (o) emit('order', o);
+          }));
         }, (e) => retry('orders', e)));
         offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'status'), FB.where('u', '>', now() - 3 * 86400000)), MD, (snap) => {
           synced('status', snap);
           snap.docChanges().forEach((ch) => { if (ch.type !== 'removed') emitStatus(ch.doc.id, ch.doc.data()); });
+          once('statuses', () => backfillWhere('status', 'u', '<=', now() - 3 * 86400000, (doc) => emitStatus(doc.id, doc.data())));
         }, (e) => retry('status', e)));
       } catch (e) { retry(name === 'ops' ? 'cfg' : name === 'feedback' ? 'fb' : name === 'events' ? 'events' : 'orders', e); }
     }

@@ -12,5 +12,5 @@ window.LH_FIREBASE = {
 // Background notifications (Web Push) through the OG Box relay Worker.
 window.LH_PUSH = {
   key: 'BPkTVPeHKwB4JQOiak03LYuCaFuuibGCxReUUaXYV7fM7QmnWHFxbELNnpCnzTi1NQ4TJ-gLnilVYRw1tBLOLz4',
-  url: '/relay'
+  url: 'https://ogbox.andrewvijaykumar123.workers.dev'
 };

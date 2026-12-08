@@ -1,7 +1,7 @@
-/* OG Box — motion runtime v2.1. The ONLY animation engine: one owner per element/property.
+/* OG Box — motion runtime v2.2. The ONLY animation engine: one owner per element/property.
    Springs, FLIP, particles, fly-to-target, reveal, count-up, number tween, scroll progress,
-   wipes, exits (hide), named sequences (celebrate / arrive / tab / cart-land), splash, tilt,
-   parallax, press. Reduced motion and the saved motion preference are honoured everywhere. */
+   wipes, exits (hide), gliders, named sequences (celebrate / arrive / tab / cart-land), splash,
+   tilt, parallax, press. Reduced motion and the saved motion preference are honoured everywhere. */
 (() => {
   'use strict';
   if (window.LHM && window.LHM.v === 2) return; // never initialise twice
@@ -87,21 +87,25 @@
      Code that re-opens the overlay mid-exit must clear el.dataset.ogHiding and cancel the element's
      animations; the pending finished callback then backs off, so the re-open wins. */
   M.hide = (el, done, o = {}) => {
-    // The forwards-filled exit must be dropped once hidden, or the next open stays at opacity 0 (invisible popup).
-    const run = () => { if (done) done(); if (el && el._hideAnim) { el._hideAnim.cancel(); el._hideAnim = null; } };
+    const run = () => { if (done) done(); };
     if (!el) { run(); return; }
     if (M.reduce || !el.isConnected || !el.animate) { delete el.dataset.ogHiding; run(); return; }
-    if (el.dataset.ogHiding === '1') { delete el.dataset.ogHiding; run(); return; } // a second close finishes now
+    if (el.dataset.ogHiding === '1') {
+      delete el.dataset.ogHiding;
+      el.getAnimations().forEach((anim) => { try { anim.cancel(); } catch (e) {} });
+      run();
+      return;
+    } // a second close finishes now
     el.dataset.ogHiding = '1';
     const a = el.animate(o.frames || [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(.6rem) scale(.965)' }], { duration: o.ms || 260, easing: o.ease || M.EXPO, fill: 'forwards' });
-    el._hideAnim = a;
     let called = false;
     a.finished.then(() => {
       if (called) return;
       called = true;
-      if (el.dataset.ogHiding !== '1') { if (el._hideAnim === a) { a.cancel(); el._hideAnim = null; } return; } // re-opened mid-exit: do not hide
+      if (el.dataset.ogHiding !== '1') return; // re-opened mid-exit: do not hide
       delete el.dataset.ogHiding;
       run();
+      try { a.cancel(); } catch (e) {}
     }, () => { /* cancelled by a re-open: the opener owns the element now */ });
   };
 
@@ -307,38 +311,63 @@
     draw();
   };
 
-  /* ---------- Tilt + spotlight: one pointer writer for --mx/--my/--rx/--ry ---------- */
+  /* ---------- Gliding spring pill: one ink bar for segmented filter controls (.diet / .seg) ---------- */
+  M.glider = (box, activeSel = 'button.on') => {
+    if (!box) return () => {};
+    let ink = $('.glider-ink', box);
+    if (!ink) { ink = document.createElement('i'); ink.className = 'glider-ink'; ink.setAttribute('aria-hidden', 'true'); box.appendChild(ink); }
+    box.classList.add('has-glider');
+    const move = () => {
+      const on = $(activeSel, box);
+      if (!on || !on.offsetWidth) { ink.classList.remove('on'); return; }
+      ink.classList.add('on');
+      ink.style.width = `${on.offsetWidth}px`;
+      ink.style.height = `${on.offsetHeight}px`;
+      ink.style.transform = `translate(${on.offsetLeft}px,${on.offsetTop}px)`;
+    };
+    if (M.own(box, 'glider')) {
+      let t = 0;
+      addEventListener('resize', () => { clearTimeout(t); t = setTimeout(move, 160); }, { passive: true });
+    }
+    requestAnimationFrame(move);
+    return move;
+  };
+
+  /* ---------- Tilt + spotlight: one pointer writer for .card, .sig and .kpi ---------- */
   M.tilt = () => {
     if (M.reduce || !fine.matches || !M.own(document.documentElement, 'tilt')) return;
     let cur = null;
+    const SEL = '.card,.sig,.kpi';
     document.addEventListener('pointermove', (e) => {
-      const card = e.target.closest && e.target.closest('.card');
-      if (card !== cur) {
+      const el = e.target.closest && e.target.closest(SEL);
+      if (el !== cur) {
         if (cur) { cur.style.removeProperty('--rx'); cur.style.removeProperty('--ry'); }
-        cur = card;
+        cur = el;
       }
-      if (!card) return;
-      const r = card.getBoundingClientRect();
-      card.style.setProperty('--mx', `${(e.clientX - r.left).toFixed(1)}px`);
-      card.style.setProperty('--my', `${(e.clientY - r.top).toFixed(1)}px`);
-      card.style.setProperty('--ry', `${(((e.clientX - r.left) / r.width - 0.5) * 7).toFixed(2)}deg`);
-      card.style.setProperty('--rx', `${(-((e.clientY - r.top) / r.height - 0.5) * 7).toFixed(2)}deg`);
+      if (!el) return;
+      const r = el.getBoundingClientRect();
+      el.style.setProperty('--mx', `${(e.clientX - r.left).toFixed(1)}px`);
+      el.style.setProperty('--my', `${(e.clientY - r.top).toFixed(1)}px`);
+      if (!el.classList.contains('kpi')) {
+        el.style.setProperty('--ry', `${(((e.clientX - r.left) / r.width - 0.5) * 7).toFixed(2)}deg`);
+        el.style.setProperty('--rx', `${(-((e.clientY - r.top) / r.height - 0.5) * 7).toFixed(2)}deg`);
+      }
     }, { passive: true });
     document.addEventListener('pointerout', (e) => {
-      const card = e.target.closest && e.target.closest('.card');
-      if (card && !card.contains(e.relatedTarget)) { card.style.removeProperty('--rx'); card.style.removeProperty('--ry'); }
+      const el = e.target.closest && e.target.closest(SEL);
+      if (el && !el.contains(e.relatedTarget)) { el.style.removeProperty('--rx'); el.style.removeProperty('--ry'); }
     }, { passive: true });
   };
 
-  /* ---------- Hero box: levitation parallax, one loop ---------- */
+  /* ---------- Hero box: levitation parallax + subtle 3D pointer tilt, one loop ---------- */
   M.parallax = () => {
     const box = $('.float-layer .ogbox3d');
     if (!box || M.reduce || !M.own(box, 'parallax')) return;
     let raf = 0, px = 0, py = 0;
     const draw = () => {
       raf = 0;
-      box.style.transform = `translate3d(${(px * 16).toFixed(1)}px,${(py * 12).toFixed(1)}px,0)`;
-      box.style.opacity = String(Math.max(0.35, 0.92 - window.scrollY / 900));
+      box.style.transform = `translate3d(${(px * 18).toFixed(1)}px,${(py * 14).toFixed(1)}px,0) rotateX(${(-py * 10).toFixed(2)}deg) rotateY(${(px * 12).toFixed(2)}deg)`;
+      box.style.opacity = String(Math.max(0.35, 0.96 - window.scrollY / 900));
     };
     addEventListener('pointermove', (e) => { px = e.clientX / innerWidth - 0.5; py = e.clientY / innerHeight - 0.5; if (!raf) raf = requestAnimationFrame(draw); }, { passive: true });
     addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(draw); }, { passive: true });
@@ -357,8 +386,6 @@
         { clipPath: [`circle(0 at ${cx}px ${cy}px)`, `circle(${r}px at ${cx}px ${cy}px)`] },
         { duration: 700, easing: 'cubic-bezier(.22,.8,.24,1)', pseudoElement: '::view-transition-new(root)' }
       )).catch(() => {});
-      if (t.finished && t.finished.catch) t.finished.catch(() => {});
-      if (t.updateCallbackDone && t.updateCallbackDone.catch) t.updateCallbackDone.catch(() => {});
       return t;
     }
     if (mutate) mutate();
@@ -375,6 +402,12 @@
     setTimeout(() => { if (seqs.get(el) === name) seqs.delete(el); }, 1400);
     if (name === 'cart-land') {
       M.play(el, [{ transform: 'scale(1)' }, { transform: 'scale(1.2,.84)', offset: 0.18 }, { transform: 'scale(.92,1.08)', offset: 0.42 }, { transform: 'scale(1.04,.97)', offset: 0.7 }, { transform: 'scale(1)' }], { duration: 700, easing: 'ease-out' });
+      const ring = document.createElement('span');
+      ring.className = 'og-ring-hit';
+      ring.setAttribute('aria-hidden', 'true');
+      if (getComputedStyle(el).position === 'static') el.style.position = 'relative';
+      el.appendChild(ring);
+      setTimeout(() => ring.remove(), 700);
       return M.splashAt(el); // a splash of droplets, straight from the logo
     }
     if (name === 'celebrate') {
@@ -436,7 +469,7 @@
     el.id = 'ogsplash';
     el.setAttribute('aria-hidden', 'true');
     el.innerHTML = '<div style="display:grid;place-items:center">' +
-      '<div class="ogbox3d" style="--s:96px"><div class="cube"><span class="f f1"></span><span class="f f2"></span><span class="f f3"></span><span class="f f4"></span><span class="f f5"></span><span class="f f6"></span></div><div class="ogbox-shadow"></div></div>' +
+      '<div class="ogbox3d" style="--s:96px"><div class="ogbox-orbit ogbox-orbit-a"><i></i></div><span class="ogbox-core"></span><div class="cube"><span class="f f1"></span><span class="f f2"></span><span class="f f3"></span><span class="f f4"></span><span class="f f5"></span><span class="f f6"></span></div><div class="ogbox-shadow"></div></div>' +
       '<div class="lbl">OG&nbsp;Box</div></div>';
     document.documentElement.appendChild(el);
     setTimeout(() => el.classList.add('hide'), 800);

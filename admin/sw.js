@@ -1,10 +1,13 @@
 // Offline support: the app shell is cached; live data stays with Firebase and its own offline cache.
 const CACHE = 'lh-shell-v17';
 const SHELL = [
-  './', 'index.html', 'tokens.css', 'fonts.css', 'styles.css', 'luxe.css', 'editorial.css', 'brand.css', 'fb-config.js', 'fb.js', 'core.js', 'map.js', 'map.css', 'mailtpl.js', 'invoicepdf.js', 'motion.js', 'box.js', 'app.js', 'pwa.js',
+  './', '404.html', 'index.html', 'tokens.css', 'fonts.css', 'styles.css', 'luxe.css', 'editorial.css', 'brand.css', 'components.css', 'fb-config.js', 'fb.js', 'core.js', 'map.js', 'map.css', 'mailtpl.js', 'motion.js', 'box.js', 'app.js', 'pwa.js',
   'manifest.webmanifest', 'assets/icon-192.png', 'assets/icon-512.png', 'assets/apple-touch-icon.png',
+  'assets/fonts/bricolage-normal-400-800.woff2', 'assets/fonts/grotesk-normal-300-700.woff2', 'assets/fonts/sora-normal-100-800.woff2',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
 ];
+// Large, feature-only scripts may be absent from one of the two apps; they must not hold up the shell install.
+const OPTIONAL = ['invoicepdf.js'];
 
 // Also cache the exact (cache-busted) URLs the current index.html asks for.
 async function shellUrls() {
@@ -22,7 +25,14 @@ async function shellUrls() {
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await Promise.allSettled((await shellUrls()).map((u) => cache.add(new Request(u, { cache: 'reload' }))));
+    const urls = await shellUrls();
+    const optional = new Set(OPTIONAL.map((p) => new URL(p, self.registration.scope).href));
+    const required = urls.filter((u) => !optional.has(u));
+    // One atomic shell install: a partial core cache must never activate as a "working" offline app.
+    await Promise.all(required.map((u) => cache.add(new Request(u, { cache: 'reload' }))));
+    await Promise.allSettled([...optional, new URL('invoicepdf.js', self.registration.scope).href]
+      .filter((u, i, a) => a.indexOf(u) === i)
+      .map((u) => cache.add(new Request(u, { cache: 'reload' }))));
     await self.skipWaiting();
   })());
 });
@@ -44,7 +54,7 @@ async function networkFirst(req) {
   try {
     // no-cache revalidates with the server; plain fetch() would reuse the browser's 10-minute GitHub Pages cache.
     const res = await withTimeout(fetch(req, { cache: 'no-cache' }), req.mode === 'navigate' ? 4000 : 8000);
-    if (res.status === 200) cache.put(req, res.clone());
+    if (res.status === 200) { try { await cache.put(req, res.clone()); } catch (e) { /* storage full or opaque */ } }
     return res;
   } catch (err) {
     const hit = await cache.match(req, { ignoreSearch: true })

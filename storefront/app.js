@@ -131,16 +131,45 @@
     const picks = [...ITEMS.values()].filter((i) => i.best && !i.hide);
     const box = $('#signature');
     box.hidden = picks.length < 3;
-    const row = $('#sigRow');
-    const card = (it, clone) => {
+    $('#sigRow').innerHTML = box.hidden ? '' : picks.map((it) => {
       const c = MENU.find((x) => x.id === it.cat);
-      return `<article class="sig" data-id="${it.id}" style="--h:${hueOf(it.cat)}"${clone ? ' aria-hidden="true"' : ''}><div class="sig-ico" aria-hidden="true">${it.icon}</div><h3>${esc(it.name)}</h3><p>${esc(it.desc || c.tagline)}</p><div class="sig-bot"><span class="price">${fmt(it.price)}</span><button class="add" data-sig="${it.id}"${clone ? ' tabindex="-1"' : ''}>Add</button></div></article>`;
-    };
-    // The track holds the cards twice so a CSS marquee can loop seamlessly (same technique as the ticker above).
-    const html = box.hidden ? '' : `<div class="sig-track" style="--sig-dur:${Math.max(20, picks.length * 5)}s">${picks.map((it) => card(it)).join('')}${picks.map((it) => card(it, true)).join('')}</div>`;
-    // Live menu updates rebuild this often; rewriting identical markup would restart the animation.
-    if (row.dataset.h !== html) { row.innerHTML = html; row.dataset.h = html; }
+      return `<article class="sig" data-id="${it.id}" style="--h:${hueOf(it.cat)}"><div class="sig-ico" aria-hidden="true">${it.icon}</div><h3>${esc(it.name)}</h3><p>${esc(it.desc || c.tagline)}</p><div class="sig-bot"><span class="price">${fmt(it.price)}</span><button class="add" data-sig="${it.id}">Add</button></div></article>`;
+    }).join('');
     picks.forEach((it) => updateCard(it.id));
+    startSigGlide();
+  }
+
+  let sigGlideRaf = 0, sigGlideBound = false, sigPauseUntil = 0, sigHovered = false;
+  function startSigGlide() {
+    cancelAnimationFrame(sigGlideRaf);
+    const row = $('#sigRow');
+    if (!row || reduceMotion || document.documentElement.getAttribute('data-motion') === 'off') {
+      if (row) row.style.scrollSnapType = '';
+      return;
+    }
+    if (!sigGlideBound) {
+      sigGlideBound = true;
+      row.addEventListener('pointerenter', () => { sigHovered = true; });
+      row.addEventListener('pointerleave', () => { sigHovered = false; sigPauseUntil = Date.now() + 600; });
+      ['pointerdown', 'touchstart', 'wheel', 'focusin'].forEach((ev) =>
+        row.addEventListener(ev, () => { sigPauseUntil = Date.now() + 1800; }, { passive: true })
+      );
+    }
+    row.style.scrollSnapType = 'none';
+    let pos = row.scrollLeft, dir = 1, last = 0;
+    const step = (t) => {
+      sigGlideRaf = requestAnimationFrame(step);
+      if (!row.isConnected || sigHovered || Date.now() < sigPauseUntil || document.hidden) { last = t; pos = row.scrollLeft; return; }
+      const max = row.scrollWidth - row.clientWidth;
+      if (max <= 2) { last = t; return; }
+      const dt = last ? Math.min(48, t - last) : 16;
+      last = t;
+      pos += dir * (dt * 0.032);
+      if (pos >= max) { pos = max; dir = -1; }
+      else if (pos <= 0) { pos = 0; dir = 1; }
+      row.scrollLeft = pos;
+    };
+    sigGlideRaf = requestAnimationFrame(step);
   }
 
   function buildMenu() {
@@ -203,16 +232,18 @@
   }
 
   $('#search').addEventListener('input', (e) => { filters.q = e.target.value; applyFilters(); });
+  const moveDietInk = LHM.glider($('.diet'));
   $('.diet').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-diet]');
     if (!b) return;
     filters.diet = b.dataset.diet;
     $$('.diet button').forEach((x) => x.classList.toggle('on', x === b));
+    moveDietInk();
     applyFilters();
   });
   $('#chips').addEventListener('click', (e) => {
     const chip = e.target.closest('.chip');
-    if (chip) { document.getElementById(`cat-${chip.dataset.cat}`).scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' }); moveChipInk(); }
+    if (chip) { $$('#chips .chip').forEach((c) => c.classList.toggle('on', c === chip)); document.getElementById(`cat-${chip.dataset.cat}`).scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' }); moveChipInk(); }
   });
 
   /* ---------- Category ink: one gold bar that glides under the active chip ---------- */
@@ -377,7 +408,7 @@
         <div class="field" id="fPhone"><label for="coPhone">Mobile number</label><input id="coPhone" inputmode="tel" maxlength="14" autocomplete="tel" value="${esc(profile.p)}" placeholder="10-digit number"><div class="msg"></div></div>
         <div class="field" id="fEmail"><label for="coEmail">Email (optional)</label><input id="coEmail" type="email" inputmode="email" maxlength="80" autocomplete="email" value="${esc(profile.em || '')}" placeholder="you@example.com"><div class="msg"></div><small class="hint">We email you a confirmation when your order is accepted and your invoice when it is complete.</small></div>
         <div class="field"><label>Service</label><div class="seg three" id="svcSeg"><button type="button" data-v="dine" class="${service === 'dine' ? 'on' : ''}">🍽️ Dine-in</button><button type="button" data-v="take" class="${service === 'take' ? 'on' : ''}">🥡 Takeaway</button><button type="button" data-v="deliver" class="${service === 'deliver' ? 'on' : ''}">🛵 Delivery</button></div></div>
-        <div class="field" id="fTable" ${service === 'dine' ? '' : 'hidden'}><label for="coTable">Table number (optional)</label><select id="coTable"><option value="">Select a table</option><optgroup label="G tables">${[1, 2, 3, 4, 5].map((n) => `<option>G${n}</option>`).join('')}</optgroup><optgroup label="F tables">${Array.from({ length: 15 }, (_, n) => `<option>F${n + 1}</option>`).join('')}</optgroup></select></div>
+        <div class="field" id="fTable" ${service === 'dine' ? '' : 'hidden'}><label for="coTable">Table number (optional)</label><input id="coTable" maxlength="8" placeholder="e.g. 4"></div>
         <div id="fDeliver" ${service === 'deliver' ? '' : 'hidden'}>
           <div class="geo-box" id="geoBox" role="status" aria-live="polite"></div>
           <div id="delivMore">
@@ -544,7 +575,9 @@
     if (id === 'ordersDrawer') { renderOrders(); $('#ordersDot').hidden = true; }
     if (id === 'eventsDrawer') { if (!evOn()) evView = 'mine'; renderEvents(); $('#eventsDot').hidden = true; }
     if (id === 'perksDrawer') { renderPerks(); $('#perksDot').hidden = true; }
-    LHM.stagger($$('.drawer-body > *, .drawer > footer', d), [{ transform: 'translateX(2.5rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: 110, gap: 55, max: 8, spring: 'snap' });
+    const targets = $$('.drawer-body > *, .drawer > footer', d);
+    targets.forEach((el) => el.getAnimations().forEach((a) => a.cancel()));
+    LHM.stagger(targets, [{ transform: 'translateY(.5rem)', opacity: 0 }, { transform: 'none', opacity: 1 }], { delay: 0, gap: 40, max: 8, spring: 'snap' });
     setTimeout(() => { const f = $('button, input', d); if (f) f.focus(); }, 80);
   }
   function closeDrawers(silent) {
@@ -581,7 +614,8 @@
   /* ---------- Modal ---------- */
   function openModal(html) {
     const m = $('#modal');
-    if (m.dataset.ogHiding) { delete m.dataset.ogHiding; m.getAnimations({ subtree: true }).forEach((a) => a.cancel()); }
+    delete m.dataset.ogHiding;
+    m.getAnimations({ subtree: true }).forEach((a) => a.cancel());
     $('#modalCard').innerHTML = html;
     m.hidden = false;
     document.body.style.overflow = 'hidden';
@@ -590,6 +624,7 @@
   // Closing plays a short reverse of the enter, then hides (re-opening mid-exit wins).
   function closeModal() {
     const m = $('#modal');
+    rate = null;
     if (m.hidden || m.dataset.ogHiding) return;
     LHM.hide(m, () => { m.hidden = true; if (!$('.drawer.open')) document.body.style.overflow = ''; }, { frames: [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.98) translateY(.5rem)' }], ms: 220 });
   }
@@ -702,8 +737,12 @@
     const pay = o.pay === 'upi'
       ? `<div class="upi-box"><small>Pay to this phone number</small><b id="upiPhone">${esc(UPI.phone)}</b><button type="button" class="btn primary" id="copyUpi">Copy number</button></div>`
       : `<div class="pay-note">${o.svc === 'deliver' ? `Please keep <b>${fmt(o.total)}</b> in cash ready for the delivery partner.` : 'Please pay at the counter when you collect or finish your meal.'}</div>`;
-    openModal(`<div class="lhm-seal" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7.5 7.5L37 20"/></svg></div><h2 id="modalTitle">Order placed 🎉</h2>
-      <p style="color:var(--muted)">Your order ID is <span class="oid">${esc(o.id)}</span>. Keep this page open to see live status.${o.svc === 'deliver' ? ' When your order is out for delivery you can follow it live on the map.' : ''}</p>
+    const title = o.pending ? 'Order queued on this device' : 'Order placed 🎉';
+    const lead = o.pending
+      ? `Your order ID is <span class="oid">${esc(o.id)}</span>. It will be sent to the kitchen automatically when your connection returns.`
+      : `Your order ID is <span class="oid">${esc(o.id)}</span>. Keep this page open to see live status.${o.svc === 'deliver' ? ' When your order is out for delivery you can follow it live on the map.' : ''}`;
+    openModal(`<div class="lhm-seal" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7.5 7.5L37 20"/></svg></div><h2 id="modalTitle">${title}</h2>
+      <p style="color:var(--muted)">${lead}</p>
       ${cancelBox(o, true)}
       ${otpBox(o)}
       ${pay}
@@ -847,14 +886,15 @@
     return { r, km, min: LH.etaMin(km), age: Math.max(0, Date.now() - r.lts) };
   };
   const shownStatus = new Map();
+  let lastOrdersHtml = '';
   function renderOrders() {
     const body = $('#ordersBody');
+    let nextHtml;
     if (!orders.length) {
-      body.innerHTML = '<div class="empty-cart"><span class="big">🧾</span><h3>No orders yet</h3><p>Orders you place on this device appear here with live tracking.</p></div>';
-      return;
-    }
-    const finished = orders.some((o) => o.status === 'completed' || o.status === 'rejected');
-    body.innerHTML = orders.map((o) => {
+      nextHtml = '<div class="empty-cart"><span class="big">🧾</span><h3>No orders yet</h3><p>Orders you place on this device appear here with live tracking.</p></div>';
+    } else {
+      const finished = orders.some((o) => o.status === 'completed' || o.status === 'rejected');
+      nextHtml = orders.map((o) => {
       const st = STATUS[o.status] || STATUS.pending;
       const flow = o.svc === 'deliver' ? FLOW_DELIVERY : FLOW;
       const step = Math.max(0, flow.indexOf(o.status));
@@ -881,7 +921,13 @@
         ${['completed', 'rejected'].includes(o.status) ? `<button class="btn ghost" style="margin-top:10px;width:100%" data-again="${esc(o.id)}">🔁 Order again</button>` : ''}
         ${o.status === 'rejected' ? '' : `<button class="btn ghost" style="margin-top:10px;width:100%" data-invoice="${esc(o.id)}">🧾 Download invoice (PDF)</button>`}
       </article>`;
-    }).join('') + (finished ? '<button class="btn ghost" style="width:100%" id="clearDone">Clear finished orders</button>' : '');
+      }).join('') + (finished ? '<button class="btn ghost" style="width:100%" id="clearDone">Clear finished orders</button>' : '');
+    }
+    if (nextHtml !== lastOrdersHtml) {
+      lastOrdersHtml = nextHtml;
+      body.innerHTML = nextHtml;
+    }
+    if (!orders.length) return;
     cxSync();
     // A live status change lands with a small pop and a tap, once per change, while the drawer is open.
     const openNow = $('#ordersDrawer').classList.contains('open');
@@ -938,8 +984,8 @@
     openModal(`<h2 id="modalTitle">How was your order?</h2>
       <p style="color:var(--muted)">Order <span class="oid">${esc(o.id)}</span>. Your feedback helps us serve you better.</p>
       <div class="rate-block"><h3>Our service</h3><small>Ordering, speed and staff</small>${starRow('sr', 'Service rating', 0)}</div>
-      <div class="rate-block"><h3>The food and drinks</h3><small>Rate what you had (optional)</small>
-        ${lines.map(([id]) => `<div class="rate-item"><span>${ITEMS.get(id).icon} ${esc(ITEMS.get(id).name)}</span>${starRow(`it:${id}`, `Rating for ${ITEMS.get(id).name}`, 0)}</div>`).join('')}</div>
+      ${lines.length ? `<div class="rate-block"><h3>The food and drinks</h3><small>Rate what you had (optional)</small>
+        ${lines.map(([id]) => `<div class="rate-item"><span>${ITEMS.get(id).icon} ${esc(ITEMS.get(id).name)}</span>${starRow(`it:${id}`, `Rating for ${ITEMS.get(id).name}`, 0)}</div>`).join('')}</div>` : ''}
       <div class="field"><label for="fbText">Comments (optional)</label><textarea id="fbText" rows="3" maxlength="300" placeholder="Tell us what you liked or what we can improve"></textarea></div>
       <div class="msg rate-msg" id="fbMsg" role="alert"></div>
       <div class="row-btns"><button class="btn primary" id="fbSend">Send feedback</button><button class="btn ghost" data-modal-close>Not now</button></div>`);
@@ -1064,7 +1110,8 @@
     trackId = id; userMoved = false;
     trackFocus = document.activeElement;
     const tv = $('#trackView');
-    if (tv.dataset.ogHiding) { delete tv.dataset.ogHiding; tv.getAnimations({ subtree: true }).forEach((a) => a.cancel()); }
+    delete tv.dataset.ogHiding;
+    tv.getAnimations({ subtree: true }).forEach((a) => a.cancel());
     tv.hidden = false;
     document.body.style.overflow = 'hidden';
     $('#tvTitle').textContent = `Order ${o.id}`;
@@ -1114,10 +1161,10 @@
   saveEvents();
   let lastEvent = 0;
   let evView = 'book';
-  const addDays = (n) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() + n); return LH.dateKey(d); };
+  const addDays = (n) => LH.dateKey(new Date(Date.now() + n * 86400000));
   const evForm = { ty: 'bday', d: addDays(1), st: 18 * 60, h: 3, g: 10, dec: false, nt: '', n: undefined, p: '' };
   const evOn = () => LH.getEvCfg().on;
-  const evDay = (s) => LH.parseDateKey(s).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const evDay = (s) => LH.parseDateKey(s).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
   const evWhen = (e) => `${evDay(e.d)} · ${LH.eventRange(e.st, e.h)}`;
   const hrs = (h) => `${h} hour${h === 1 ? '' : 's'}`;
   const maxHours = (st) => Math.min(EV.MAX_H, Math.floor((EV.CLOSE - st) / 60));
@@ -1654,7 +1701,6 @@
     if (changed) {
       toast(`Order ${id}: ${LH.statusLabel(o, s, r)}${s === 'ready' ? (o.svc === 'deliver' ? ' - packed and about to leave!' : ' - come and get it!') : s === 'out' ? ` 🛵 - track it live in My orders${o.otp ? `. Your delivery code is ${o.otp}` : ''}` : s === 'completed' && !o.fb ? ' - how was it? Rate it in My orders' : ''}`, s === 'rejected' ? 'bad' : 'ok');
       if (s === 'ready' && o.svc !== 'deliver') confetti();
-      if (s === 'completed' && !o.fb) setTimeout(() => { if ($('#modal').hidden) openRate(o); }, 1500); // never replace a dialog the customer is using
       // Steam rising off the tracker while the kitchen is cooking: the logo's other motif.
       if (s === 'cooking') { const t = document.querySelector('#trackView .tracker') || document.getElementById('ordersDrawer'); if (t) LHM.steamAt(t); }
       if (!$('#ordersDrawer').classList.contains('open')) $('#ordersDot').hidden = false;
@@ -1763,8 +1809,14 @@
   }
 
   function setupHero() {
-    const emojis = ['🍔', '🥟', '🌯', '🍟', '🍗', '☕', '🥤', '🍢', '🥗', '🍳', '🍫', '🥭'];
-    $('#floaters').innerHTML = emojis.map((e, i) => `<span style="--x:${(i * 83) % 96}%;--y:${(i * 37 + 8) % 80}%;--s:${28 + (i % 4) * 14}px;--d:${4 + (i % 5)}s;--b:${i % 3 ? 0 : '2px'}">${e}</span>`).join('');
+    // 8 balanced orbital positions framing the 3D centerpiece without obscuring it.
+    const orbit = [
+      ['🍔', 8, 12, 34, 4.6, '0px'], ['☕', 78, 10, 32, 5.2, '0px'],
+      ['🌯', 84, 52, 30, 6.0, '0px'], ['🍟', 6, 62, 32, 5.4, '0px'],
+      ['🥟', 22, 82, 26, 6.4, '0.8px'], ['🥭', 70, 78, 28, 4.8, '0px'],
+      ['🍫', 14, 36, 24, 7.0, '1px'], ['🥗', 82, 30, 24, 6.6, '1px']
+    ];
+    $('#floaters').innerHTML = orbit.map(([e, x, y, s, d, b]) => `<span style="--x:${x}%;--y:${y}%;--s:${s}px;--d:${d}s;--b:${b}">${e}</span>`).join('');
     buildMarquee();
     syncMenuText();
     // Real counts are known now: re-run the one number animation with live values.

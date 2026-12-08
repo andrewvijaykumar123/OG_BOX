@@ -1,6 +1,6 @@
 /* Colours, fonts and the premium look live in luxe.css. */
 *{box-sizing:border-box;margin:0;padding:0}
-html{scroll-padding-top:calc(var(--topbar-h,4rem) + var(--chips-h,3.6rem) + .5rem);-webkit-text-size-adjust:100%;text-size-adjust:100%;scrollbar-gutter:stable}
+html{scroll-padding-top:calc(var(--topbar-h,4rem) + var(--chips-h,3.6rem) + 1.75rem);-webkit-text-size-adjust:100%;text-size-adjust:100%;scrollbar-gutter:stable}
 @media (min-width:1600px){html{font-size:112.5%}}
 @media (min-width:1920px){html{font-size:125%}}
 @media (min-width:2560px){html{font-size:150%}}
@@ -62,7 +62,8 @@ h1 em{font-style:italic;background:linear-gradient(100deg,var(--accent),var(--ac
 .stats b{font-family:var(--serif);font-size:clamp(1.7rem,4vw,2.4rem);color:var(--accent)}
 .stats span{font-size:.8rem;color:var(--muted);text-transform:uppercase;letter-spacing:.1em}
 .float-layer{position:absolute;top:0;right:0;bottom:0;left:0;pointer-events:none}
-.float-layer span{position:absolute;font-size:var(--s);opacity:.5;filter:blur(var(--b,0));animation:floaty var(--d) ease-in-out infinite alternate;left:var(--x);top:var(--y)}
+.float-layer>span{position:absolute;display:grid;place-items:center;width:calc(var(--s) * 1.4);height:calc(var(--s) * 1.4);border-radius:50%;font-size:calc(var(--s) * .68);line-height:1;opacity:.82;background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.16),rgba(255,106,61,.08) 60%,transparent 100%),var(--glass);border:1px solid var(--line2);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 .75rem 1.75rem rgba(0,0,0,.22);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);filter:blur(var(--b,0));animation:floaty var(--d) ease-in-out infinite alternate;left:var(--x);top:var(--y);will-change:transform}
+[data-theme=light] .float-layer>span{background:radial-gradient(circle at 30% 25%,rgba(255,255,255,.92),rgba(255,122,26,.08) 70%,transparent),rgba(255,255,255,.76);box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 .6rem 1.4rem rgba(20,18,28,.1)}
 @keyframes floaty{from{transform:translateY(0) rotate(-8deg)}to{transform:translateY(-2.25rem) rotate(10deg)}}
 
 .reveal{opacity:0;transform:translateY(1.625rem);transition:opacity .8s cubic-bezier(.2,.7,.2,1),transform .8s cubic-bezier(.2,.7,.2,1)}
@@ -91,7 +92,7 @@ h1 em{font-style:italic;background:linear-gradient(100deg,var(--accent),var(--ac
 .chip{flex:none;display:flex;align-items:center;gap:0.4375rem;padding:0.5625rem 0.9375rem;border-radius:6.1875rem;border:1px solid var(--line);background:var(--card);font-weight:600;font-size:.86rem;white-space:nowrap;transition:.2s}
 .chip:hover{transform:translateY(-2px)}
 .chip.on{background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--on-gold);border-color:transparent}
-.chip small{opacity:.65}
+.chip small{opacity:1;font-weight:500}
 
 .cat{margin-top:2.125rem}
 .cat-head{display:flex;align-items:center;gap:1rem;margin-bottom:1.125rem}
@@ -174,7 +175,7 @@ h1 em{font-style:italic;background:linear-gradient(100deg,var(--accent),var(--ac
 .badge{padding:0.25rem 0.6875rem;border-radius:6.1875rem;font-size:.74rem;font-weight:800;color:#111}
 .items-list{color:var(--muted);font-size:.86rem;margin:0.375rem 0 0.625rem}
 .tracker{display:flex;margin:1rem 0 0.375rem;position:relative}
-.tracker .st{flex:1;text-align:center;font-size:.68rem;font-weight:700;color:var(--muted);position:relative}
+.tracker .st{flex:1;min-width:0;padding-inline:2px;text-align:center;font-size:.68rem;font-weight:700;line-height:1.25;color:var(--muted);position:relative}
 .tracker .st i{display:grid;place-items:center;width:1.75rem;height:1.75rem;border-radius:50%;margin:0 auto 0.375rem;background:var(--bg2);border:2px solid var(--line);font-style:normal;position:relative;z-index:1;transition:.4s}
 .tracker .st::before{content:"";position:absolute;top:0.8125rem;left:-50%;width:100%;height:0.1875rem;background:var(--line)}
 .tracker .st:first-child::before{display:none}
@@ -280,7 +281,7 @@ h1 em{font-style:italic;background:linear-gradient(100deg,var(--accent),var(--ac
   .seg button{min-height:2.75rem}.back{padding:.5rem 0}
 }
 @media (min-width:1600px){:focus-visible{outline-width:3px;outline-offset:3px}}
-@media (prefers-reduced-motion:reduce){*:not(.aurora *):not(.float-layer *):not(.marquee *):not(.sig-track):not(.brand-mark):not(.live-pill *):not(h1 em),*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.reveal{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*:not(.aurora *):not(.float-layer *):not(.marquee *):not(.brand-mark):not(.live-pill *):not(h1 em),*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.reveal{opacity:1;transform:none}}
 
 /* Delivery code shown to the customer */
 .otp-box{margin:0.75rem 0;padding:0.75rem 0.875rem;border-radius:0.875rem;border:1px dashed var(--accent);background:rgba(255,106,61,.1);text-align:center}
@@ -293,15 +294,16 @@ h1 em{font-style:italic;background:linear-gradient(100deg,var(--accent),var(--ac
 @media print{body>*:not(#printArea){display:none!important}#printArea{display:block!important;width:auto;max-width:46rem;margin:0 auto;color:#000;background:#fff;font-family:"Segoe UI",Arial,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}@page{margin:12mm}}
 
 /* Customer feedback: star ratings */
-.stars{display:flex;align-items:center;gap:0.125rem;margin-top:0.25rem}
+.stars{display:flex;flex-wrap:wrap;align-items:center;gap:0.125rem;row-gap:0.25rem;margin-top:0.25rem}
 .stars button{min-width:2.75rem;min-height:2.75rem;padding:0 0.25rem;font-size:1.9rem;line-height:1;color:var(--muted);opacity:.5;transition:color .15s,opacity .15s,transform .15s}
-.stars button:hover,.stars button.on{color:var(--accent);opacity:1}
+.stars button.on{color:var(--accent);opacity:1}
+@media (hover:hover){.stars button:hover,.stars button:has(~ button:hover){color:var(--accent);opacity:1}}
 .stars button.on{transform:scale(1.06)}
 .star-word{margin-left:0.5rem;font-size:.8rem;font-weight:700;color:var(--muted)}
 .rate-block{margin:1rem 0}
 .rate-block h3{font-size:1rem}
 .rate-block small{color:var(--muted);font-size:.78rem}
-.rate-item{padding:0.5rem 0;border-top:1px solid var(--line)}
+.rate-item{display:flex;flex-direction:column;gap:0.35rem;padding:0.625rem 0;border-top:1px solid var(--line)}
 .rate-item>span{font-weight:600;font-size:.9rem}
 .rate-item .stars{margin-top:0}
 .rate-item .stars button{min-width:2.5rem;min-height:2.5rem;font-size:1.5rem}
@@ -398,13 +400,13 @@ h1 em{font-style:italic;background:linear-gradient(100deg,var(--accent),var(--ac
 @keyframes pknIn{from{opacity:0;transform:translateY(-.5rem) scale(.96)}to{opacity:1;transform:none}}
 @keyframes pknOut{to{opacity:0;transform:translateY(-.4rem)}}
 .pk-nudge{position:fixed;top:calc(env(safe-area-inset-top,0px) + 5rem);right:.75rem;z-index:45;display:flex;align-items:center;gap:.5rem;max-width:min(21rem,86vw);padding:.55rem .8rem;border:1px solid var(--line2);border-radius:var(--r-sm,10px);background:var(--bg2,var(--bg));color:var(--text);font:inherit;font-size:.82rem;line-height:1.3;text-align:left;box-shadow:0 1rem 2rem rgba(0,0,0,.35);cursor:pointer;animation:pknIn .5s var(--ease,ease) both}
-.pk-nudge b{color:var(--accent)}
+.pk-nudge b{color:var(--accent-ink)}
 .pk-nudge.out{animation:pknOut .3s ease both}
 @media (prefers-reduced-motion: reduce){.icon-btn.perk-attn::after,.icon-btn.perk-attn .ic,.amen li,.amen li::before,.pk-nudge,.icon-btn.bump{animation:none!important}}
 [data-motion="off"] .icon-btn.perk-attn::after,[data-motion="off"] .icon-btn.perk-attn .ic,[data-motion="off"] .amen li,[data-motion="off"] .amen li::before{animation:none!important}
 
 /* ---------- Category ink: one gold bar glides under the active chip (vertical in the rail) ---------- */
-#chips{position:relative}
+/* .chips is already position:sticky (creates containing block for .chip-ink) */
 .chip-ink{position:absolute;left:0;top:0;width:0;height:2px;opacity:0;pointer-events:none;border-radius:2px;background:var(--accent);box-shadow:0 0 10px rgba(255,106,61,.55);will-change:transform;transition:transform .7s var(--spring,cubic-bezier(.3,1.35,.5,1)),width .7s var(--spring,cubic-bezier(.3,1.35,.5,1)),height .7s var(--spring,cubic-bezier(.3,1.35,.5,1)),opacity .25s}
 .chip-ink.on{opacity:1}
 @media (min-width:1280px){.chip-ink{box-shadow:none}}
