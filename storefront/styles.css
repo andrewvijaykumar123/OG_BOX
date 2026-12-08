@@ -281,7 +281,7 @@ h1 em{font-style:italic;background:linear-gradient(100deg,var(--accent),var(--ac
   .seg button{min-height:2.75rem}.back{padding:.5rem 0}
 }
 @media (min-width:1600px){:focus-visible{outline-width:3px;outline-offset:3px}}
-@media (prefers-reduced-motion:reduce){*:not(.aurora *):not(.float-layer *):not(.marquee *):not(.brand-mark):not(.live-pill *):not(h1 em),*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.reveal{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*:not(.aurora *):not(.float-layer *):not(.marquee *):not(.sig-track):not(.brand-mark):not(.live-pill *):not(h1 em),*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.reveal{opacity:1;transform:none}}
 
 /* Delivery code shown to the customer */
 .otp-box{margin:0.75rem 0;padding:0.75rem 0.875rem;border-radius:0.875rem;border:1px dashed var(--accent);background:rgba(255,106,61,.1);text-align:center}

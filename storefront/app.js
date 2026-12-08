@@ -131,45 +131,16 @@
     const picks = [...ITEMS.values()].filter((i) => i.best && !i.hide);
     const box = $('#signature');
     box.hidden = picks.length < 3;
-    $('#sigRow').innerHTML = box.hidden ? '' : picks.map((it) => {
-      const c = MENU.find((x) => x.id === it.cat);
-      return `<article class="sig" data-id="${it.id}" style="--h:${hueOf(it.cat)}"><div class="sig-ico" aria-hidden="true">${it.icon}</div><h3>${esc(it.name)}</h3><p>${esc(it.desc || c.tagline)}</p><div class="sig-bot"><span class="price">${fmt(it.price)}</span><button class="add" data-sig="${it.id}">Add</button></div></article>`;
-    }).join('');
-    picks.forEach((it) => updateCard(it.id));
-    startSigGlide();
-  }
-
-  let sigGlideRaf = 0, sigGlideBound = false, sigPauseUntil = 0, sigHovered = false;
-  function startSigGlide() {
-    cancelAnimationFrame(sigGlideRaf);
     const row = $('#sigRow');
-    if (!row || reduceMotion || document.documentElement.getAttribute('data-motion') === 'off') {
-      if (row) row.style.scrollSnapType = '';
-      return;
-    }
-    if (!sigGlideBound) {
-      sigGlideBound = true;
-      row.addEventListener('pointerenter', () => { sigHovered = true; });
-      row.addEventListener('pointerleave', () => { sigHovered = false; sigPauseUntil = Date.now() + 600; });
-      ['pointerdown', 'touchstart', 'wheel', 'focusin'].forEach((ev) =>
-        row.addEventListener(ev, () => { sigPauseUntil = Date.now() + 1800; }, { passive: true })
-      );
-    }
-    row.style.scrollSnapType = 'none';
-    let pos = row.scrollLeft, dir = 1, last = 0;
-    const step = (t) => {
-      sigGlideRaf = requestAnimationFrame(step);
-      if (!row.isConnected || sigHovered || Date.now() < sigPauseUntil || document.hidden) { last = t; pos = row.scrollLeft; return; }
-      const max = row.scrollWidth - row.clientWidth;
-      if (max <= 2) { last = t; return; }
-      const dt = last ? Math.min(48, t - last) : 16;
-      last = t;
-      pos += dir * (dt * 0.032);
-      if (pos >= max) { pos = max; dir = -1; }
-      else if (pos <= 0) { pos = 0; dir = 1; }
-      row.scrollLeft = pos;
+    const card = (it, clone) => {
+      const c = MENU.find((x) => x.id === it.cat);
+      return `<article class="sig" data-id="${it.id}" style="--h:${hueOf(it.cat)}"${clone ? ' aria-hidden="true"' : ''}><div class="sig-ico" aria-hidden="true">${it.icon}</div><h3>${esc(it.name)}</h3><p>${esc(it.desc || c.tagline)}</p><div class="sig-bot"><span class="price">${fmt(it.price)}</span><button class="add" data-sig="${it.id}"${clone ? ' tabindex="-1"' : ''}>Add</button></div></article>`;
     };
-    sigGlideRaf = requestAnimationFrame(step);
+    // The track holds the cards twice so a CSS marquee can loop seamlessly (same technique as the ticker above).
+    const html = box.hidden ? '' : `<div class="sig-track" style="--sig-dur:${Math.max(20, picks.length * 5)}s">${picks.map((it) => card(it)).join('')}${picks.map((it) => card(it, true)).join('')}</div>`;
+    // Live menu updates rebuild this often; rewriting identical markup would restart the animation.
+    if (row.dataset.h !== html) { row.innerHTML = html; row.dataset.h = html; }
+    picks.forEach((it) => updateCard(it.id));
   }
 
   function buildMenu() {

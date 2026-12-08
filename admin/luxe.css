@@ -755,3 +755,15 @@ html[data-motion="off"] .kpi::before,
 html[data-motion="off"] .og-ring-hit{animation:none!important}
 html[data-motion="off"] .glider-ink{transition:none!important}
 
+
+/* touch targets and very narrow phones (320px, foldable covers) */
+.brand{min-width:44px}
+@media (max-width:340px){.topbar{flex-wrap:wrap}.top-actions{flex:1 1 100%;justify-content:space-between;gap:2px;flex-wrap:wrap}.live-pill>span,.cart-btn>span{display:none}.icon-btn{flex:none;min-width:44px}.pk-nudge{top:calc(env(safe-area-inset-top,0px) + 8.5rem)}}
+
+/* Signatures: CSS marquee (cards are duplicated in the track), paused on hover/focus; keeps moving when decorative motion is off */
+.sig-row{overflow:hidden;scroll-snap-type:none}
+.sig-track{display:flex;gap:1.1rem;width:max-content;animation:sigScroll var(--sig-dur,30s) linear infinite}
+.sig-track .sig{flex:0 0 min(17rem,78vw)}
+.sig-row:hover .sig-track,.sig-row:focus-within .sig-track{animation-play-state:paused}
+@keyframes sigScroll{to{transform:translateX(calc(-50% - .55rem))}}
+[data-motion=off] .sig-track{animation-duration:var(--sig-dur,30s)!important;animation-iteration-count:infinite!important}

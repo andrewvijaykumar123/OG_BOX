@@ -1660,7 +1660,8 @@
     // title rise + content stagger are the fallback where the API is missing or motion is off.
     if (changed && document.startViewTransition && !LHM.reduce && document.visibilityState === 'visible') {
       const t = document.startViewTransition(swap);
-      if (t && t.updateCallbackDone && t.updateCallbackDone.catch) t.updateCallbackDone.catch(() => { /* swap failures must not surface as unhandled rejections */ });
+      // A newer transition skips this one; every promise it exposes then rejects and must be swallowed.
+      if (t) ['updateCallbackDone', 'ready', 'finished'].forEach((k) => { if (t[k] && t[k].catch) t[k].catch(() => {}); });
       return;
     }
     swap();
