@@ -314,7 +314,7 @@ function report() {
       statuses: s.statuses,
       sloMs: sloFor(name),
     };
-    if (name !== 'vu.error' && s.n >= 5 && p95 > sloFor(name)) fails.push(`${name} p95 ${p95} ms > ${sloFor(name)} ms`);
+    if (!DRY && name !== 'vu.error' && s.n >= 5 && p95 > sloFor(name)) fails.push(`${name} p95 ${p95} ms > ${sloFor(name)} ms`);
   }
   const errPct = n ? (err / n) * 100 : 0;
   if (errPct > 1) fails.push(`error rate ${errPct.toFixed(2)}% > 1%`);
