@@ -642,3 +642,11 @@ html[data-motion="off"] .sheet::backdrop{transition:none}
 
 /* very narrow phones (320px, foldable covers): the top bar wraps instead of shrinking tap targets */
 @media (max-width:340px){.topbar{flex-wrap:wrap}.top-actions{flex:1 1 100%;justify-content:space-between;gap:2px}.live-pill>span,.cart-btn>span{display:none}.icon-btn{flex:none;min-width:44px}.top-actions{flex-wrap:wrap}.pk-nudge{top:calc(env(safe-area-inset-top,0px) + 8.5rem)}}
+
+/* Signatures: CSS marquee (cards are duplicated in the track), paused on hover/focus */
+.sig-row{overflow:hidden;scroll-snap-type:none}
+.sig-track{display:flex;gap:1.1rem;width:max-content;animation:sigScroll var(--sig-dur,30s) linear infinite}
+.sig-track .sig{flex:0 0 min(17rem,78vw)}
+.sig-row:hover .sig-track,.sig-row:focus-within .sig-track{animation-play-state:paused}
+@keyframes sigScroll{to{transform:translateX(calc(-50% - .55rem))}}
+@media (prefers-reduced-motion:reduce){.sig-row{overflow-x:auto}.sig-track{animation:none}}

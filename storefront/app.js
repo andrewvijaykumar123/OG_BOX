@@ -132,32 +132,15 @@
     const box = $('#signature');
     box.hidden = picks.length < 3;
     const row = $('#sigRow');
-    const html = box.hidden ? '' : picks.map((it) => {
+    const card = (it, clone) => {
       const c = MENU.find((x) => x.id === it.cat);
-      return `<article class="sig" data-id="${it.id}" style="--h:${hueOf(it.cat)}"><div class="sig-ico" aria-hidden="true">${it.icon}</div><h3>${esc(it.name)}</h3><p>${esc(it.desc || c.tagline)}</p><div class="sig-bot"><span class="price">${fmt(it.price)}</span><button class="add" data-sig="${it.id}">Add</button></div></article>`;
-    }).join('');
-    // Live menu updates rebuild this often; rewriting identical cards would snap the carousel back to the start.
-    if (row.dataset.h !== html) { const x = row.scrollLeft; row.innerHTML = html; row.dataset.h = html; row.scrollLeft = x; }
+      return `<article class="sig" data-id="${it.id}" style="--h:${hueOf(it.cat)}"${clone ? ' aria-hidden="true"' : ''}><div class="sig-ico" aria-hidden="true">${it.icon}</div><h3>${esc(it.name)}</h3><p>${esc(it.desc || c.tagline)}</p><div class="sig-bot"><span class="price">${fmt(it.price)}</span><button class="add" data-sig="${it.id}"${clone ? ' tabindex="-1"' : ''}>Add</button></div></article>`;
+    };
+    // The track holds the cards twice so a CSS marquee can loop seamlessly (same technique as the ticker above).
+    const html = box.hidden ? '' : `<div class="sig-track" style="--sig-dur:${Math.max(20, picks.length * 5)}s">${picks.map((it) => card(it)).join('')}${picks.map((it) => card(it, true)).join('')}</div>`;
+    // Live menu updates rebuild this often; rewriting identical markup would restart the animation.
+    if (row.dataset.h !== html) { row.innerHTML = html; row.dataset.h = html; }
     picks.forEach((it) => updateCard(it.id));
-  }
-
-  // Signatures advance one card at a time; a touch or focus pauses it for a few seconds.
-  {
-    const row = $('#sigRow');
-    let hold = 0;
-    const pause = () => { hold = Date.now() + 5000; };
-    ['pointerdown', 'focusin', 'touchstart'].forEach((ev) => row.addEventListener(ev, pause, { passive: true }));
-    setInterval(() => {
-      const cards = row.children;
-      if (document.hidden || cards.length < 2 || Date.now() < hold || row.scrollWidth <= row.clientWidth + 4) return;
-      const r = row.getBoundingClientRect();
-      if (r.bottom < 0 || r.top > innerHeight) return;
-      const atEnd = row.scrollLeft + row.clientWidth >= row.scrollWidth - 4;
-      const next = atEnd ? 0 : (Array.from(cards).find((c) => c.offsetLeft - cards[0].offsetLeft > row.scrollLeft + 4) || cards[0]).offsetLeft - cards[0].offsetLeft;
-      row.dataset.auto = '1';
-      row.scrollTo({ left: next, behavior: LHM.reduce ? 'auto' : 'smooth' });
-      setTimeout(() => { delete row.dataset.auto; }, 900);
-    }, 2800);
   }
 
   function buildMenu() {
