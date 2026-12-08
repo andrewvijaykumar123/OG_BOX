@@ -9,7 +9,8 @@ service cloud.firestore {
         && request.auth.token.firebase.sign_in_provider == 'password'
         && request.auth.token.get('email', '').lower() in [
           'andrewvijaykumar123@gmail.com',
-          'ssdimmanuel@gmail.com'
+          'ssdimmanuel@gmail.com',
+          'ogadmin@ogbox.invalid'
         ];
     }
 

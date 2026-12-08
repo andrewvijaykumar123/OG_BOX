@@ -16,4 +16,4 @@ ZOHO_HOST = "cpaas.zoho.in"
 ZOHO_FROM = "noreply@cornerstonetech.co.in"
 # Admin console accounts allowed to send email and dispatch workflows. Must match isAdmin() in
 # firestore.rules (lowercase). The first address is the owner (daily report + board wipe).
-ADMIN_EMAILS = "andrewvijaykumar123@gmail.com,ssdimmanuel@gmail.com"
+ADMIN_EMAILS = "andrewvijaykumar123@gmail.com,ssdimmanuel@gmail.com,ogadmin@ogbox.invalid"
