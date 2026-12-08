@@ -10,7 +10,7 @@
   const BRAND = '#ff6a3d';
   const IST_MS = 330 * 60000;
   /* Printed on every invoice. There is no GST on the bill today; change TAX_NOTE if that changes. */
-  const CAFE = { name: "OG Box", phone: '9876543210', map: 'https://maps.app.goo.gl/OG-BOX-PLACEHOLDER', mapLabel: 'maps.app.goo.gl/OG-BOX-PLACEHOLDER' };
+  const CAFE = { name: "OG Box", phone: '9876543210', place: 'OG BOX Cafe', map: 'https://maps.app.goo.gl/36px4sbtBqw1UN1F6', mapLabel: 'maps.app.goo.gl/36px4sbtBqw1UN1F6' };
   const TAX_NOTE = 'Not applicable';
 
   function shell(LH, title, inner, preheader) {
@@ -85,7 +85,7 @@ ${preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">
     return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-family:Segoe UI,Arial,sans-serif;color:#1f2937;border-collapse:collapse">
 <tr><td style="padding:0 0 14px;border-bottom:3px solid ${BRAND}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
 <td valign="top"><div style="font-size:22px;font-weight:800;color:${BRAND}">${e(CAFE.name)}</div>
-<div style="font-size:12px;color:#4b5563;line-height:1.6;margin-top:4px">Phone: ${e(CAFE.phone)}<br>Google Maps: <a href="${e(CAFE.map)}" style="color:#4b5563">${e(CAFE.mapLabel)}</a></div></td>
+<div style="font-size:12px;color:#4b5563;line-height:1.6;margin-top:4px">Phone: ${e(CAFE.phone)}<br>Location: ${e(CAFE.place)}<br>Google Maps: <a href="${e(CAFE.map)}" style="color:#4b5563">${e(CAFE.mapLabel)}</a></div></td>
 <td valign="top" align="right"><div style="font-size:24px;font-weight:800;letter-spacing:.08em;color:#1f2937">INVOICE</div>
 <div style="display:inline-block;margin-top:6px;padding:3px 10px;border:1.5px solid ${status[1]};border-radius:4px;font-size:11px;font-weight:700;letter-spacing:.06em;color:${status[1]}">${status[0]}</div></td></tr></table></td></tr>
 <tr><td style="padding:14px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
@@ -102,7 +102,7 @@ ${preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">
     const del = o.svc === 'deliver';
     const fee = del ? (o.fee || 0) : 0;
     const lines = o.it.map(([id, q], i) => `${i + 1}. ${LH.ITEMS.get(id).name}  ${q} x ${LH.fmt(LH.unit(o, id))} = ${LH.fmt(LH.unit(o, id) * q)}`);
-    return [`INVOICE - ${CAFE.name}`, `Phone: ${CAFE.phone}`, `Google Maps: ${CAFE.map}`, '',
+    return [`INVOICE - ${CAFE.name}`, `Phone: ${CAFE.phone}`, `Location: ${CAFE.place}`, `Google Maps: ${CAFE.map}`, '',
       `Invoice no: ${o.id}`, `Date: ${invoiceDate(o.ts)}`, `Billed to: ${o.n}, ${o.p}`, del ? `Delivery address: ${o.addr}` : where(o), `Payment: ${payMethod(o)} (${ctx.paid ? 'paid' : 'payment due'})`, '',
       ...lines, '', `Subtotal  ${LH.fmt(o.total - fee)}`, ...(del ? [`Delivery charge  ${o.fee ? LH.fmt(o.fee) : 'Free'}`] : []), `GST: ${TAX_NOTE}`, `TOTAL  ${LH.fmt(o.total)}`, rupeesInWords(o.total), ''].join('\n');
   }

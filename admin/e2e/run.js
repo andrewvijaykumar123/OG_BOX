@@ -555,7 +555,7 @@ async function until(fn, ms = 8000, step = 60) {
     await stubPrint(A);
     await card(A, o.id).locator('[data-act="invoice"]').click();
     let html = await A.page.evaluate(() => window.__inv);
-    check('admin invoice shows cafe name, phone and map link', invHas(html, "OG Box", '9876543210', 'https://maps.app.goo.gl/OG-BOX-PLACEHOLDER'));
+    check('admin invoice shows cafe name, phone and map link', invHas(html, "OG Box", '9876543210', 'https://maps.app.goo.gl/36px4sbtBqw1UN1F6'));
     check('invoice shows number, customer and total', invHas(html, 'INVOICE', o.id, 'Meera', LH.fmt(db.docs.get(`orders/${o.id}`).total)));
     check('invoice states there is no GST', invHas(html, 'GST', 'Not applicable'));
     check('open order invoice is marked due', html.includes('PAYMENT DUE'));

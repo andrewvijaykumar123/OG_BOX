@@ -260,7 +260,7 @@ const send = async (m) => { outbox.push(m); };
   assert.strictEqual(tpl.rupeesInWords(123456), 'One Lakh Twenty Three Thousand Four Hundred Fifty Six Rupees Only');
   const inv = lib.toOrder(LH, 'LH-AAAAAA', doc('LH-AAAAAA'), T0);
   const ih = tpl.invoiceHtml(LH, inv, { paid: true });
-  for (const s of ["OG Box".replace("'", '&#39;'), '9876543210', 'https://maps.app.goo.gl/OG-BOX-PLACEHOLDER', 'INVOICE', 'GST', 'Not applicable', 'PAID', 'LH-AAAAAA', 'Amount in words']) {
+  for (const s of ["OG Box".replace("'", '&#39;'), '9876543210', 'https://maps.app.goo.gl/36px4sbtBqw1UN1F6', 'INVOICE', 'GST', 'Not applicable', 'PAID', 'LH-AAAAAA', 'Amount in words']) {
     assert.ok(ih.includes(s) || ih.includes(s.replace('&#39;', "'")), `invoice html has ${s}`);
   }
   assert.ok(ih.includes(LH.fmt(inv.total)), 'invoice shows the total');

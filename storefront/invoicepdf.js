@@ -56,14 +56,15 @@
     // Header
     text(cafe.name, M, y + 22, 24, { weight: 800, color: BRAND });
     text(`Phone: ${cafe.phone}`, M, y + 46, 12.5, { color: '#4b5563' });
-    text(`Google Maps: ${cafe.mapLabel}`, M, y + 64, 12.5, { color: '#4b5563' });
+    text(`Location: ${cafe.place}`, M, y + 64, 12.5, { color: '#4b5563' });
+    text(`Google Maps: ${cafe.mapLabel}`, M, y + 82, 12.5, { color: '#4b5563' });
     text('INVOICE', W - M, y + 24, 26, { weight: 800, align: 'right' });
     font(11.5, 700);
     const bw = g.measureText(status[0]).width + 22;
     g.strokeStyle = status[1]; g.lineWidth = 1.5;
     g.strokeRect(W - M - bw, y + 36, bw, 24);
     text(status[0], W - M - bw / 2, y + 52, 11.5, { weight: 700, color: status[1], align: 'center' });
-    y += 82;
+    y += 100;
     rule(y, 3, BRAND);
     y += 22;
 
