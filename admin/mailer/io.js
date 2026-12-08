@@ -42,12 +42,17 @@ function transport() {
   const viaGmail = (msg) => t.sendMail({ from: `"${SHOP}" <${SENDER}>`, replyTo: SENDER, ...msg });
   const viaZoho = async ({ to, subject, text, html }) => {
     const key = process.env.ZOHO_API_KEY.trim();
-    const res = await fetch(`https://${process.env.ZOHO_HOST || 'cpaas.zoho.in'}/v1.1/email`, {
-      method: 'POST',
-      signal: AbortSignal.timeout(15000),
-      headers: { Authorization: /^Zoho-enczapikey /.test(key) ? key : `Zoho-enczapikey ${key}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ from: { address: process.env.ZOHO_FROM, name: SHOP }, to: [{ email_address: { address: to } }], reply_to: [{ address: SENDER }], subject, textbody: text, htmlbody: html })
-    });
+    const hosts = [...new Set([process.env.ZOHO_HOST || 'cpaas.zoho.in', 'api.zeptomail.in', 'cpaas.zoho.in'])];
+    let res;
+    for (const host of hosts) {
+      res = await fetch(`https://${host}/v1.1/email`, {
+        method: 'POST',
+        signal: AbortSignal.timeout(15000),
+        headers: { Authorization: /^Zoho-enczapikey /.test(key) ? key : `Zoho-enczapikey ${key}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ from: { address: process.env.ZOHO_FROM, name: SHOP }, to: [{ email_address: { address: to } }], reply_to: [{ address: SENDER }], subject, textbody: text, htmlbody: html })
+      });
+      if (res.ok || ![401, 403, 404].includes(res.status)) break;
+    }
     if (!res.ok) throw Object.assign(new Error(`Zoho ${res.status}`), { code: `zoho-${res.status}` });
   };
   if (!zoho) return viaGmail;

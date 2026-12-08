@@ -473,13 +473,14 @@
     }, 600);
   }
 
-  /* Instant emails: the relay sends through Gmail in a few seconds, as soon as an order arrives or changes status.
+  /* Instant emails: the relay sends through ZeptoMail (Gmail only as a fallback) in a few seconds, as soon as an order arrives or changes status.
      If the relay cannot (not set up, rules not published, offline) the scheduled GitHub mailer picks the email up instead. */
   const MAIL_FRESH_MS = 10 * 60 * 1000;
   const mailSent = store.get('mailSent', {});
   const mailBusy = new Set();
   let mailOffUntil = 0;
   let mailMode = 'unknown'; // unknown | instant | fallback
+  let mailVia = '';
   const saveMailSent = () => {
     const ids = Object.keys(mailSent);
     if (ids.length > 400) ids.slice(0, ids.length - 400).forEach((id) => delete mailSent[id]);
@@ -496,7 +497,7 @@
         headers: { Authorization: `Bearer ${await u.getIdToken()}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ to, subject: msg.subject, text: msg.text, html: msg.html })
       });
-      return { ok: r.status === 204, status: r.status, detail: r.status === 204 ? '' : (await r.text()).slice(0, 160) };
+      return { ok: r.status === 204, status: r.status, via: r.headers.get('X-Mail-Via') || '', why: r.headers.get('X-Mail-Why') || '', detail: r.status === 204 ? '' : (await r.text()).slice(0, 160) };
     } catch (e) { return { ok: false, status: 0, detail: 'network or timeout' }; } finally { clearTimeout(timer); }
   }
   const setMailMode = (m, why) => { mailMode = m; mailErr = why || ''; if (typeof renderMail === 'function' && $('#mailState')) renderMail(); };
@@ -534,6 +535,7 @@
           break;
         }
         done[key] = Date.now(); saveMailSent();
+        mailVia = res.via === 'gmail' ? `sent through Gmail because ZeptoMail failed: ${res.why}` : '';
         setMailMode('instant');
         LH.publishAdmin({ k: 'mail', id, key }).catch(() => {});
       }
@@ -546,7 +548,7 @@
   window.__lhMail = { mailOrder, get sent() { return mailSent; } };
   function renderMail() {
     const on = !!MAIL_RELAY || !!store.get('ghToken', '');
-    $('#mailState').textContent = mailMode === 'instant' ? 'Instant emails are on: customers get them within seconds.'
+    $('#mailState').textContent = mailMode === 'instant' ? `Instant emails are on: customers get them within seconds.${mailVia ? ` Last one ${mailVia}.` : ''}`
       : mailMode === 'fallback' ? `Instant sending is not available${mailErr ? ` (${mailErr})` : ''}, so emails go out through GitHub within about a minute.`
         : on ? 'Instant emails are on for this device.' : 'Instant emails are off. Emails go out within about 15 minutes.';
     $('#ghClear').hidden = !on || !!MAIL_RELAY; $('#mailNow').hidden = !on; $('#reportNow').hidden = !on;

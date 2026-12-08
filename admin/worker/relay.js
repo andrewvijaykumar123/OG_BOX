@@ -173,20 +173,28 @@ function allowSend(now = Date.now(), to = '') {
   return true;
 }
 
+/* ZeptoMail keys belong to one host (api.zeptomail.<region> or cpaas.zoho.<region>); a key/host mismatch answers 401/403/404, so try the next. */
 async function zohoSend(env, { to, subject, text, html }) {
   const key = String(env.ZOHO_API_KEY).trim();
-  const res = await fetch(`https://${env.ZOHO_HOST || 'cpaas.zoho.in'}/v1.1/email`, {
-    method: 'POST',
-    signal: AbortSignal.timeout(15000),
-    headers: { Authorization: /^Zoho-enczapikey /.test(key) ? key : `Zoho-enczapikey ${key}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({
-      from: { address: env.ZOHO_FROM, name: SHOP },
-      to: [{ email_address: { address: to } }],
-      reply_to: [{ address: SENDER }],
-      subject, textbody: text, htmlbody: html
-    })
-  });
-  if (!res.ok) throw new Error(`Zoho ${res.status} ${(await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 150)}`);
+  const hosts = [...new Set([env.ZOHO_HOST || 'cpaas.zoho.in', 'api.zeptomail.in', 'cpaas.zoho.in'])];
+  let err = '';
+  for (const host of hosts) {
+    const res = await fetch(`https://${host}/v1.1/email`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(15000),
+      headers: { Authorization: /^Zoho-enczapikey /.test(key) ? key : `Zoho-enczapikey ${key}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        from: { address: env.ZOHO_FROM, name: SHOP },
+        to: [{ email_address: { address: to } }],
+        reply_to: [{ address: SENDER }],
+        subject, textbody: text, htmlbody: html
+      })
+    });
+    if (res.ok) return;
+    err = `Zoho ${host} ${res.status} ${(await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 150)}`;
+    if (![401, 403, 404].includes(res.status)) break;
+  }
+  throw new Error(err);
 }
 
 async function handleSend(body, env, open) {
@@ -201,14 +209,17 @@ async function handleSend(body, env, open) {
   if (!allowSend(Date.now(), to)) return [429, 'Too many emails, slow down'];
   const viaGmail = () => smtpSend({ open, user: env.GMAIL_USER || SENDER, pass: String(env.GMAIL_APP_PASSWORD).replace(/\s+/g, ''), to, subject, text, html });
   try {
+    let via = zoho ? 'zeptomail' : 'gmail', why = '';
     if (zoho) {
       // A rejected key, unverified sender domain or Zoho outage must not stop mail when Gmail is also configured.
       try { await zohoSend(env, { to, subject, text, html }); } catch (e) {
         if (!env.GMAIL_APP_PASSWORD) throw e;
+        via = 'gmail'; why = String(e && e.message).slice(0, 160);
+        console.warn('ZeptoMail failed, sent via Gmail:', why);
         await viaGmail();
       }
     } else await viaGmail();
-    return [204, null];
+    return [204, null, { via, why }];
   } catch (e) {
     return [502, String(e && e.message || 'SMTP error').slice(0, 200)];
   }
@@ -456,8 +467,9 @@ const worker = {
     }
 
     if (path === '/send') {
-      const [status, text] = await handleSend(body, env, () => connect({ hostname: SMTP_HOST, port: SMTP_PORT }, { secureTransport: 'on', allowHalfOpen: false }));
-      return reply(status, text);
+      const [status, text, how] = await handleSend(body, env, () => connect({ hostname: SMTP_HOST, port: SMTP_PORT }, { secureTransport: 'on', allowHalfOpen: false }));
+      if (!how) return reply(status, text);
+      return new Response(null, { status, headers: { ...cors, 'X-Mail-Via': how.via, 'X-Mail-Why': how.why.replace(/[^\x20-\x7E]/g, ' '), 'Access-Control-Expose-Headers': 'X-Mail-Via, X-Mail-Why' } });
     }
 
     if (!WORKFLOWS.includes(body.workflow)) return reply(400, 'Unknown workflow');
