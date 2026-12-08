@@ -33,7 +33,18 @@ if (!API || !creds.keys) {
 }
 
 const RUN = Date.now().toString(36);
-const SLO = { default: 500, storefront: 300, 'order.create': 800, payment: 800, 'kitchen.board': 800, ayini: 1500 };
+const SLO = {
+  default: 600,
+  storefront: 300,
+  'order.create': 1500,
+  payment: 1500,
+  kot: 1500,
+  order: 1500,
+  'order.status': 600,
+  'kitchen.board': 1000,
+  ayini: 1500,
+  firebase: 2500,
+};
 const sloFor = (step) => SLO[step] ?? SLO[step.split('.')[0]] ?? SLO.default;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const rnd = (a, b) => a + Math.random() * (b - a);

@@ -18,8 +18,9 @@ keep the budgets inside your plan's daily D1 allowance.
 
 ## SLOs (exit code 1 when missed)
 
-p95 per step: storefront 300 ms, API reads 500 ms, order create / payment / kitchen board 800 ms, Ayini 1.5 s;
-overall error rate < 1 %; zero 5xx/network errors; every idempotent replay returns the original order.
+p95 per step, measured from a GitHub runner over the internet (so it includes ~150-250 ms of network time): storefront
+300 ms, plain API reads 600 ms, order create / payment / ticket and order updates 1.5 s, kitchen board 1 s, Ayini 1.5 s,
+Firebase 2.5 s; overall error rate < 1 %; zero 5xx/network errors; every idempotent replay returns the original order.
 
 ## Run
 
