@@ -179,6 +179,22 @@ guest, security, insights, api, extras).
 | 9 | Accounting export reconciles | `insights.test.js` |
 | 10 | AI evidence and no unapproved action | `insights.test.js` |
 
+## Ayini (multi-brand console)
+
+Added after the matrix above. Code in `platform/src/console/`, site in `ayini/`, guide in [AYINI.md](AYINI.md).
+
+| Item | Status | Evidence |
+| --- | --- | --- |
+| Tenant registry, onboarding, suspend/reactivate (blocks tenant sessions, login and API keys) | DONE | `console.test.js` |
+| Super-admin sign-in: salted PBKDF2 secret, TOTP option, lock-out, idle/absolute sessions, step-up confirmation, hash-chained audit | DONE | `console.test.js` |
+| Daily rollups from order/refund events; equal to `Analytics.sales` | DONE | `console.test.js` |
+| Portfolio, brand, branch, compare insights; health score; 14-day outlook; heat map; mixes | DONE | `console.test.js` (demo portfolio) |
+| Anomaly alerts, templated narrative, plans and usage, CSV export | DONE | `console.test.js` |
+| Demo portfolio (4 brands, 15 branches, 400 days) and removal script | DONE | `scripts/seed-demo.js` |
+| OG Box Firestore bridge (`admin/mailer/ayini-sync.js`) and validated ingest endpoint | DONE (live run BLOCKED: needs the Firebase service account and deployed Worker) | `admin/mailer/ayini-test.js`, `console.test.js` |
+| Ayini UI: login, overview, brands, brand, branch, compare, alerts, plans, audit, settings, wizard, command palette | DONE | `tests/ayini/smoke.mjs` (8 screens x 3 viewports x 2 themes, axe WCAG 2.1 A/AA, no console errors) |
+| Deploy to Cloudflare (`ayini-1q7.pages.dev`, secrets, migration) | BLOCKED: no Cloudflare credentials here; `deploy-ayini.ps1` does it in one run | |
+
 ## Blocked (exact reason)
 
 - Cloudflare D1 creation, `wrangler deploy`, cron and secrets: no Cloudflare API token in this environment (account id was provided; ids are not enough).

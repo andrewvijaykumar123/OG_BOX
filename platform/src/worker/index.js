@@ -1,6 +1,7 @@
 import { D1Db } from '../kernel/db.js';
 import { createPlatform } from '../platform.js';
 import { createApi } from '../api/router.js';
+import { createConsoleApi } from '../console/api.js';
 import { createProvider } from '../pay/providers.js';
 import { WhatsAppCloudProvider } from '../engage/notifications.js';
 import { HttpBridgePrinter } from '../ops/print.js';
@@ -44,17 +45,27 @@ export function build(env, extra = /** @type {any} */ ({})) {
     },
     printers: bridge.url ? { default: new HttpBridgePrinter(bridge) } : {},
     forecaster: env.FORECAST_URL ? new HttpForecaster({ url: env.FORECAST_URL, token: env.FORECAST_TOKEN }) : undefined,
+    consoleAdmin: jsonEnv(env, 'CONSOLE_ADMIN').u ? jsonEnv(env, 'CONSOLE_ADMIN') : null,
     ...extra,
   });
+  const origins = (env.ALLOWED_ORIGINS ?? '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
   const api = createApi(platform, {
-    allowedOrigins: (env.ALLOWED_ORIGINS ?? '')
-      .split(',')
-      .map((o) => o.trim())
-      .filter(Boolean),
+    allowedOrigins: origins,
     logger: (line) => console.log(JSON.stringify(line)),
     onError: (e, info) => console.error(JSON.stringify({ level: 'error', ...info, error: String(e?.message ?? e) })),
   });
-  return { platform, api };
+  const consoleApi = createConsoleApi(platform, {
+    allowedOrigins: origins,
+    ingestKey: env.INGEST_KEY,
+    logger: (line) => console.log(JSON.stringify({ app: 'ayini', ...line })),
+  });
+  return {
+    platform,
+    api: (req) => (new URL(req.url).pathname.startsWith('/v1/console/') ? consoleApi(req) : api(req)),
+  };
 }
 
 function instance(env) {

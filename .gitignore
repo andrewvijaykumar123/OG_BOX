@@ -37,3 +37,6 @@ tests/reports/layout/
 platform/dist/
 platform/demo.sqlite
 platform/.dev.vars
+platform/demo.sql
+platform/console-admin.json
+platform/*.secret.json

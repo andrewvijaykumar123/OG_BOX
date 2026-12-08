@@ -34,6 +34,11 @@ import { Accounting } from './integrations/accounting.js';
 import { Webhooks } from './integrations/webhooks.js';
 import { Privacy } from './privacy/dpdp.js';
 import { Assistant } from './intelligence/assistant.js';
+import { Tenants } from './console/tenants.js';
+import { ConsoleAuth } from './console/auth.js';
+import { Rollups } from './console/rollups.js';
+import { Insights } from './console/insights.js';
+import { Anomalies } from './console/anomaly.js';
 
 /**
  * Composition root. Every service receives its collaborators explicitly; nothing is a global singleton, so
@@ -43,7 +48,8 @@ import { Assistant } from './intelligence/assistant.js';
  *   providers?: (tenantId: string, name: string) => Promise<any>, printers?: Record<string, any>,
  *   whatsapp?: (tenantId: string) => Promise<any>, reviewTemplate?: string, sessionSecret: string, firebaseProjectId?: string,
  *   jwks?: () => Promise<{ keys: any[] }>, verifyIdToken?: (token: string) => Promise<{ uid: string, email: string }>,
- *   forecaster?: { name: string, forecast: Function }, fetch?: typeof fetch, planner?: { plan: Function } }} cfg
+ *   forecaster?: { name: string, forecast: Function }, fetch?: typeof fetch, planner?: { plan: Function },
+ *   consoleAdmin?: { u: string, salt: string, hash: string, iter?: number, totp?: string } | null }} cfg
  */
 export function createPlatform(cfg) {
   const now = cfg.now ?? Date.now;
@@ -106,7 +112,9 @@ export function createPlatform(cfg) {
   const limiter = new RateLimiter(cfg.db, now);
   const mfa = new TotpMfa(repo, vault, now);
   const jwks = cfg.jwks ?? googleJwks(undefined, now);
+  const tenantGate = (tenantId) => p.tenants.gate(tenantId);
   const auth = new Auth(repo, {
+    tenantGate,
     sessionSecret: cfg.sessionSecret,
     limiter,
     mfa,
@@ -114,7 +122,7 @@ export function createPlatform(cfg) {
     verifyIdToken:
       cfg.verifyIdToken ?? ((t) => verifyFirebaseIdToken(t, { projectId: cfg.firebaseProjectId, jwks, now: now() })),
   });
-  const apiKeys = new ApiKeys(repo, now);
+  const apiKeys = new ApiKeys(repo, now, tenantGate);
   const analytics = new Analytics(repo, stock);
   const planning = new Planning(repo, recipes, stock, { forecaster: cfg.forecaster });
   const accounting = new Accounting(repo);
@@ -187,5 +195,13 @@ export function createPlatform(cfg) {
     privacy,
     assistant,
   };
+  p.tenants = new Tenants(p, (action, target, detail) =>
+    p.console.audit(p.tenants.actor ?? 'console', action, target, detail),
+  );
+  p.console = new ConsoleAuth(cfg.db, limiter, now, cfg.consoleAdmin ?? null);
+  p.rollups = new Rollups(p);
+  p.insights = new Insights(p);
+  p.anomalies = new Anomalies(p);
+  p.rollups.attach(bus);
   return p;
 }

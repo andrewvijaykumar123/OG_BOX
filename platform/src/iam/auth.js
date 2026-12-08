@@ -88,7 +88,7 @@ export const MFA_ROLES = ['owner', 'manager', 'accountant'];
 export class Auth {
   /**
    * @param {import('../kernel/repo.js').Repo} repo
-   * @param {{ sessionSecret: string, limiter: import('../kernel/ratelimit.js').RateLimiter, mfa: import('./mfa.js').TotpMfa, verifyIdToken: (t: string) => Promise<{ uid: string, email: string }>, now?: () => number, mfaRoles?: string[] }} deps
+   * @param {{ tenantGate?: (tenantId: string) => Promise<void>, sessionSecret: string, limiter: import('../kernel/ratelimit.js').RateLimiter, mfa: import('./mfa.js').TotpMfa, verifyIdToken: (t: string) => Promise<{ uid: string, email: string }>, now?: () => number, mfaRoles?: string[] }} deps
    */
   constructor(repo, deps) {
     this.repo = repo;
@@ -106,6 +106,7 @@ export class Auth {
    */
   async login(tenantId, idToken, { deviceId, userAgent = '', ip = '', mfaCode } = /** @type {any} */ ({})) {
     await this.d.limiter.hit(`login:ip:${tenantId}:${ip}`, 30, 600);
+    await this.d.tenantGate?.(tenantId);
     const who = await this.d.verifyIdToken(idToken);
     const sys = systemCtx(tenantId, this.now);
     const lockKey = `login:acct:${tenantId}:${who.email}`;
@@ -174,6 +175,7 @@ export class Auth {
     const [tenantId, sid, exp, sig] = parts;
     if (!safeEqual(await this.#sign(`${tenantId}.${sid}.${exp}`), sig) || Number(exp) < this.now())
       throw unauthorized('Session expired');
+    await this.d.tenantGate?.(tenantId);
     const sys = systemCtx(tenantId, this.now);
     const session = await this.repo.get(sys, 'session', sid);
     if (!session || session.data.status !== 'active') throw unauthorized('Session revoked');
@@ -257,10 +259,11 @@ export class Auth {
 
 /** API keys scoped by tenant, outlets and permissions. The secret is shown once and only its hash is stored. */
 export class ApiKeys {
-  /** @param {import('../kernel/repo.js').Repo} repo @param {() => number} [now] */
-  constructor(repo, now = Date.now) {
+  /** @param {import('../kernel/repo.js').Repo} repo @param {() => number} [now] @param {(tenantId: string) => Promise<void>} [gate] */
+  constructor(repo, now = Date.now, gate = undefined) {
     this.repo = repo;
     this.now = now;
+    this.gate = gate;
   }
 
   async create(ctx, { name, scopes, outlets, expiresInDays = 365, perMinute = 120 }) {
@@ -314,6 +317,7 @@ export class ApiKeys {
     const parts = String(raw).split('.');
     if (parts.length !== 4 || parts[0] !== 'ogk') throw unauthorized('Invalid API key');
     const [, tenantId, keyId, secret] = parts;
+    await this.gate?.(tenantId);
     const sys = systemCtx(tenantId, this.now);
     const k = await this.repo.get(sys, 'api_key', `KEY-${keyId}`);
     if (!k || !safeEqual(k.data.hash, await sha256Hex(secret))) throw unauthorized('Invalid API key');

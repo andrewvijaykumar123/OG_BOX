@@ -14,7 +14,7 @@ test('migrations apply from clean, are idempotent, and upgrade from the first sc
   await db.run(
     "INSERT INTO entities (tenant_id, kind, id, data, created_at, updated_at) VALUES ('t','brand','B1','{}','x','x')",
   );
-  assert.deepEqual(await migrate(db, MIGRATIONS), ['0002_rate_limits_and_search']);
+  assert.deepEqual(await migrate(db, MIGRATIONS), ['0002_rate_limits_and_search', '0003_console']);
   assert.deepEqual(await migrate(db, MIGRATIONS), []);
   assert.equal((await db.first('SELECT COUNT(*) n FROM entities')).n, 1);
   // every statement is IF NOT EXISTS, so replaying SQL directly is harmless too

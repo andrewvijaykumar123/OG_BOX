@@ -11,6 +11,7 @@ export async function runMaintenance(p) {
     holds: 0,
     offers: 0,
     retention: 0,
+    alerts: 0,
   };
   const tenants = (await p.db.all("SELECT DISTINCT tenant_id FROM entities WHERE kind = 'outlet'")).map(
     (r) => r.tenant_id,
@@ -31,5 +32,8 @@ export async function runMaintenance(p) {
       out.retention += (await p.privacy.runRetention(tenantId)).customersErased;
   }
   await p.limiter.purge(60);
+  await p.tenants.flush().catch(() => undefined);
+  const t = new Date(p.now());
+  if (t.getUTCMinutes() === 0) out.alerts = await p.anomalies.scan({ lookbackDays: 2 });
   return out;
 }

@@ -1,0 +1,11 @@
+{
+  "name": "Ayini - A Cornerstone Tech Product",
+  "short_name": "Ayini",
+  "description": "Multi-brand restaurant intelligence by Cornerstone Tech.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#05060c",
+  "theme_color": "#05060c",
+  "icons": [{ "src": "assets/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

@@ -388,6 +388,7 @@ export function createApi(p, cfg = /** @type {any} */ ({})) {
       }
       const remaining = await p.limiter.hit(bucket, limit, 60);
       info.tenant = ctx?.tenantId;
+      if (ctx) p.tenants.meter(ctx.tenantId).catch(() => undefined);
       info.actor = ctx?.actor.id;
 
       let rawBody = '';

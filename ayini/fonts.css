@@ -1,0 +1,3 @@
+/* Self-hosted latin subsets (shared with the OG Box apps). */
+@font-face{font-family:'Sora';font-style:normal;font-weight:100 800;font-display:swap;src:url('assets/fonts/sora-normal-100-800.woff2') format('woff2')}
+@font-face{font-family:'Space Grotesk';font-style:normal;font-weight:300 700;font-display:swap;src:url('assets/fonts/grotesk-normal-300-700.woff2') format('woff2')}

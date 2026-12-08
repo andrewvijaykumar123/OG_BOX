@@ -22,6 +22,7 @@ export async function seed(tenantId = 'T1', opts = {}) {
   const p = createPlatform({
     db: w.db,
     now: w.now,
+    consoleAdmin: opts.consoleAdmin,
     qrSecret: 'qr-secret-test',
     publicBase: 'https://ogbox.pages.dev',
     piiKey,

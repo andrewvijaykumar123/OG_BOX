@@ -1,0 +1,53 @@
+name: Ayini - sync OG Box orders
+
+# Pushes the cafe's recent Firestore orders into Ayini as daily rollups. Idempotent: each run recomputes whole days.
+# Repository secrets: FIREBASE_SERVICE_ACCOUNT (service-account JSON key), AYINI_URL, AYINI_INGEST_KEY (same value as the
+# Worker secret INGEST_KEY) and AYINI_OUTLET (outlet id created by platform/scripts/bootstrap-tenant.js).
+# Until FIREBASE_SERVICE_ACCOUNT exists the job exits quietly instead of failing.
+
+on:
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      backfill:
+        description: 'Backfill this many days (first load); leave empty for the normal 3-day sync'
+        required: false
+
+concurrency:
+  group: ayini-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HAS_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+    defaults:
+      run:
+        working-directory: admin/mailer
+    steps:
+      - name: Skip until the Firebase key is configured
+        if: env.HAS_KEY != 'true'
+        run: echo "FIREBASE_SERVICE_ACCOUNT is not set; nothing to sync."
+      - uses: actions/checkout@v4
+        if: env.HAS_KEY == 'true'
+      - uses: actions/setup-node@v4
+        if: env.HAS_KEY == 'true'
+        with:
+          node-version: '20'
+      - name: Install
+        if: env.HAS_KEY == 'true'
+        run: npm ci --omit=dev || npm install --omit=dev
+      - name: Sync
+        if: env.HAS_KEY == 'true'
+        run: node ayini-sync.js ${{ inputs.backfill && format('--backfill {0}', inputs.backfill) || '--days 3' }}
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          AYINI_URL: ${{ secrets.AYINI_URL }}
+          AYINI_INGEST_KEY: ${{ secrets.AYINI_INGEST_KEY }}
+          AYINI_OUTLET: ${{ secrets.AYINI_OUTLET }}
