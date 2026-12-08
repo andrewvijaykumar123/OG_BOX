@@ -20,7 +20,7 @@
     if (q === 'on' || q === 'off') { chosen = q; localStorage.setItem('lh.motion', q); }
     else { const saved = localStorage.getItem('lh.motion'); if (saved === 'on' || saved === 'off') chosen = saved; }
   } catch (e) { /* storage blocked: fall back to the device */ }
-  const lean = (navigator.connection && navigator.connection.saveData) || (navigator.hardwareConcurrency || 8) <= 2;
+  const lean = !!(navigator.connection && navigator.connection.saveData);
   let motionPref = chosen || (lean ? 'off' : 'on');
   try { document.documentElement.dataset.motion = motionPref; } catch (e) { /* ignore */ }
   document.documentElement.classList.add('og-js');
@@ -73,8 +73,17 @@
   M.EXPO = 'cubic-bezier(.16,1,.3,1)';
 
   // Element.animate with house defaults; does nothing (returns null) for reduced motion or detached nodes.
+  // Calm tier: with reduced motion, only the opacity part of an effect plays, as a short fade.
+  const calm = (frames) => {
+    const f = (Array.isArray(frames) ? frames : []).filter((k) => k && k.opacity !== undefined).map((k) => ({ opacity: k.opacity }));
+    return f.length > 1 ? f : null;
+  };
   M.play = (el, frames, opts = {}) => {
-    if (M.reduce || !el || !el.isConnected || !el.animate) return null;
+    if (!el || !el.isConnected || !el.animate) return null;
+    if (M.reduce) {
+      const f = !opts.pseudoElement && opts.calm !== false && calm(frames);
+      return f ? el.animate(f, { duration: 220, delay: opts.delay ? Math.min(opts.delay, 240) : 0, easing: 'ease-out', fill: 'backwards' }) : null;
+    }
     const s = M.springs[opts.spring || 'bounce'];
     return el.animate(frames, { duration: s.duration, easing: s.easing, fill: 'backwards', ...opts, spring: undefined });
   };
@@ -507,6 +516,11 @@
     const t = e.target.closest && e.target.closest(MAG);
     if (t && !t.contains(e.relatedTarget)) t.style.translate = '';
   }, { passive: true });
+
+  // Looping CSS animations (marquee, aurora, orbit) rest while the tab is in the background.
+  const vis = () => { document.documentElement.toggleAttribute('data-tabhidden', document.visibilityState === 'hidden'); };
+  document.addEventListener('visibilitychange', vis);
+  vis();
 
   /* ---------- Start ---------- */
   function init() {

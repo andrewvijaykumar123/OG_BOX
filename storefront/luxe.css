@@ -767,3 +767,12 @@ html[data-motion="off"] .glider-ink{transition:none!important}
 .sig-row:hover .sig-track,.sig-row:focus-within .sig-track{animation-play-state:paused}
 @keyframes sigScroll{to{transform:translateX(calc(-50% - .55rem))}}
 [data-motion=off] .sig-track{animation-duration:var(--sig-dur,30s)!important;animation-iteration-count:infinite!important}
+
+/* Motion v2.3: loops rest in background tabs; hero drifts away as it scrolls out (progressive) */
+html[data-tabhidden] *,html[data-tabhidden] *::before,html[data-tabhidden] *::after{animation-play-state:paused!important}
+@keyframes ogDrift{to{translate:0 -2.2rem;opacity:.35}}
+@supports (animation-timeline:view()){
+  @media (prefers-reduced-motion:no-preference){
+    html:not([data-motion=off]) .hero h1,html:not([data-motion=off]) .hero .lead{animation:ogDrift linear both;animation-timeline:view();animation-range:exit 0% exit 100%}
+  }
+}
