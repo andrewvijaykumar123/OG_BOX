@@ -88,7 +88,7 @@ export const MFA_ROLES = ['owner', 'manager', 'accountant'];
 export class Auth {
   /**
    * @param {import('../kernel/repo.js').Repo} repo
-   * @param {{ tenantGate?: (tenantId: string) => Promise<void>, sessionSecret: string, limiter: import('../kernel/ratelimit.js').RateLimiter, mfa: import('./mfa.js').TotpMfa, verifyIdToken: (t: string) => Promise<{ uid: string, email: string }>, now?: () => number, mfaRoles?: string[] }} deps
+   * @param {{ tenantGate?: (tenantId: string) => Promise<void>, sessionSecret: string, limiter: import('../kernel/ratelimit.js').RateLimiter, mfa: import('./mfa.js').TotpMfa, verifyIdToken: (t: string) => Promise<{ uid: string, email: string }>, now?: () => number, mfaRoles?: string[], mfaRolesFor?: (tenantId: string) => Promise<string[] | undefined>, sessionHoursFor?: (tenantId: string) => Promise<number | undefined> }} deps
    */
   constructor(repo, deps) {
     this.repo = repo;
@@ -116,7 +116,7 @@ export class Auth {
       await this.d.limiter.hit(lockKey, 1000, 900);
       throw forbidden('No active staff account for this user');
     }
-    const roles = this.d.mfaRoles ?? MFA_ROLES;
+    const roles = (await this.d.mfaRolesFor?.(tenantId)) ?? this.d.mfaRoles ?? MFA_ROLES;
     const enrolled = await this.d.mfa.enrolled(sys, staff.data.userId);
     let mfa = false;
     if (enrolled) {
@@ -129,7 +129,8 @@ export class Auth {
     }
     const mfaPending = roles.includes(staff.data.role) && !enrolled;
     const sid = newId('SES', 16);
-    const exp = this.now() + SESSION_TTL_MS;
+    const hours = await this.d.sessionHoursFor?.(tenantId);
+    const exp = this.now() + (hours ? hours * 3_600_000 : SESSION_TTL_MS);
     const tx = this.repo.tx(sys);
     tx.insert(
       'session',

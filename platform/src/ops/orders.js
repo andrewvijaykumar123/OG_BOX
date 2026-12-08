@@ -57,7 +57,7 @@ const EDITABLE = new Set(['open', 'held', 'placed', 'preparing', 'pending_paymen
 export class Orders {
   /**
    * @param {import('../kernel/repo.js').Repo} repo
-   * @param {{ catalog: import('../catalog/catalog.js').Catalog, org: import('../org/org.js').Org, kitchen: import('./kitchen.js').Kitchen, approvals: import('./approvals.js').Approvals, stockGuard?: (ctx: any, outletId: string, lines: any[]) => Promise<void>, deliveryQuote?: (ctx: any, outletId: string, dest: any) => Promise<{ fee: number, etaMin: number, km10: number }>, encrypt?: (plain: string) => Promise<string> }} deps
+   * @param {{ catalog: import('../catalog/catalog.js').Catalog, org: import('../org/org.js').Org, kitchen: import('./kitchen.js').Kitchen, approvals: import('./approvals.js').Approvals, stockGuard?: (ctx: any, outletId: string, lines: any[]) => Promise<void>, guard?: (ctx: any, action: string, data: any) => Promise<void>, deliveryQuote?: (ctx: any, outletId: string, dest: any) => Promise<{ fee: number, etaMin: number, km10: number }>, encrypt?: (plain: string) => Promise<string> }} deps
    */
   constructor(repo, deps) {
     this.repo = repo;
@@ -82,6 +82,7 @@ export class Orders {
     const minute =
       new Date(now + outlet.data.utcOffsetMin * 60_000).getUTCHours() * 60 +
       new Date(now + outlet.data.utcOffsetMin * 60_000).getUTCMinutes();
+    await this.d.guard?.(ctx, 'order.create', { outletId, channel: o.channel, minute });
     const lines = [];
     for (const [i, it] of o.items.entries()) {
       const m = await this.d.catalog.resolve(ctx, outletId, it.itemId, minute);
@@ -375,6 +376,7 @@ export class Orders {
     if (d.kind === 'amount' && d.value > eligible) throw validation('Discount exceeds the order value');
     const policy = await this.d.org.policy(ctx, /** @type {string} */ (order.outletId));
     const bps = d.kind === 'pct' ? d.value : eligible ? Math.floor((d.value * 10000) / eligible) : 0;
+    await this.d.guard?.(ctx, 'discount.apply', { outletId: order.outletId, bps });
     if (
       this.d.approvals.selfApprove(ctx, 'discount', order.outletId ?? undefined) ||
       bps <= policy.discountPctNoApprovalBps

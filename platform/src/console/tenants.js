@@ -1,20 +1,17 @@
-import { conflict, forbidden, notFound, validation } from '../kernel/errors.js';
+import { conflict, notFound, validation } from '../kernel/errors.js';
 import { parse, s, sanitizeText } from '../kernel/validate.js';
 import { newId, toIso } from '../kernel/util.js';
 import { makeCtx } from '../iam/rbac.js';
+import { PLANS, TRANSITIONS } from './plans.js';
 
-/** Plans and their limits. Limits are reported against usage; enforcement is a policy decision for later. */
-export const PLANS = {
-  starter: { name: 'Starter', outlets: 3, ordersPerMonth: 6000, priceMinor: 249_900 },
-  growth: { name: 'Growth', outlets: 15, ordersPerMonth: 60_000, priceMinor: 999_900 },
-  enterprise: { name: 'Enterprise', outlets: 500, ordersPerMonth: 5_000_000, priceMinor: 4_999_900 },
-};
+export { PLANS };
 
 const SLUG = /^[a-z0-9][a-z0-9-]{2,30}$/;
 const onboardSchema = s.obj({
   name: s.str({ min: 2, max: 80 }),
   slug: s.opt(s.str({ re: SLUG })),
   plan: s.opt(s.enum(Object.keys(PLANS))),
+  trialDays: s.opt(s.int({ min: 0, max: 90 })),
   region: s.opt(s.str({ max: 60 })),
   ownerName: s.str({ min: 1, max: 80 }),
   ownerEmail: s.str({ max: 120, re: /^[^@\s]+@[^@\s]+\.[^@\s]+$/ }),
@@ -48,6 +45,10 @@ const view = (r) => ({
   ownerEmail: r.owner_email,
   demo: !!r.demo,
   createdAt: r.created_at,
+  trialEndsAt: r.trial_ends_at ?? null,
+  stateNote: r.state_note ?? null,
+  stateSince: r.state_since ?? null,
+  allowed: TRANSITIONS[r.status] ?? [],
 });
 
 /** Tenant registry (one tenant per restaurant brand) and the suspension gate used by tenant authentication. */
@@ -56,8 +57,6 @@ export class Tenants {
   constructor(p, audit) {
     this.p = p;
     this.audit = audit;
-    /** @type {Map<string, { ok: boolean, at: number }>} */
-    this.cache = new Map();
     /** @type {Map<string, number>} */
     this.pending = new Map();
     this.pendingN = 0;
@@ -65,16 +64,6 @@ export class Tenants {
     this.actor = undefined;
     this.flushedAt = p.now();
   }
-
-  /** Throws for suspended tenants. Tenants not in the registry (created before Ayini) stay active. Cached for 10 s. */
-  gate = async (tenantId) => {
-    const hit = this.cache.get(tenantId);
-    if (!hit || this.p.now() - hit.at > 10_000) {
-      const row = await this.p.db.first('SELECT status FROM tenants WHERE id = ?', [tenantId]);
-      this.cache.set(tenantId, { ok: !row || row.status === 'active', at: this.p.now() });
-    }
-    if (!this.cache.get(tenantId)?.ok) throw forbidden('This account is suspended. Contact Cornerstone Tech.');
-  };
 
   async list() {
     const rows = await this.p.db.all(
@@ -103,9 +92,22 @@ export class Tenants {
     if (new Set(d.branches.map((b) => b.code)).size !== d.branches.length)
       throw validation('Branch codes must be unique');
     const now = toIso(this.p.now());
+    const trial = d.trialDays ? toIso(this.p.now() + d.trialDays * 86_400_000) : null;
     await this.p.db.run(
-      'INSERT INTO tenants (id, name, slug, status, plan, region, owner_email, demo, created_at, updated_at) VALUES (?,?,?,?,?,?,?,0,?,?)',
-      [id, sanitizeText(d.name, 80), id, 'active', plan, d.region ?? null, d.ownerEmail.toLowerCase(), now, now],
+      'INSERT INTO tenants (id, name, slug, status, plan, region, owner_email, demo, created_at, updated_at, trial_ends_at, state_since) VALUES (?,?,?,?,?,?,?,0,?,?,?,?)',
+      [
+        id,
+        sanitizeText(d.name, 80),
+        id,
+        trial ? 'trial' : 'active',
+        plan,
+        d.region ?? null,
+        d.ownerEmail.toLowerCase(),
+        now,
+        now,
+        trial,
+        now,
+      ],
     );
     const owner = makeCtx({
       tenantId: id,
@@ -136,19 +138,22 @@ export class Tenants {
     return { tenant: view(await this.require(id)), brandId: brand.id, outlets, ownerEmail: d.ownerEmail };
   }
 
-  async setStatus(id, status, reason) {
-    if (!['active', 'suspended'].includes(status)) throw validation('Status must be active or suspended');
+  /** Move a tenant through the lifecycle (see `TRANSITIONS`). `erased` is reached only through `erase`. */
+  async setState(id, state, reason, actor = this.actor ?? 'console', note = null) {
     const t = await this.require(id);
-    if (t.status === status) return view(t);
-    await this.p.db.run('UPDATE tenants SET status = ?, updated_at = ? WHERE id = ?', [
-      status,
-      toIso(this.p.now()),
-      id,
-    ]);
-    this.cache.delete(id);
-    await this.audit(status === 'suspended' ? 'tenant.suspend' : 'tenant.reactivate', id, {
-      reason: sanitizeText(reason ?? '', 200),
-    });
+    if (t.status === state) return view(t);
+    if (state === 'erased' || !TRANSITIONS[t.status]?.includes(state))
+      throw validation(`A tenant cannot move from ${t.status} to ${state}`);
+    const ts = toIso(this.p.now());
+    await this.p.db.run(
+      "UPDATE tenants SET status = ?, state_note = ?, state_since = ?, updated_at = ?, trial_ends_at = CASE WHEN ? = 'active' THEN NULL ELSE trial_ends_at END WHERE id = ?",
+      [state, note ?? sanitizeText(reason ?? '', 200) ?? null, ts, ts, state, id],
+    );
+    this.p.control.invalidate(id);
+    const action =
+      state === 'suspended' ? 'tenant.suspend' : state === 'active' ? 'tenant.reactivate' : `tenant.${state}`;
+    await this.audit(action, id, { from: t.status, reason: sanitizeText(reason ?? '', 200), actor });
+    await this.p.control.logForTenant(id, actor, `state.${state}`, { from: t.status });
     return view(await this.require(id));
   }
 
@@ -156,8 +161,73 @@ export class Tenants {
     if (!PLANS[plan]) throw validation('Unknown plan');
     const t = await this.require(id);
     await this.p.db.run('UPDATE tenants SET plan = ?, updated_at = ? WHERE id = ?', [plan, toIso(this.p.now()), id]);
+    this.p.control.invalidate(id);
     await this.audit('tenant.plan', id, { from: t.plan, to: plan });
     return view(await this.require(id));
+  }
+
+  /** Tenant-held data a brand can take with it: configuration, structure, menu, staff roster, rollups and invoices. */
+  async exportData(id) {
+    const t = await this.require(id);
+    const ents = async (kind) =>
+      (
+        await this.p.db.all(
+          'SELECT id, outlet_id, data FROM entities WHERE tenant_id = ? AND kind = ? AND deleted_at IS NULL LIMIT 5000',
+          [id, kind],
+        )
+      ).map((r) => ({
+        id: r.id,
+        outletId: r.outlet_id,
+        ...JSON.parse(r.data),
+      }));
+    await this.audit('tenant.export', id, {});
+    return {
+      exportedAt: toIso(this.p.now()),
+      tenant: view(t),
+      controls: await this.p.control.doc(id),
+      outlets: await ents('outlet'),
+      menu: await ents('menu_item'),
+      staff: (await ents('staff')).map(({ name, role, status, outletId }) => ({ name, role, status, outletId })),
+      daily: await this.p.db.all('SELECT * FROM metrics_daily WHERE tenant_id = ? ORDER BY business_date', [id]),
+      invoices: await this.p.db.all('SELECT * FROM invoices_platform WHERE tenant_id = ? ORDER BY period', [id]),
+    };
+  }
+
+  /**
+   * Final erasure after the retention window. Deletes the tenant's operational data and analytics; the immutable
+   * audit log and ledger rows stay (statutory retention) and the tenant row remains as a tombstone.
+   */
+  async erase(id, slug, retentionDays = 30) {
+    const t = await this.require(id);
+    if (t.status !== 'archived') throw validation('Archive the tenant before erasing it');
+    if (slug !== t.slug) throw validation('Type the brand slug to confirm erasure');
+    if (this.p.now() - Date.parse(t.state_since ?? t.updated_at) < retentionDays * 86_400_000)
+      throw validation(`Archived data is kept for ${retentionDays} days before it can be erased`);
+    const tables = ['entities', 'unique_keys', 'counters', 'outbox', 'idempotency_keys'];
+    const gone = {};
+    for (const tb of tables) {
+      const n = (await this.p.db.first(`SELECT COUNT(*) AS n FROM ${tb} WHERE tenant_id = ?`, [id]))?.n ?? 0;
+      await this.p.db.run(`DELETE FROM ${tb} WHERE tenant_id = ?`, [id]);
+      gone[tb] = n;
+    }
+    for (const tb of [
+      'metrics_daily',
+      'usage_daily',
+      'alerts',
+      'tenant_controls',
+      'policy_events',
+      'announcements',
+      'menu_publications',
+      'support_grants',
+    ])
+      await this.p.db.run(`DELETE FROM ${tb} WHERE tenant_id = ?`, [id]);
+    await this.p.db.run(
+      `UPDATE tenants SET status = 'erased', owner_email = NULL, state_since = ?, updated_at = ? WHERE id = ?`,
+      [toIso(this.p.now()), toIso(this.p.now()), id],
+    );
+    this.p.control.invalidate(id);
+    await this.audit('tenant.erase', id, { removed: gone });
+    return { erased: true, removed: gone };
   }
 
   /**
@@ -210,7 +280,7 @@ export class Tenants {
         outletLimit: plan.outlets,
         orderLimit: plan.ordersPerMonth,
         orderUsageBps: Math.round((r.orders * 10000) / plan.ordersPerMonth),
-        mrrMinor: r.status === 'active' ? plan.priceMinor : 0,
+        mrrMinor: ['active', 'past_due', 'restricted'].includes(r.status) ? plan.priceMinor : 0,
       };
     });
   }

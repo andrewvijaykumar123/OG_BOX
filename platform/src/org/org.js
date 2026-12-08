@@ -65,6 +65,8 @@ export class Org {
   /** @param {import('../kernel/repo.js').Repo} repo */
   constructor(repo) {
     this.repo = repo;
+    /** @type {((ctx: any, action: string, data: any) => Promise<void>) | undefined} */
+    this.guard = undefined;
   }
 
   async createBrand(ctx, input) {
@@ -88,6 +90,7 @@ export class Org {
     const slabs = data.tax.slabs ?? DEFAULT_SLABS;
     const code = await this.repo.list(ctx, 'outlet', { where: { code: data.code }, limit: 1 });
     if (code.items.length) throw validation('Outlet code already exists');
+    await this.guard?.(ctx, 'outlet.create', {});
     const tx = this.repo.tx(ctx);
     const e = tx.insert(
       'outlet',
@@ -121,6 +124,7 @@ export class Org {
       input,
     );
     if (d.role === 'owner' && !ctx.actor.perms.has('*')) throw validation('Only an owner can add owners');
+    await this.guard?.(ctx, 'staff.add', {});
     for (const o of d.outlets) await this.repo.require(ctx, 'outlet', o);
     permissionsFor(d.role, d);
     const tx = this.repo.tx(ctx);

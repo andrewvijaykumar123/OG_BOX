@@ -1,5 +1,6 @@
-import { api, auth, login, logout } from './api.js';
+import { api, auth, can, login, logout } from './api.js';
 import { views, onboard } from './views.js';
+import './control.js';
 import { $, $$, html, raw, esc, mount, theme, toggleTheme, toast, modal, save, seg, countUp } from './ui.js';
 
 theme();
@@ -10,10 +11,14 @@ const ICONS = {
   compare: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   alerts: '<path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 004 0"/>',
   usage: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+  billing: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+  comms: '<path d="M4 5h16v11H8l-4 4z"/><path d="M8 9h8M8 12h5"/>',
+  team: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><path d="M16 5a3 3 0 010 6M18 14c2 .6 3.5 2.4 3.5 5"/>',
   audit: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>',
 };
-const NAV = [['overview', 'Overview'], ['brands', 'Brands'], ['compare', 'Compare'], ['alerts', 'Alerts'], ['usage', 'Plans & usage'], ['audit', 'Audit log'], ['settings', 'Settings']];
+const ALL_NAV = [['overview', 'Overview', 'read'], ['brands', 'Brands', 'read'], ['compare', 'Compare', 'read'], ['alerts', 'Alerts', 'read'], ['usage', 'Plans & usage', 'read'], ['billing', 'Billing', 'billing'], ['comms', 'Communications', 'comms'], ['team', 'Team & approvals', 'read'], ['audit', 'Audit log', 'audit'], ['settings', 'Settings', 'read']];
+const visibleNav = () => ALL_NAV.filter(([, , perm]) => can(perm)).map(([k, l]) => [k, l]);
 const LOGO = `<svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c5cff"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><path d="M24 3l18 10.5v21L24 45 6 34.5v-21z" fill="url(#lg)"/><path d="M15 33l9-18 9 18M18.5 27h11" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const ambient = raw('<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div><div class="grain" aria-hidden="true"></div>');
 let days = Number(sessionStorage.getItem('ayini.days')) || 30;
@@ -77,7 +82,7 @@ function signOut() {
 function renderShell() {
   mount(app, html`${ambient}<div class="shell ${localStorage.getItem('ayini.slim') ? 'slim' : ''}">
     <aside class="side"><div class="logo">${raw(LOGO)}<div><b>Ayini</b><small>A Cornerstone Tech Product</small></div></div>
-      <nav class="nav" aria-label="Main">${raw(NAV.map(([k, l]) => `<a href="#/${k}" data-nav="${k}" aria-label="${l}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg><span>${l}</span>${k === 'alerts' ? '<em class="badge" data-badge hidden></em>' : ''}</a>`).join(''))}</nav>
+      <nav class="nav" aria-label="Main">${raw(visibleNav().map(([k, l]) => `<a href="#/${k}" data-nav="${k}" aria-label="${l}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg><span>${l}</span>${k === 'alerts' ? '<em class="badge" data-badge hidden></em>' : ''}</a>`).join(''))}</nav>
       <div class="side-foot"><button class="btn" data-slim><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span>Collapse</span></button></div></aside>
     <main class="main"><header class="top"><div><div class="crumbs" data-crumbs></div><h1 data-title>Overview</h1><div class="mute" data-sub style="font-size:12px"></div></div><span class="sp"></span>
       <div data-range></div>
@@ -118,10 +123,10 @@ async function route() {
   cleanup = null;
   const [path, qs = ''] = location.hash.replace(/^#\/?/, '').split('?');
   const [name, ...params] = path.split('/').filter(Boolean);
-  const key = name === 'brands' ? (params.length === 0 ? 'brands' : params.length === 1 ? 'brand' : 'branch') : name || 'overview';
+  const key = name === 'brands' ? (params.length === 0 ? 'brands' : params.length === 1 ? 'brand' : params[1] === 'control' ? 'control' : 'branch') : name || 'overview';
   const fn = views[key];
   $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === (name || 'overview')));
-  $('[data-range]').style.display = ['alerts', 'audit', 'settings', 'usage'].includes(key) ? 'none' : '';
+  $('[data-range]').style.display = ['alerts', 'audit', 'settings', 'usage', 'control', 'billing', 'comms', 'team'].includes(key) ? 'none' : '';
   if (!fn) {
     location.hash = '/overview';
     return;
@@ -154,9 +159,10 @@ async function palette() {
     /* navigation still works */
   }
   const items = [
-    ...NAV.map(([k, l]) => ({ l: `Go to ${l}`, go: () => (location.hash = `/${k}`) })),
+    ...visibleNav().map(([k, l]) => ({ l: `Go to ${l}`, go: () => (location.hash = `/${k}`) })),
     ...brands.map((b) => ({ l: `Brand · ${b.name}`, go: () => (location.hash = `/brands/${b.id}`) })),
-    { l: 'Onboard a new brand', go: () => onboard(auth.mfa, route) },
+    ...(can('control') ? brands.map((b) => ({ l: `Control centre · ${b.name}`, go: () => (location.hash = `/brands/${b.id}/control`) })) : []),
+    ...(can('onboard') ? [{ l: 'Onboard a new brand', go: () => onboard(auth.mfa, route) }] : []),
     { l: 'Toggle light / dark theme', go: toggleTheme },
     { l: 'Export branches (CSV)', go: () => download('branches') },
     { l: 'Print / save as PDF', go: () => print() },

@@ -39,6 +39,11 @@ import { ConsoleAuth } from './console/auth.js';
 import { Rollups } from './console/rollups.js';
 import { Insights } from './console/insights.js';
 import { Anomalies } from './console/anomaly.js';
+import { Control } from './console/control.js';
+import { ConsoleApprovals, ConsoleUsers, Support } from './console/access.js';
+import { PlatformBilling } from './console/billing.js';
+import { Announcements, Playbooks } from './console/comms.js';
+import { MenuPublisher } from './console/menu.js';
 
 /**
  * Composition root. Every service receives its collaborators explicitly; nothing is a global singleton, so
@@ -84,6 +89,7 @@ export function createPlatform(cfg) {
     db: cfg.db,
     bus,
     now,
+    guard: (ctx, action, data) => p.control.guard(ctx, action, data),
     provider:
       cfg.providers ??
       (async (_t, name) => {
@@ -112,9 +118,11 @@ export function createPlatform(cfg) {
   const limiter = new RateLimiter(cfg.db, now);
   const mfa = new TotpMfa(repo, vault, now);
   const jwks = cfg.jwks ?? googleJwks(undefined, now);
-  const tenantGate = (tenantId) => p.tenants.gate(tenantId);
+  const tenantGate = (tenantId) => p.control.gate(tenantId);
   const auth = new Auth(repo, {
     tenantGate,
+    mfaRolesFor: async (tenantId) => (await p.control.securityFor(tenantId)).mfaRoles,
+    sessionHoursFor: async (tenantId) => (await p.control.securityFor(tenantId)).sessionHours,
     sessionSecret: cfg.sessionSecret,
     limiter,
     mfa,
@@ -199,6 +207,18 @@ export function createPlatform(cfg) {
     p.console.audit(p.tenants.actor ?? 'console', action, target, detail),
   );
   p.console = new ConsoleAuth(cfg.db, limiter, now, cfg.consoleAdmin ?? null);
+  p.control = new Control(p);
+  p.users = new ConsoleUsers(p);
+  p.approvals2 = new ConsoleApprovals(p);
+  p.support = new Support(p);
+  p.pbilling = new PlatformBilling(p);
+  p.announcements = new Announcements(p);
+  p.playbooks = new Playbooks(p);
+  p.menuPub = new MenuPublisher(p);
+  const guard = (ctx, action, data) => p.control.guard(ctx, action, data);
+  orderDeps.guard = guard;
+  org.guard = guard;
+  catalog.guard = guard;
   p.rollups = new Rollups(p);
   p.insights = new Insights(p);
   p.anomalies = new Anomalies(p);

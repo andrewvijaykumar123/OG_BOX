@@ -7,6 +7,7 @@ try {
   session = null;
 }
 let lastActive = Date.now();
+let lastWrite = 0;
 for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => (lastActive = Date.now()), { passive: true });
 
 export const auth = {
@@ -15,6 +16,9 @@ export const auth = {
   },
   get actor() {
     return session?.actor;
+  },
+  get role() {
+    return session?.role ?? 'owner';
   },
   get mfa() {
     return !!session?.mfa;
@@ -29,6 +33,16 @@ export const auth = {
     cache.clear();
   },
 };
+
+/** Mirrors the server's role table so the UI can hide what a role cannot do (the server enforces it regardless). */
+const ROLE_PERMS = {
+  owner: ['*'],
+  support: ['read', 'alerts', 'rebuild', 'support', 'comms', 'menu'],
+  finance: ['read', 'export', 'billing', 'plan'],
+  analyst: ['read', 'export'],
+  auditor: ['read', 'export', 'audit'],
+};
+export const can = (perm) => !!ROLE_PERMS[auth.role] && (ROLE_PERMS[auth.role].includes('*') || ROLE_PERMS[auth.role].includes(perm));
 
 /** GET responses are cached for 30 s and in-flight duplicates are shared, so switching tabs costs no round trips. */
 const cache = new Map();
@@ -50,6 +64,8 @@ export async function api(path, { method = 'GET', body, fresh = false } = {}) {
   const p = (async () => {
     const res = await fetch(`/v1/console${path}`, {
       method,
+      // Server GET responses are cacheable for 30 s; skip the browser cache after changes and for forced refreshes.
+      cache: fresh || Date.now() - lastWrite < 60_000 ? 'no-store' : 'default',
       headers: { ...(session ? { authorization: `Bearer ${session.token}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
@@ -67,7 +83,10 @@ export async function api(path, { method = 'GET', body, fresh = false } = {}) {
   if (method === 'GET') {
     cache.set(path, { at: Date.now(), p });
     p.catch(() => cache.delete(path));
-  } else cache.clear();
+  } else {
+    lastWrite = Date.now();
+    cache.clear();
+  }
   return p;
 }
 

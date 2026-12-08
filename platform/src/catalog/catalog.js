@@ -29,6 +29,8 @@ export class Catalog {
   /** @param {import('../kernel/repo.js').Repo} repo */
   constructor(repo) {
     this.repo = repo;
+    /** @type {((ctx: any, action: string, data: any) => Promise<void>) | undefined} */
+    this.guard = undefined;
   }
 
   /** @param {import('../iam/rbac.js').Ctx} ctx @param {unknown} input */
@@ -51,6 +53,8 @@ export class Catalog {
     requirePerm(ctx, 'menu.write');
     check(Number.isInteger(price) && price >= 0 && price <= 100_000_000, 'Invalid price');
     const cur = await this.repo.require(ctx, 'menu_item', itemId);
+    if (!ctx.actor.id.startsWith('ayini-'))
+      await this.guard?.(ctx, 'price.change', { from: cur.data.price, to: price });
     const tx = this.repo.tx(ctx);
     tx.update(cur, { price }, { audit: 'menu.price.change' });
     await tx.commit();

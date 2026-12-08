@@ -27,7 +27,7 @@ export class Payments {
   /**
    * @param {import('../kernel/repo.js').Repo} repo
    * @param {{ orders: import('../ops/orders.js').Orders, invoices: import('./invoices.js').Invoices, shifts: import('../ops/shifts.js').Shifts, approvals: import('../ops/approvals.js').Approvals, printing?: import('../ops/print.js').Printing | null,
-   *   provider: (tenantId: string, name: string) => Promise<any>, db: import('../kernel/db.js').Db, now?: () => number, bus?: import('../kernel/events.js').EventBus }} deps
+   *   guard?: (ctx: any, action: string, data: any) => Promise<void>, provider: (tenantId: string, name: string) => Promise<any>, db: import('../kernel/db.js').Db, now?: () => number, bus?: import('../kernel/events.js').EventBus }} deps
    */
   constructor(repo, deps) {
     this.repo = repo;
@@ -52,6 +52,7 @@ export class Payments {
       const order = await this.repo.require(ctx, 'order', orderId);
       const outletId = /** @type {string} */ (order.outletId);
       requirePerm(ctx, 'payments.take', outletId);
+      await this.d.guard?.(ctx, 'payment.take', { outletId, method: body.method });
       if (['cancelled', 'pending_payment'].includes(order.data.status)) throw conflict(`Order is ${order.data.status}`);
       if (!order.data.taxLines) throw conflict('Order has no priced lines');
       const bill = body.billId ? order.data.bills?.find((b) => b.id === body.billId) : null;
@@ -526,6 +527,7 @@ export class Payments {
     if (!Number.isInteger(amount) || amount <= 0 || amount > p.data.amount - p.data.refunded)
       throw validation('Refund exceeds the refundable amount', { refundable: p.data.amount - p.data.refunded });
     if (!reason || reason.length < 3) throw validation('A reason is required');
+    await this.d.guard?.(ctx, 'refund.request', { outletId, amount });
     if (!this.d.approvals.selfApprove(ctx, 'refund', outletId)) {
       const a = await this.d.approvals.request(ctx, outletId, {
         type: 'refund',

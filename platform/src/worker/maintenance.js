@@ -34,6 +34,16 @@ export async function runMaintenance(p) {
   await p.limiter.purge(60);
   await p.tenants.flush().catch(() => undefined);
   const t = new Date(p.now());
-  if (t.getUTCMinutes() === 0) out.alerts = await p.anomalies.scan({ lookbackDays: 2 });
+  if (t.getUTCMinutes() === 0) {
+    out.alerts = await p.anomalies.scan({ lookbackDays: 2 });
+    const safe = (fn) => fn().catch((e) => `error: ${String(e?.message ?? e).slice(0, 80)}`);
+    out.trialsEnded = await safe(() => p.control.sweep());
+    out.playbooks = await safe(() => p.playbooks.run());
+    if (t.getUTCHours() === 1 && t.getUTCDate() === 1) {
+      const prev = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() - 1, 1)).toISOString().slice(0, 7);
+      out.invoices = await safe(() => p.pbilling.generate(prev));
+    }
+    if (t.getUTCHours() === 2) out.dunning = await safe(() => p.pbilling.dunning());
+  }
   return out;
 }

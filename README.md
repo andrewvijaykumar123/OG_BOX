@@ -32,7 +32,8 @@ og-box/
 ## Ayini (multi-brand platform console)
 
 `ayini/` is a separate site, **Ayini - A Cornerstone Tech Product** (`https://ayini-1q7.pages.dev`), for operating many restaurant brands
-(one tenant each, with their branches) and reading cross-brand and per-branch business insights. It runs on the `platform/` Worker.
+(one tenant each, with their branches), reading cross-brand and per-branch business insights, and controlling each tenant: lifecycle,
+plans and quotas, guardrails, central menu publishing, remote config, billing and support access. It runs on the `platform/` Worker.
 See [docs/AYINI.md](docs/AYINI.md); deploy with `deploy-ayini.ps1`.
 
 ## Branding

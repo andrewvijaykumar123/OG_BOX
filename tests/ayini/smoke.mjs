@@ -19,7 +19,8 @@ const user = process.env.AYINI_USER ?? 'cornerstoneadmin';
 const password = process.env.AYINI_PASSWORD;
 if (!password) { console.error('Set AYINI_PASSWORD'); process.exit(2); }
 
-const VIEWS = ['overview', 'brands', 'brands/spice-route', 'compare', 'alerts', 'usage', 'audit', 'settings'];
+const TABS = ['life', 'ent', 'pol', 'cfg', 'sec', 'br', 'menu', 'sup'];
+const VIEWS = ['overview', 'brands', 'brands/spice-route', 'compare', 'alerts', 'usage', 'billing', 'comms', 'team', 'audit', 'settings', ...TABS.map((x) => `brands/spice-route/control?tab=${x}`)];
 const VIEWPORTS = [[1440, 900], [820, 1100], [390, 844]];
 const failures = [];
 const browser = await chromium.launch({ channel: 'msedge', headless: true });

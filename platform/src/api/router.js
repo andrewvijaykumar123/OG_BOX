@@ -1,6 +1,7 @@
 import { AppError, notFound, toAppError, unauthorized, validation } from '../kernel/errors.js';
 import { idempotent } from '../kernel/idempotency.js';
 import { newId } from '../kernel/util.js';
+import { requirePerm } from '../iam/rbac.js';
 import { pageParams, parse, s } from '../kernel/validate.js';
 import * as dto from './dto.js';
 
@@ -101,6 +102,31 @@ export function createApi(p, cfg = /** @type {any} */ ({})) {
         permissions: [...ctx.actor.perms],
         mfa: ctx.actor.mfa ?? false,
       }),
+    },
+    {
+      method: 'GET',
+      re: /^\/v1\/config$/,
+      auth: 'any',
+      handler: async ({ ctx, url }) => {
+        const outletId = url.searchParams.get('outletId') ?? undefined;
+        if (outletId) await p.repo.require(ctx, 'outlet', outletId);
+        return p.control.remoteConfig(ctx.tenantId, outletId);
+      },
+    },
+    {
+      method: 'GET',
+      re: /^\/v1\/announcements$/,
+      auth: 'any',
+      handler: async ({ ctx }) => ({ items: await p.announcements.forTenant(ctx.tenantId) }),
+    },
+    {
+      method: 'GET',
+      re: /^\/v1\/support-access$/,
+      auth: 'session',
+      handler: async ({ ctx }) => {
+        requirePerm(ctx, 'staff.manage');
+        return { items: await p.support.tenantLog(ctx.tenantId) };
+      },
     },
     {
       method: 'GET',
@@ -378,6 +404,7 @@ export function createApi(p, cfg = /** @type {any} */ ({})) {
         } else if (apiKey && route.auth === 'any') {
           const k = await p.apiKeys.authenticate(apiKey);
           ctx = k.ctx;
+          await p.control.checkKey(ctx.tenantId, k.key);
           limit = k.key.data.perMinute;
         } else throw unauthorized();
         if (!bearer) bucket = `key:${ctx.tenantId}:${ctx.actor.id}`;
@@ -415,6 +442,15 @@ export function createApi(p, cfg = /** @type {any} */ ({})) {
         }
       }
       const params = route.re.exec(url.pathname)?.groups ?? {};
+      if (ctx) {
+        await p.control.admit(ctx, {
+          method: req.method,
+          path: url.pathname,
+          ip,
+          viaKey: !token,
+          outletId: params.outletId,
+        });
+      }
       if (ctx && params.outletId) await p.repo.require(ctx, 'outlet', params.outletId); // 404 for outlets outside the tenant
       const out = await route.handler({ req, url, ctx, token, params, body, rawBody, ip });
       const res = out instanceof Response ? out : json(200, out);

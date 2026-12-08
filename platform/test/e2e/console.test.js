@@ -87,7 +87,7 @@ test('login: wrong credentials, lock-out after five failures, CORS and cache hea
   const bad = await f.login('wrong-password');
   assert.equal(bad.status, 401);
   assert.equal((await f.call('POST', '/auth/login', { username: 'someone', password: PASSWORD })).status, 401);
-  for (let i = 0; i < 3; i++) await f.login('nope');
+  for (let i = 0; i < 4; i++) await f.login('nope');
   assert.equal((await f.login()).status, 403, 'locked even with the right password');
   f.w.tick(16 * 60_000);
   const ok = await f.login();

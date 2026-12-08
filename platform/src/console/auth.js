@@ -36,44 +36,56 @@ export class ConsoleAuth {
     return !!this.admin;
   }
 
+  /** The break-glass account from the secret, or an operator stored in `console_users`. */
+  async #principal(username) {
+    if (this.admin && safeEqual(username, this.admin.u)) return { ...this.admin, role: 'owner', userId: null };
+    if (!username) return null;
+    const u = await this.db.first('SELECT * FROM console_users WHERE username = ? AND active = 1', [username]);
+    return u
+      ? { u: u.username, salt: u.salt, hash: u.hash, iter: u.iter, totp: u.totp, role: u.role, userId: u.id }
+      : null;
+  }
+
   async login({ username, password, code }, ip) {
     if (!this.admin) throw forbidden('The Ayini console is not configured');
     await this.limiter.hit(`console:ip:${ip}`, 20, 900);
-    const lock = 'console:acct';
+    const uname = String(username ?? '')
+      .trim()
+      .slice(0, 40);
+    const lock = `console:acct:${uname.toLowerCase()}`;
     if ((await this.limiter.peek(lock, 900)) >= 5) {
-      await this.audit('system', 'login.locked', null, {}, ip);
+      await this.audit('system', 'login.locked', null, { user: uname }, ip);
       throw forbidden('Too many failed attempts; try again in a few minutes');
     }
-    const { hash } = await hashPassword(
-      String(password ?? '').slice(0, 200),
-      this.admin.salt,
-      this.admin.iter ?? PBKDF2_ITERATIONS,
-    );
-    const ok = safeEqual(hash, this.admin.hash) && safeEqual(String(username ?? ''), this.admin.u);
+    const who = await this.#principal(uname);
+    const ref = who ?? this.admin; // unknown users still pay for a hash, so timing does not reveal them
+    const { hash } = await hashPassword(String(password ?? '').slice(0, 200), ref.salt, ref.iter ?? PBKDF2_ITERATIONS);
+    const ok = !!who && safeEqual(hash, who.hash);
     const fail = async (why) => {
       await this.limiter.hit(lock, 1_000_000, 900);
-      await this.audit(String(username ?? '?').slice(0, 40), 'login.failed', null, { why }, ip);
+      await this.audit(uname.slice(0, 40) || '?', 'login.failed', null, { why }, ip);
       throw unauthorized('Invalid credentials');
     };
-    if (!ok) return fail('password');
-    if (this.admin.totp) {
+    if (!ok || !who) return fail('password');
+    if (who.totp) {
       if (!code) return { mfaRequired: true };
-      if (!(await verifyTotp(this.admin.totp, code, this.now()))) return fail('mfa');
+      if (!(await verifyTotp(who.totp, code, this.now()))) return fail('mfa');
     }
     const token = newSecret(32);
     const id = newId('CSS', 10);
     const t = this.now();
     await this.db.run(
-      'INSERT INTO console_sessions (id, token_hash, actor, ip, created_at, last_seen, expires_at) VALUES (?,?,?,?,?,?,?)',
-      [id, await sha256Hex(token), this.admin.u, ip, toIso(t), toIso(t), toIso(t + ABSOLUTE_MS)],
+      'INSERT INTO console_sessions (id, token_hash, actor, ip, created_at, last_seen, expires_at, role, user_id) VALUES (?,?,?,?,?,?,?,?,?)',
+      [id, await sha256Hex(token), who.u, ip, toIso(t), toIso(t), toIso(t + ABSOLUTE_MS), who.role, who.userId],
     );
-    await this.audit(this.admin.u, 'login', null, { mfa: !!this.admin.totp }, ip);
+    await this.audit(who.u, 'login', null, { mfa: !!who.totp, role: who.role }, ip);
     return {
       token,
       expiresAt: toIso(t + ABSOLUTE_MS),
       idleMinutes: IDLE_MS / 60_000,
-      actor: this.admin.u,
-      mfa: !!this.admin.totp,
+      actor: who.u,
+      role: who.role,
+      mfa: !!who.totp,
     };
   }
 
@@ -85,24 +97,21 @@ export class ConsoleAuth {
       throw unauthorized('Session expired');
     if (t - Date.parse(s.last_seen) > 60_000)
       await this.db.run('UPDATE console_sessions SET last_seen = ? WHERE id = ?', [toIso(t), s.id]);
-    return { id: s.id, actor: s.actor };
+    return { id: s.id, actor: s.actor, role: s.role ?? 'owner', userId: s.user_id ?? null };
   }
 
-  /** Step-up check for consequential actions: the password again, plus a TOTP code when MFA is on. */
-  async confirm({ password, code }, ip) {
-    const lock = 'console:acct';
+  /** Step-up check for consequential actions: the operator's password again, plus a TOTP code when MFA is on. */
+  async confirm(session, { password, code }, ip) {
+    const who = await this.#principal(session.actor);
+    const lock = `console:acct:${String(session.actor).toLowerCase()}`;
     if ((await this.limiter.peek(lock, 900)) >= 5)
       throw forbidden('Too many failed attempts; try again in a few minutes');
-    const { hash } = await hashPassword(
-      String(password ?? '').slice(0, 200),
-      this.admin.salt,
-      this.admin.iter ?? PBKDF2_ITERATIONS,
-    );
-    const ok =
-      safeEqual(hash, this.admin.hash) && (!this.admin.totp || (await verifyTotp(this.admin.totp, code, this.now())));
+    const ref = who ?? this.admin;
+    const { hash } = await hashPassword(String(password ?? '').slice(0, 200), ref.salt, ref.iter ?? PBKDF2_ITERATIONS);
+    const ok = !!who && safeEqual(hash, who.hash) && (!who.totp || (await verifyTotp(who.totp, code, this.now())));
     if (!ok) {
       await this.limiter.hit(lock, 1_000_000, 900);
-      await this.audit(this.admin.u, 'confirm.failed', null, {}, ip);
+      await this.audit(session.actor, 'confirm.failed', null, {}, ip);
       throw forbidden('Confirmation failed');
     }
   }

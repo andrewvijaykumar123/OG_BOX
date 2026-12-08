@@ -1,8 +1,9 @@
-import { AppError, notFound, toAppError, unauthorized, validation } from '../kernel/errors.js';
+import { AppError, forbidden, notFound, toAppError, unauthorized, validation } from '../kernel/errors.js';
 import { newId, safeEqual } from '../kernel/util.js';
 import { ingestRollups } from './ingest.js';
 import { narrate } from './anomaly.js';
 import { PLANS } from './tenants.js';
+import { ROLES, can } from './access.js';
 
 const HEADERS = {
   'content-type': 'application/json; charset=utf-8',
@@ -32,15 +33,48 @@ const pct = (b) => (b === null || b === undefined ? '' : (b / 100).toFixed(2));
  */
 export function createConsoleApi(p, cfg = {}) {
   const origins = new Set(cfg.allowedOrigins ?? []);
-  const { console: auth, tenants, insights, anomalies, rollups } = p;
+  const { console: auth, tenants, insights, anomalies, rollups, control, users, support, pbilling, menuPub } = p;
+  const approvals = p.approvals2;
   const ok = (data, extra = {}) =>
     new Response(JSON.stringify(data), { status: 200, headers: { ...HEADERS, ...extra } });
   const cached = (data) => ok(data, { 'cache-control': 'private, max-age=30' });
   const confirm = async (ctx, body) => {
-    await auth.confirm({ password: body?.confirm?.password, code: body?.confirm?.code }, ctx.ip);
+    await auth.confirm(ctx.session, { password: body?.confirm?.password, code: body?.confirm?.code }, ctx.ip);
   };
 
-  /** @type {{ method: string, re: RegExp, auth?: boolean, max?: number, h: (c: any) => Promise<any> }[]} */
+  /** Consequential actions, keyed by name so a maker-checker approval can run them later. */
+  const exec = {
+    'tenant.state': async (d, who) => (
+      (tenants.actor = who.requestedBy),
+      tenants.setState(d.id, d.state, d.reason, who.requestedBy)
+    ),
+    'tenant.plan': async (d, who) => ((tenants.actor = who.requestedBy), tenants.setPlan(d.id, d.plan)),
+    'tenant.erase': async (d, who) => ((tenants.actor = who.requestedBy), tenants.erase(d.id, d.slug)),
+    'control.update': async (d, who) => (
+      (tenants.actor = who.requestedBy),
+      control.update(d.id, d.patch, { actor: who.requestedBy, reason: d.reason })
+    ),
+    'control.rollback': async (d, who) => (
+      (tenants.actor = who.requestedBy),
+      control.rollback(d.id, d.version, { actor: who.requestedBy, reason: d.reason })
+    ),
+  };
+  for (const [name, fn] of Object.entries(exec)) approvals.register(name, fn);
+  const sensitive = async (c, action, tenantId, payload) => {
+    await confirm(c, c.body);
+    return approvals.submit(action, tenantId, payload, c.session, () =>
+      exec[action](payload, { requestedBy: c.session.actor }),
+    );
+  };
+  const tenantRoute = (method, tail, perm, h, extra = {}) => ({
+    method,
+    re: new RegExp(`^/brands/(?<id>${ID})${tail}$`),
+    perm,
+    h,
+    ...extra,
+  });
+
+  /** @type {{ method: string, re: RegExp, auth?: boolean, max?: number, perm?: string, h: (c: any) => Promise<any> }[]} */
   const routes = [
     {
       method: 'POST',
@@ -58,19 +92,84 @@ export function createConsoleApi(p, cfg = {}) {
     },
     { method: 'POST', re: /^\/auth\/login$/, auth: false, h: (c) => auth.login(c.body ?? {}, c.ip) },
     { method: 'POST', re: /^\/auth\/logout$/, h: async (c) => (await auth.logout(c.session, c.ip), { ok: true }) },
-    { method: 'GET', re: /^\/me$/, h: async (c) => ({ actor: c.session.actor, mfa: !!auth.admin.totp, plans: PLANS }) },
+    {
+      method: 'GET',
+      re: /^\/me$/,
+      h: async (c) => ({
+        actor: c.session.actor,
+        role: c.session.role,
+        root: !c.session.userId,
+        permissions: ROLES[c.session.role]?.includes('*') ? ['*'] : (ROLES[c.session.role] ?? []),
+        mfa: !!(c.session.userId ? undefined : auth.admin.totp),
+        plans: PLANS,
+        makerChecker: await approvals.setting(),
+      }),
+    },
+    {
+      method: 'POST',
+      re: /^\/me\/password$/,
+      h: (c) => users.changeOwnPassword(c.session, c.body?.current, c.body?.next, c.ip),
+    },
+    {
+      method: 'GET',
+      re: /^\/users$/,
+      perm: 'users',
+      h: async () => ({ users: await users.list(), roles: Object.keys(ROLES) }),
+    },
+    {
+      method: 'POST',
+      re: /^\/users$/,
+      perm: 'users',
+      h: async (c) => (await confirm(c, c.body), users.create(c.body?.user, c.session.actor)),
+    },
+    {
+      method: 'POST',
+      re: new RegExp(`^/users/(?<id>${ID})$`),
+      perm: 'users',
+      h: async (c) => (await confirm(c, c.body), users.update(c.m.id, c.body?.user, c.session.actor)),
+    },
+    {
+      method: 'POST',
+      re: /^\/settings\/maker-checker$/,
+      perm: 'users',
+      h: async (c) => (await confirm(c, c.body), approvals.setMakerChecker(c.body?.on === true, c.session)),
+    },
+    {
+      method: 'GET',
+      re: /^\/approvals$/,
+      perm: 'approvals',
+      h: async (c) => ({
+        items: await approvals.list(
+          ['pending', 'approved', 'rejected', 'expired'].includes(c.q.status) ? c.q.status : 'pending',
+        ),
+      }),
+    },
+    {
+      method: 'POST',
+      re: new RegExp(`^/approvals/(?<id>APV-[A-Z0-9]+)/decide$`),
+      perm: 'approvals',
+      h: async (c) => (
+        await confirm(c, c.body),
+        approvals.decide(c.m.id, c.body?.approve === true, c.session, c.body?.note)
+      ),
+    },
     {
       method: 'GET',
       re: /^\/overview$/,
       h: async (c) => {
         const pf = await insights.portfolio(c.q);
-        return cached({ ...pf, narrative: narrate(pf) });
+        return cached({
+          ...pf,
+          narrative: narrate(pf),
+          receivables: can(c.session.role, 'billing') ? await pbilling.receivables() : null,
+        });
       },
     },
     { method: 'GET', re: /^\/brands$/, h: async () => cached({ brands: await tenants.list() }) },
     {
       method: 'POST',
       re: /^\/brands$/,
+      perm: 'onboard',
       h: async (c) => {
         await confirm(c, c.body);
         return tenants.onboard(c.body?.brand, c.session.actor);
@@ -86,25 +185,129 @@ export function createConsoleApi(p, cfg = {}) {
       re: new RegExp(`^/brands/(?<id>${ID})/branches/(?<oid>${ID})$`),
       h: async (c) => cached(await insights.branch(c.m.id, c.m.oid, c.q)),
     },
+    ...['state', 'status'].map((tail) =>
+      tenantRoute('POST', `/${tail}`, 'lifecycle', (c) =>
+        sensitive(c, 'tenant.state', c.m.id, {
+          id: c.m.id,
+          state: c.body?.state ?? c.body?.status,
+          reason: c.body?.reason,
+        }),
+      ),
+    ),
+    tenantRoute('POST', '/plan', 'plan', (c) =>
+      sensitive(c, 'tenant.plan', c.m.id, { id: c.m.id, plan: c.body?.plan }),
+    ),
+    tenantRoute('POST', '/erase', 'lifecycle', (c) =>
+      sensitive(c, 'tenant.erase', c.m.id, { id: c.m.id, slug: c.body?.slug }),
+    ),
+    tenantRoute('GET', '/export\\.json', 'export', async (c) => {
+      await auth.audit(c.session.actor, 'export', `${c.m.id}.json`, {}, c.ip);
+      return new Response(JSON.stringify(await tenants.exportData(c.m.id)), {
+        status: 200,
+        headers: { ...HEADERS, 'content-disposition': `attachment; filename="${c.m.id}-export.json"` },
+      });
+    }),
+    tenantRoute('GET', '/controls', 'read', async (c) => control.view(c.m.id)),
+    tenantRoute('POST', '/controls', 'control', (c) =>
+      sensitive(c, 'control.update', c.m.id, { id: c.m.id, patch: c.body?.patch, reason: c.body?.reason }),
+    ),
+    tenantRoute('POST', '/controls/rollback', 'control', (c) =>
+      sensitive(c, 'control.rollback', c.m.id, { id: c.m.id, version: c.body?.version, reason: c.body?.reason }),
+    ),
+    tenantRoute('GET', '/menu', 'menu', (c) => menuPub.overview(c.m.id)),
+    tenantRoute(
+      'POST',
+      '/menu/publish',
+      'menu',
+      async (c) => (await confirm(c, c.body), menuPub.publish(c.m.id, c.body?.publication, c.session.actor)),
+    ),
+    tenantRoute('POST', `/menu/(?<pid>PUB-[A-Z0-9]+)/(?<op>promote|rollback)`, 'menu', async (c) => {
+      await confirm(c, c.body);
+      return c.m.op === 'promote'
+        ? menuPub.promote(c.m.id, c.m.pid, c.session.actor)
+        : menuPub.rollback(c.m.id, c.m.pid, c.session.actor);
+    }),
+    tenantRoute(
+      'POST',
+      '/support',
+      'support',
+      async (c) => (await confirm(c, c.body), support.start(c.m.id, c.session, c.body ?? {})),
+    ),
+    tenantRoute('GET', '/support/view', 'support', async (c) =>
+      (await support.hasGrant(c.m.id, c.session)) ? support.view(c.m.id, c.session) : { active: false },
+    ),
+    tenantRoute('POST', '/support/end', 'support', (c) => support.end(c.m.id, c.session)),
+    tenantRoute('GET', '/support/log', 'support', async (c) => ({ items: await support.tenantLog(c.m.id) })),
     {
-      method: 'POST',
-      re: new RegExp(`^/brands/(?<id>${ID})/status$`),
-      h: async (c) => {
-        await confirm(c, c.body);
-        return tenants.setStatus(c.m.id, c.body?.status, c.body?.reason);
-      },
+      method: 'GET',
+      re: /^\/invoices$/,
+      perm: 'billing',
+      h: async (c) => ({
+        invoices: await pbilling.list({ status: c.q.status, tenantId: c.q.brand }),
+        receivables: await pbilling.receivables(),
+      }),
     },
     {
       method: 'POST',
-      re: new RegExp(`^/brands/(?<id>${ID})/plan$`),
+      re: /^\/invoices\/generate$/,
+      perm: 'billing',
+      h: async (c) => (await confirm(c, c.body), pbilling.generate(c.body?.period, c.session.actor)),
+    },
+    {
+      method: 'GET',
+      re: new RegExp(`^/invoices/(?<id>PINV-[A-Za-z0-9_-]+)$`),
+      perm: 'billing',
+      h: async (c) => pbilling.get(c.m.id),
+    },
+    {
+      method: 'POST',
+      re: new RegExp(`^/invoices/(?<id>PINV-[A-Za-z0-9_-]+)/(?<op>pay|void)$`),
+      perm: 'billing',
       h: async (c) => {
         await confirm(c, c.body);
-        return tenants.setPlan(c.m.id, c.body?.plan);
+        return c.m.op === 'pay'
+          ? pbilling.markPaid(c.m.id, c.body?.reference, c.session.actor)
+          : pbilling.void(c.m.id, c.session.actor);
       },
+    },
+    { method: 'GET', re: /^\/announcements$/, perm: 'comms', h: async () => ({ items: await p.announcements.list() }) },
+    {
+      method: 'POST',
+      re: /^\/announcements$/,
+      perm: 'comms',
+      h: async (c) => p.announcements.create(c.body?.announcement, c.session.actor),
+    },
+    {
+      method: 'POST',
+      re: new RegExp(`^/announcements/(?<id>ANN-[A-Z0-9]+)/cancel$`),
+      perm: 'comms',
+      h: async (c) => p.announcements.cancel(c.m.id, c.session.actor),
+    },
+    {
+      method: 'GET',
+      re: /^\/playbooks$/,
+      perm: 'playbooks',
+      h: async () => ({ items: await p.playbooks.list(), runs: await p.playbooks.runs() }),
+    },
+    {
+      method: 'POST',
+      re: /^\/playbooks$/,
+      perm: 'playbooks',
+      h: async (c) => p.playbooks.create(c.body?.playbook, c.session.actor),
+    },
+    {
+      method: 'POST',
+      re: new RegExp(`^/playbooks/(?<id>PBK-[A-Z0-9]+)/(?<op>update|delete)$`),
+      perm: 'playbooks',
+      h: async (c) =>
+        c.m.op === 'delete'
+          ? p.playbooks.remove(c.m.id, c.session.actor)
+          : p.playbooks.update(c.m.id, { enabled: c.body?.enabled, dryRun: c.body?.dryRun }, c.session.actor),
     },
     {
       method: 'POST',
       re: new RegExp(`^/brands/(?<id>${ID})/rebuild$`),
+      perm: 'rebuild',
       h: async (c) => {
         const { from, to } = c.body ?? {};
         if (!/^\d{4}-\d{2}-\d{2}$/.test(from ?? '') || !/^\d{4}-\d{2}-\d{2}$/.test(to ?? '') || from > to)
@@ -135,6 +338,7 @@ export function createConsoleApi(p, cfg = {}) {
     {
       method: 'POST',
       re: /^\/alerts\/scan$/,
+      perm: 'alerts',
       h: async (c) => {
         const created = await anomalies.scan({ lookbackDays: Math.min(30, Number(c.body?.days) || 3) });
         await auth.audit(c.session.actor, 'alerts.scan', null, { created }, c.ip);
@@ -144,6 +348,7 @@ export function createConsoleApi(p, cfg = {}) {
     {
       method: 'POST',
       re: new RegExp(`^/alerts/(?<id>ALT-[A-Z0-9]+)/ack$`),
+      perm: 'alerts',
       h: async (c) => {
         if (!(await anomalies.acknowledge(c.m.id))) throw notFound('Alert');
         await auth.audit(c.session.actor, 'alert.ack', c.m.id, {}, c.ip);
@@ -161,6 +366,7 @@ export function createConsoleApi(p, cfg = {}) {
     {
       method: 'GET',
       re: /^\/audit$/,
+      perm: 'audit',
       h: async (c) => ({
         entries: await auth.auditList({ before: c.q.before, limit: 100 }),
         brokenAt: c.q.before ? null : await auth.verifyAudit(),
@@ -169,6 +375,7 @@ export function createConsoleApi(p, cfg = {}) {
     {
       method: 'GET',
       re: /^\/export\/(?<what>brands|branches|daily)\.csv$/,
+      perm: 'export',
       h: async (c) => {
         await auth.audit(c.session.actor, 'export', c.m.what, { days: c.q.days }, c.ip);
         let csv;
@@ -273,6 +480,7 @@ export function createConsoleApi(p, cfg = {}) {
         const bearer = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1];
         if (!bearer) throw unauthorized();
         ctx.session = await auth.authenticate(bearer);
+        if (!can(ctx.session.role, route.perm ?? 'read')) throw forbidden('Your role cannot do this');
         tenants.actor = ctx.session.actor;
         await p.limiter.hit(`console:req:${ctx.session.id}`, 240, 60);
       }

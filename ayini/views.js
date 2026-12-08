@@ -1,10 +1,10 @@
-import { api } from './api.js';
+import { api, can } from './api.js';
 import { lineChart, spark, donut, heatmap, radar, bubbleMap, ring, PALETTE } from './charts.js';
 import { html, raw, str, mount, esc, $, $$, inr, inrFull, num, pct, delta, dateLabel, initials, colorOf, CHANNEL, METHOD, wireFx, toast, modal, confirmDialog, seg } from './ui.js';
 
 const rise = (i) => raw(`style="--i:${i}"`);
 const sevIcon = { critical: '⚠', warning: '!', info: '↗' };
-const chipFor = (s) => (s === 'active' ? 'ok' : s === 'suspended' ? 'bad' : '');
+const chipFor = (s) => (s === 'active' ? 'ok' : ['suspended', 'erased'].includes(s) ? 'bad' : ['past_due', 'restricted'].includes(s) ? 'warn' : s === 'trial' ? 'info' : '');
 const q = (days) => `days=${days}`;
 const bars = (items, valueOf, labelOf, subOf) =>
   items
@@ -157,9 +157,9 @@ views.brands = async ({ root, days, setTitle, mfa, rerender }) => {
   setTitle('Brands', 'One tenant per restaurant brand');
   const d = await api(`/overview?${q(days)}`);
   const max = Math.max(1, ...d.brands.map((b) => b.net));
-  mount(root, html`<div class="view"><div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap"><button class="btn pri" data-new>＋ Onboard a brand</button><a class="btn" href="#/compare?ids=${d.brands.slice(0, 3).map((b) => b.id).join(',')}">Compare brands</a></div>
+  mount(root, html`<div class="view"><div style="display:flex;gap:10px;margin-bottom:16px;flex-wrap:wrap">${can('onboard') ? raw('<button class="btn pri" data-new>＋ Onboard a brand</button>') : ''}<a class="btn" href="#/compare?ids=${d.brands.slice(0, 3).map((b) => b.id).join(',')}">Compare brands</a></div>
     <div class="grid g-3">${d.brands.map((b, i) => brandCard(b, i, max))}</div></div>`);
-  $('[data-new]', root).onclick = () => onboard(mfa, rerender);
+  $('[data-new]', root)?.addEventListener('click', () => onboard(mfa, rerender));
   wireFx(root);
 };
 
@@ -170,13 +170,12 @@ views.brand = async ({ root, days, params, setTitle, mfa, rerender }) => {
   const d = await api(`/brands/${encodeURIComponent(id)}?${q(days)}`);
   const b = d.brand, k = d.kpis;
   setTitle(b.name, `${b.region ?? 'Brand'} · ${d.branches.length} branches`, [['Brands', '#/brands']]);
-  const susp = b.status === 'suspended';
-  mount(root, html`<div class="view">
+    mount(root, html`<div class="view">
     <div class="card rise" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-bottom:16px"><span class="avatar" style="background:${colorOf(b.id)};width:56px;height:56px;font-size:21px">${initials(b.name)}</span>
       <div style="flex:1;min-width:200px"><b style="font-size:19px">${b.name}</b><div style="margin-top:4px"><span class="chip ${chipFor(b.status)}"><span class="dot"></span>${b.status}</span> <span class="chip">${b.plan} plan</span> ${b.demo ? raw('<span class="chip info">demo data</span>') : ''}</div>
       <div class="mute" style="font-size:12px;margin-top:6px">${b.ownerEmail ?? ''}</div></div>
       ${raw(ring(d.health.score, 64))}
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-plan>Change plan</button><button class="btn" data-rebuild>Rebuild rollups</button><button class="btn ${susp ? 'ok' : 'bad'}" data-status>${susp ? 'Reactivate' : 'Suspend'}</button></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-plan>Change plan</button><button class="btn" data-rebuild>Rebuild rollups</button><a class="btn pri" href="#/brands/${id}/control">Control centre</a></div></div>
     <div class="grid g-kpi">
       ${kpi({ label: 'Net sales', value: k.net, fmt: 'inr', d: d.deltas.net, series: d.series.map((x) => x.net), hero: true }, 0)}
       ${kpi({ label: 'Orders', value: k.orders, d: d.deltas.orders, series: d.series.map((x) => x.orders), color: '#22d3ee' }, 1)}
@@ -194,16 +193,6 @@ views.brand = async ({ root, days, params, setTitle, mfa, rerender }) => {
   tb.wire($('[data-lb]', root));
   mixCards(root, d);
   wireFx(root);
-  $('[data-status]', root).onclick = async () => {
-    const next = susp ? 'active' : 'suspended';
-    const c = await confirmDialog({ title: `${susp ? 'Reactivate' : 'Suspend'} ${b.name}?`, body: susp ? 'Staff and API keys regain access within seconds.' : 'Staff sessions and API keys for this brand are blocked within seconds. Data is kept.', mfa, danger: !susp, action: susp ? 'Reactivate' : 'Suspend brand' });
-    if (!c) return;
-    try {
-      await api(`/brands/${id}/status`, { method: 'POST', body: { status: next, confirm: c } });
-      toast(`${b.name} is now ${next}`, 'ok');
-      rerender();
-    } catch (e) { toast(e.message, 'bad'); }
-  };
   $('[data-plan]', root).onclick = async () => {
     const me = await api('/me');
     const m = modal(html`<h2>Change plan</h2><p class="mute">${b.name} is on ${b.plan}.</p><div class="grid" style="margin-top:14px">${raw(Object.entries(me.plans).map(([key, p]) => `<button class="btn ${key === b.plan ? 'pri' : ''}" data-p="${key}" style="justify-content:space-between"><b>${esc(p.name)}</b><span>${p.outlets} branches · ${num(p.ordersPerMonth)} orders/mo · ${inrFull(p.priceMinor)}</span></button>`).join(''))}</div>`);
@@ -211,7 +200,7 @@ views.brand = async ({ root, days, params, setTitle, mfa, rerender }) => {
       m.close();
       const c = await confirmDialog({ title: 'Confirm plan change', body: `Switch ${b.name} to ${btn.dataset.p}.`, mfa });
       if (!c) return;
-      try { await api(`/brands/${id}/plan`, { method: 'POST', body: { plan: btn.dataset.p, confirm: c } }); toast('Plan updated', 'ok'); rerender(); } catch (e) { toast(e.message, 'bad'); }
+      try { const r = await api(`/brands/${id}/plan`, { method: 'POST', body: { plan: btn.dataset.p, confirm: c } }); toast(r.pending ? 'Sent for approval by a second owner' : 'Plan updated', 'ok'); rerender(); } catch (e) { toast(e.message, 'bad'); }
     }));
   };
   $('[data-rebuild]', root).onclick = async () => {

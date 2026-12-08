@@ -14,11 +14,11 @@ test('migrations apply from clean, are idempotent, and upgrade from the first sc
   await db.run(
     "INSERT INTO entities (tenant_id, kind, id, data, created_at, updated_at) VALUES ('t','brand','B1','{}','x','x')",
   );
-  assert.deepEqual(await migrate(db, MIGRATIONS), ['0002_rate_limits_and_search', '0003_console']);
+  assert.deepEqual(await migrate(db, MIGRATIONS), ['0002_rate_limits_and_search', '0003_console', '0004_control']);
   assert.deepEqual(await migrate(db, MIGRATIONS), []);
   assert.equal((await db.first('SELECT COUNT(*) n FROM entities')).n, 1);
-  // every statement is IF NOT EXISTS, so replaying SQL directly is harmless too
-  for (const m of MIGRATIONS) for (const s of m.statements) await db.run(s);
+  // every statement except ALTER TABLE ... ADD COLUMN is IF NOT EXISTS, so replaying SQL directly is harmless too
+  for (const m of MIGRATIONS) for (const s of m.statements) if (!/^ALTER TABLE/.test(s)) await db.run(s);
   const bad = [{ ...MIGRATIONS[0], statements: [...MIGRATIONS[0].statements, 'SELECT 1'] }];
   await assert.rejects(migrate(db, bad), /modified after being applied/);
 });
