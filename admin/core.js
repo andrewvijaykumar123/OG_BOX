@@ -691,8 +691,9 @@
 
   /* ---------- Firebase ---------- */
   const relayState = { orders: false, ops: false };
+  const connWhy = { orders: '', ops: '' };
   let inflight = 0;
-  const emitRelay = () => emit('relay', { ...relayState, queued: inflight });
+  const emitRelay = () => emit('relay', { ...relayState, queued: inflight, why: { ...connWhy } });
 
   // Meta CSP cannot set frame-ancestors, so refuse to run inside another site's frame (clickjacking).
   if (window.top !== window.self) {
@@ -1409,8 +1410,10 @@
     const mark = (k, v) => {
       live[k] = v;
       const all = Object.values(live).every(Boolean);
-      if (relayState[name] !== all) { relayState[name] = all; emitRelay(); }
+      const why = all ? '' : `waiting for ${Object.keys(live).filter((x) => !live[x]).join(', ')}${lastErr ? ` · ${lastErr}` : ''}`;
+      if (relayState[name] !== all || connWhy[name] !== why) { relayState[name] = all; connWhy[name] = why; emitRelay(); }
     };
+    let lastErr = '';
     const MD = { includeMetadataChanges: true };
     let delay = 1000, timer = null, offs = [];
     const backfilled = new Set();
@@ -1422,6 +1425,7 @@
     const reattach = () => { timer = null; offs.splice(0).forEach((f) => { try { f(); } catch (x) { /* already closed */ } }); attach(); };
     // Listener errors (rules, network, sign-in not ready) are retried with backoff instead of staying down until a reload.
     const retry = (k, e) => {
+      lastErr = `${k}: ${e && e.code ? e.code : (e && e.message) || 'error'}`;
       mark(k, false);
       console.warn(`LH ${name} stream`, e && e.code ? e.code : e);
       if (name === 'feedback') emit('fbsync', { ok: false, code: e && e.code ? e.code : 'error' });
@@ -1758,6 +1762,6 @@
     getCfg: () => cfg,
     getEvCfg: () => evCfg,
     getPerksCfg: () => perksCfg,
-    getRelay: () => ({ ...relayState, queued: inflight })
+    getRelay: () => ({ ...relayState, queued: inflight, why: { ...connWhy } })
   };
 })();

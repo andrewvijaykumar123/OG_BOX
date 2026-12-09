@@ -1648,7 +1648,8 @@
     pill.classList.toggle('up', up); pill.classList.toggle('down', !up);
     $('span', pill).textContent = up ? 'Live' : (i.orders || i.ops ? 'Partially connected' : 'Reconnecting');
     const row = (l, v) => `<div class="conn-row"><span>${l}</span><b>${v}</b></div>`;
-    $('#connInfo').innerHTML = row('Orders channel', i.orders ? '🟢 connected' : '🟠 reconnecting') + row('Status channel', i.ops ? '🟢 connected' : '🟠 reconnecting') + row('Queued messages', i.queued || 0) + row('Orders stored', orders.size);
+    const why = (k) => (!i[k] && i.why && i.why[k] ? `<div class="muted" style="font-size:12px;margin:-4px 0 6px">${esc(i.why[k])}</div>` : '');
+    $('#connInfo').innerHTML = row('Orders channel', i.orders ? '🟢 connected' : '🟠 reconnecting') + why('orders') + row('Status channel', i.ops ? '🟢 connected' : '🟠 reconnecting') + why('ops') + row('Queued messages', i.queued || 0) + row('Orders stored', orders.size);
   }
 
   /* ---------- Coupons (owner manages; the relay enforces them online and at the counter) ---------- */
