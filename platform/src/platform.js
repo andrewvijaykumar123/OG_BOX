@@ -54,7 +54,8 @@ import { MenuPublisher } from './console/menu.js';
  *   whatsapp?: (tenantId: string) => Promise<any>, reviewTemplate?: string, sessionSecret: string, firebaseProjectId?: string,
  *   jwks?: () => Promise<{ keys: any[] }>, verifyIdToken?: (token: string) => Promise<{ uid: string, email: string }>,
  *   forecaster?: { name: string, forecast: Function }, fetch?: typeof fetch, planner?: { plan: Function },
- *   consoleAdmin?: { u: string, salt: string, hash: string, iter?: number, totp?: string } | null }} cfg
+ *   consoleAdmin?: { u: string, salt: string, hash: string, iter?: number, totp?: string } | null,
+ *   consoleOwnerMfa?: boolean, onSecurity?: (line: Record<string, unknown>) => void }} cfg
  */
 export function createPlatform(cfg) {
   const now = cfg.now ?? Date.now;
@@ -127,6 +128,7 @@ export function createPlatform(cfg) {
     limiter,
     mfa,
     now,
+    onSecurity: cfg.onSecurity,
     verifyIdToken:
       cfg.verifyIdToken ?? ((t) => verifyFirebaseIdToken(t, { projectId: cfg.firebaseProjectId, jwks, now: now() })),
   });
@@ -206,10 +208,18 @@ export function createPlatform(cfg) {
   p.tenants = new Tenants(p, (action, target, detail) =>
     p.console.audit(p.tenants.actor ?? 'console', action, target, detail),
   );
-  p.console = new ConsoleAuth(cfg.db, limiter, now, cfg.consoleAdmin ?? null);
+  p.console = new ConsoleAuth(cfg.db, limiter, now, cfg.consoleAdmin ?? null, {
+    requireOwnerMfa: cfg.consoleOwnerMfa !== false,
+    onSecurity: cfg.onSecurity,
+  });
   p.control = new Control(p);
   p.users = new ConsoleUsers(p);
   p.approvals2 = new ConsoleApprovals(p);
+  p.approvals2.register('user.create', async (d, who) => p.users.insert(d, who.requestedBy));
+  p.approvals2.register('user.owner', async (d, who) => p.users.applyOwner(d, who.requestedBy));
+  p.approvals2.register('settings.makerChecker', async (d, who) =>
+    p.approvals2.applyMakerChecker(d.on, who.requestedBy),
+  );
   p.support = new Support(p);
   p.pbilling = new PlatformBilling(p);
   p.announcements = new Announcements(p);

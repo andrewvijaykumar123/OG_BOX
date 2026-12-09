@@ -71,7 +71,7 @@
     if (o.src !== 'counter') return { rows: [['Subtotal', sub], ...(o.svc === 'deliver' ? [['Delivery', o.fee || 0]] : [])], total: o.total };
     const t = LH.counterTotals(sub, o.disc, o.gr, o.gx);
     const rows = [['Subtotal', sub]];
-    if (t.disc) rows.push(['Discount', -t.disc]);
+    if (t.disc) rows.push([o.cp ? `Coupon ${o.cp}` : 'Discount', -t.disc]);
     if (t.rate) rows.push(['Taxable', t.base], [`CGST ${t.rate / 2}%`, t.cgst], [`SGST ${t.rate / 2}%`, t.sgst]);
     return { rows, total: o.total };
   }

@@ -11,7 +11,8 @@ import { runMaintenance } from './maintenance.js';
 /**
  * Cloudflare Worker entry. Bindings and secrets (see docs/SETUP.md):
  *   DB (D1), PII_KEY, PII_HASH_KEY, SESSION_SECRET, QR_SECRET, FIREBASE_PROJECT_ID,
- *   PUBLIC_BASE, ALLOWED_ORIGINS (comma separated), PROVIDER_CONFIG, WHATSAPP_CONFIG, PRINT_BRIDGE_CONFIG (JSON secrets).
+ *   PUBLIC_BASE, ALLOWED_ORIGINS (comma separated), PROVIDER_CONFIG, WHATSAPP_CONFIG, PRINT_BRIDGE_CONFIG (JSON secrets),
+ *   TRUSTED_IP_SECRET (optional; HMAC key shared with the Ayini Pages proxy for x-og-client-ip).
  */
 const need = (env, k) => {
   if (!env[k]) throw new Error(`Missing required binding ${k}`);
@@ -23,6 +24,7 @@ let cached = null;
 let cachedFor = null;
 
 export function build(env, extra = /** @type {any} */ ({})) {
+  const onSecurity = (line) => console.log(JSON.stringify(line));
   const providers = jsonEnv(env, 'PROVIDER_CONFIG'); // { "<tenant>": { "razorpay": {...}, "cashfree": {...} } }
   const wa = jsonEnv(env, 'WHATSAPP_CONFIG'); // { "<tenant>": {phoneNumberId, wabaId, token, appSecret, verifyToken} }
   const bridge = jsonEnv(env, 'PRINT_BRIDGE_CONFIG'); // { "url": "...", "token": "..." }
@@ -46,6 +48,7 @@ export function build(env, extra = /** @type {any} */ ({})) {
     printers: bridge.url ? { default: new HttpBridgePrinter(bridge) } : {},
     forecaster: env.FORECAST_URL ? new HttpForecaster({ url: env.FORECAST_URL, token: env.FORECAST_TOKEN }) : undefined,
     consoleAdmin: jsonEnv(env, 'CONSOLE_ADMIN').u ? jsonEnv(env, 'CONSOLE_ADMIN') : null,
+    onSecurity,
     ...extra,
   });
   const origins = (env.ALLOWED_ORIGINS ?? '')
@@ -54,12 +57,16 @@ export function build(env, extra = /** @type {any} */ ({})) {
     .filter(Boolean);
   const api = createApi(platform, {
     allowedOrigins: origins,
+    onSecurity,
+    trustedIpSecret: env.TRUSTED_IP_SECRET,
     logger: (line) => console.log(JSON.stringify(line)),
     onError: (e, info) => console.error(JSON.stringify({ level: 'error', ...info, error: String(e?.message ?? e) })),
   });
   const consoleApi = createConsoleApi(platform, {
     allowedOrigins: origins,
     ingestKey: env.INGEST_KEY,
+    onSecurity,
+    trustedIpSecret: env.TRUSTED_IP_SECRET,
     logger: (line) => console.log(JSON.stringify({ app: 'ayini', ...line })),
   });
   return {

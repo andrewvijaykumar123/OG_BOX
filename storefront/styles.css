@@ -140,7 +140,13 @@ h1 em{font-style:italic;background:linear-gradient(100deg,var(--accent),var(--ac
 .line .emoji{width:2.875rem;height:2.875rem;font-size:1.4rem;border-radius:0.8125rem}
 .line .nm{flex:1;font-weight:600;font-size:.92rem}.line .nm small{display:block;color:var(--muted);font-weight:500}
 .sum{display:flex;justify-content:space-between;font-weight:700;margin-bottom:0.75rem;font-size:1.1rem}
-.fee-row{display:flex;justify-content:space-between;color:var(--muted);font-size:.85rem;margin-bottom:0.375rem}
+.fee-row{display:flex;flex-direction:column;gap:.125rem;color:var(--muted);font-size:.85rem;margin-bottom:0.375rem}
+.fee-row .fr{display:flex;justify-content:space-between}
+.cp-row{display:flex;gap:.5rem}.cp-row input{flex:1;min-width:0;text-transform:uppercase;letter-spacing:.06em}
+.field .msg.ok{color:var(--ok,#15803d)}
+.cp-chips{display:flex;flex-wrap:wrap;gap:.375rem;margin-top:.5rem}
+.cp-chip{border:1px dashed var(--line,#c9c4bb);background:transparent;color:inherit;border-radius:.5rem;padding:.375rem .625rem;font-size:.78rem;text-align:left;cursor:pointer}
+.cp-chip b{letter-spacing:.06em}.cp-chip span{color:var(--muted)}
 .fee-row[hidden]{display:none}
 .sum strong{font-family:var(--serif);font-size:1.5rem;color:var(--accent)}
 .empty-cart{text-align:center;padding:3.75rem 0.625rem;color:var(--muted)}.empty-cart .big{font-size:4rem;display:block;animation:floaty 3s ease-in-out infinite alternate}

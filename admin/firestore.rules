@@ -2,28 +2,22 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Admin console users (Firebase Authentication, Email/Password). Must match ADMIN_EMAILS in
-    // wrangler.toml and the ADMIN_EMAIL default in worker/relay.js. Keep every address lowercase.
+    // Admin console users: Firebase Authentication (Email/Password) accounts carrying the custom claim admin=true.
+    // Claims can only be set server-side (tests/tools/grant-admin.mjs --set-claim), so signing up with a listed email grants nothing.
     function isAdmin() {
       return request.auth != null
         && request.auth.token.firebase.sign_in_provider == 'password'
-        && request.auth.token.get('email', '').lower() in [
-          'andrewvijaykumar123@gmail.com',
-          'ssdimmanuel@gmail.com',
-          'ogadmin@ogbox.invalid'
-        ];
+        && request.auth.token.get('admin', false) == true;
     }
 
     function signedIn() {
       return request.auth != null;
     }
 
-    // The owner (single account): may manage who receives the daily report (reportcfg below) and is
+    // The owner (single account, claim owner=true): may manage who receives the daily report (reportcfg below) and is
     // the password the console asks for when clearing the board. Admins above cannot do these.
     function isOwner() {
-      return request.auth != null
-        && request.auth.token.firebase.sign_in_provider == 'password'
-        && request.auth.token.get('email', '').lower() == 'andrewvijaykumar123@gmail.com';
+      return isAdmin() && request.auth.token.get('owner', false) == true;
     }
 
     function storeOpen() {
@@ -84,10 +78,16 @@ service cloud.firestore {
         && (d.svc == 'deliver' ? validDelivery(d) : !(('addr' in d) || ('lat' in d) || ('lng' in d) || ('fee' in d) || ('otp' in d)));
     }
 
+    // A coupon on a counter bill must have been reserved by the relay Worker (redemptions/{order id} is written only by the Worker): same code and same discount.
+    function validCoupon(d, id) {
+      let r = /databases/$(database)/documents/redemptions/$(id);
+      return d.cp is string && d.cp.matches('^[A-Z0-9]{4,16}$') && exists(r) && get(r).data.cp == d.cp && get(r).data.disc == d.disc && get(r).data.get('rel', false) == false;
+    }
+
     // Counter bills are written by the signed-in admin (also while online ordering is closed). They carry a bill number, payment mode and optional discount/GST snapshot.
     function validCounterOrder(d, id) {
       return isAdmin()
-        && d.keys().hasOnly(['id', 'n', 'p', 'em', 'nt', 'it', 'total', 'pay', 'svc', 'tbl', 'uid', 'at', 'src', 'bn', 'pm', 'disc', 'gr', 'gx', 'gs', 'tn'])
+        && d.keys().hasOnly(['id', 'n', 'p', 'em', 'nt', 'it', 'total', 'pay', 'svc', 'tbl', 'uid', 'at', 'src', 'bn', 'pm', 'disc', 'gr', 'gx', 'gs', 'tn', 'cp'])
         && d.keys().hasAll(['id', 'n', 'p', 'it', 'total', 'pay', 'svc', 'uid', 'at', 'src', 'bn', 'pm', 'disc'])
         && d.id == id
         && d.uid == request.auth.uid
@@ -106,7 +106,8 @@ service cloud.firestore {
         && d.bn is string && d.bn.size() >= 1 && d.bn.size() <= 20 && d.bn.matches('[^<>]*')
         && d.disc is int && d.disc >= 0 && d.disc <= 100000
         && (!('gr' in d) || (d.gr is number && d.gr > 0 && d.gr <= 28 && d.gx is bool && d.gs is string && d.gs.size() <= 15 && d.gs.matches('[^<>]*')))
-        && (!('tn' in d) || (d.tn is int && d.tn >= d.total && d.tn <= 1000000));
+        && (!('tn' in d) || (d.tn is int && d.tn >= d.total && d.tn <= 1000000))
+        && (!('cp' in d) || validCoupon(d, id));
     }
 
     // Private: only the admin can list or read everyone's orders. Customers can create orders (only while the store is open), and read back only their own by id.
@@ -117,6 +118,25 @@ service cloud.firestore {
       allow create: if signedIn() && id.matches('(OG|LH)-[A-Z0-9]{6,10}')
         && ((storeOpen() && validOrder(request.resource.data, id)) || validCounterOrder(request.resource.data, id));
       allow update, delete: if isAdmin();
+    }
+
+    // Coupons: managed by the owner, readable by admins. coupons holds the limits and the usage counter; couponsPublic is the customer-facing
+    // list of published coupons (label and conditions only). redemptions and couponUse are written only by the relay Worker (service account).
+    match /coupons/{code} {
+      allow read: if isAdmin();
+      allow create, update: if isOwner() && code.matches('[A-Z0-9]{4,16}');
+      allow delete: if isOwner();
+    }
+
+    match /couponsPublic/{code} {
+      allow read: if signedIn();
+      allow create, update: if isOwner() && code.matches('[A-Z0-9]{4,16}') && request.resource.data.keys().hasOnly(['lbl', 'to', 'from', 'min', 'on', 'ch', 'u']);
+      allow delete: if isOwner();
+    }
+
+    match /redemptions/{id} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     // Counter bill numbers: create-only claims (id = financial year + 6-digit sequence), so two devices can never share a number.

@@ -236,3 +236,25 @@ test('token statuses only move along the allowed paths', () => {
   assert.deepEqual(LH.PARK_NEXT.out, ['active']);
   assert.ok(Object.hasOwn(LH.KIDS_STATUS, 'done') && Object.hasOwn(LH.PARK_STATUS, 'active'));
 });
+test('a coupon discount is read back from the order, never invented', () => {
+  const base = { id: 'OG-ABCDEFGHIJ', ts: Date.now(), n: 'A', p: '9876543210', it: [['black-coffee', 5]], svc: 'take' };
+  assert.equal(LH.validateOrder(base).total, 100);
+  const c = LH.validateOrder({ ...base, cp: 'save10', disc: 10 });
+  assert.deepEqual([c.cp, c.disc, c.total], ['SAVE10', 10, 90]);
+  assert.equal(LH.validateOrder({ ...base, cp: 'save10', disc: 5000 }).total, 1, 'the bill never drops below Rs 1');
+  assert.equal(LH.validateOrder({ ...base, cp: 'x y', disc: 10 }).total, 100, 'a malformed code is ignored');
+  assert.equal(LH.validateOrder({ ...base, disc: 10 }).total, 100, 'a discount without a coupon code is ignored');
+  const d = LH.validateOrder({ ...base, svc: 'deliver', addr: '12 Some Road, Chennai', lat: 12.9704, lng: 80.2, cp: 'FREESHIP', disc: 40 });
+  assert.equal(d.total, 100 + d.fee - d.disc);
+});
+
+test('the invoice shows the coupon', () => {
+  const Mail = require('../mailtpl.js');
+  const base = { id: 'OG-ABCDEFGHIJ', ts: Date.now(), n: 'A', p: '9876543210', it: [['black-coffee', 5]], svc: 'take', cp: 'SAVE10', disc: 10 };
+  const o = LH.validateOrder(base);
+  const text = Mail.invoiceText(LH, o);
+  assert.match(text, /Subtotal {2}₹100/);
+  assert.match(text, /Coupon SAVE10 {2}-₹10/);
+  assert.match(text, /TOTAL {2}₹90/);
+  assert.match(Mail.invoiceHtml(LH, o), /Coupon SAVE10/);
+});

@@ -1,0 +1,11 @@
+# Changes to these paths need review from the owner (enable "Require review from Code Owners" on main).
+*                          @andrewvijaykumar123
+/.github/                  @andrewvijaykumar123
+/.githooks/                @andrewvijaykumar123
+/ci/                       @andrewvijaykumar123
+/admin/firestore.rules     @andrewvijaykumar123
+/admin/worker/             @andrewvijaykumar123
+/platform/src/             @andrewvijaykumar123
+/platform/migrations/      @andrewvijaykumar123
+/tests/security/           @andrewvijaykumar123
+/docs/SECURITY.md          @andrewvijaykumar123

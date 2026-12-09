@@ -27,6 +27,7 @@ const p = createPlatform({
   piiHashKey: 'lt',
   sessionSecret: 'lt',
   consoleAdmin: { u: 'cornerstoneadmin', ...(await hashPassword('local-only-password')) },
+  consoleOwnerMfa: false, // local load test only
 });
 await seedDemo(p);
 for (const line of readFileSync(sqlFile, 'utf8').split('\n')) if (line.startsWith('INSERT')) await db.run(line);

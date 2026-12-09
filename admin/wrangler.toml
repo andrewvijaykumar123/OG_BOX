@@ -14,6 +14,5 @@ id = "11505fa8c53e44cbb09184818eb85f8d"
 # Zoho ZeptoMail / CPaaS sender. The API key is the secret ZOHO_API_KEY (wrangler secret put); without it the relay falls back to Gmail SMTP.
 ZOHO_HOST = "cpaas.zoho.in"
 ZOHO_FROM = "noreply@cornerstonetech.co.in"
-# Admin console accounts allowed to send email and dispatch workflows. Must match isAdmin() in
-# firestore.rules (lowercase). The first address is the owner (daily report + board wipe).
-ADMIN_EMAILS = "andrewvijaykumar123@gmail.com,ssdimmanuel@gmail.com,ogadmin@ogbox.invalid"
+# Admin rights come from the Firebase custom claim admin=true (tests/tools/grant-admin.mjs); there is no email allow-list.
+# Coupons need the secret FB_SA_JSON (a Firebase service-account key with the Cloud Datastore User role, set with `wrangler secret put FB_SA_JSON`).

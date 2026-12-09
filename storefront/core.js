@@ -496,6 +496,10 @@
       out.total += out.fee;
       if (validOtp(o.otp)) out.otp = o.otp;
     }
+    // Coupon discount: only ever written by the relay Worker, so it is read back here from the order, never taken from the form.
+    const cpn = String(o.cp || '').toUpperCase();
+    const dsc = Math.floor(Number(o.disc)) || 0;
+    if (/^[A-Z0-9]{4,16}$/.test(cpn) && dsc > 0) { out.cp = cpn; out.disc = Math.min(dsc, out.total - 1); out.total -= out.disc; }
     return out;
   }
 
@@ -730,6 +734,42 @@
     } catch (e) { relayWhy = `network: ${String((e && e.message) || e).slice(0, 80)}`; return false; }
   }
 
+  // Like relayPost but returns the Worker's JSON answer: { ok, status, reason, ...data }.
+  async function relayJson(path, body) {
+    const url = pushCfg().url;
+    if (!url) return { ok: false, reason: 'Coupons are not available right now' };
+    try {
+      const user = await ensureUser();
+      const res = await fetch(`${url}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const data = await res.json().catch(() => ({}));
+      return { ...data, ok: res.ok && data.ok !== false, status: res.status, reason: data.reason || data.error || (res.ok ? '' : `Could not reach the coupon service (${res.status})`) };
+    } catch (e) { return { ok: false, status: 0, reason: 'No connection. A coupon needs the internet.' }; }
+  }
+  // What a code gives on this cart (nothing is reserved yet).
+  const couponCheck = (d) => relayJson('/coupon/check', { cp: d.cp, it: d.it, svc: d.svc, p: d.p, ...(d.svc === 'deliver' ? { lat: d.lat, lng: d.lng } : {}) });
+  // Coupons the owner chose to show customers (label and conditions only; the limits stay private on the server).
+  async function listPublicCoupons() {
+    try {
+      await ensureUser();
+      const FB = window.LH_FB;
+      const snap = await FB.getDocs(FB.collection(firebase().db, 'couponsPublic'));
+      const t = now();
+      return snap.docs.map((d) => ({ ...d.data(), code: d.id })).filter((c) => c.on === true && c.ch !== 'ctr' && /^[A-Z0-9]{4,16}$/.test(c.code) && (!c.from || c.from <= t) && (!c.to || c.to >= t))
+        .map((c) => ({ code: c.code, lbl: clean(c.lbl, 120), min: Number(c.min) || 0 })).slice(0, 12);
+    } catch (e) { return []; }
+  }
+  // A coupon order is written by the Worker (it prices the cart and checks the rules); sending the same id again is safe.
+  async function publishCouponOrder(order, cp) {
+    const r = await relayJson('/order', { id: order.id, n: order.n, p: order.p, em: order.em, nt: order.nt, it: order.it, pay: order.pay, svc: order.svc, tbl: order.tbl, cp, ...(order.svc === 'deliver' ? { addr: order.addr, lat: order.lat, lng: order.lng, otp: order.otp } : {}) });
+    if (!r.ok) throw Object.assign(new Error(r.reason || 'Could not place the order'), { coupon: r.status === 409, reason: r.reason });
+    const placed = { ...order, total: r.total };
+    if (r.disc) Object.assign(placed, { cp: r.cp, disc: r.disc });
+    if (r.fee !== undefined && order.svc === 'deliver') placed.fee = r.fee;
+    placed.pending = false;
+    pushReport('order', placed.id);
+    return placed;
+  }
+
   // When the service worker last received a push on this device (it records that itself), or 0.
   async function pushLastSeen() {
     try { const r = await (await caches.open('lh-meta')).match('push-last'); return r ? Number((await r.json()).t) || 0 : 0; } catch (e) { return 0; }
@@ -819,8 +859,9 @@
   const pushStatus = (k, id, s, r) => { if (pushCfg().url && (k === 'event' ? PUSH_EVENT : PUSH_ORDER).includes(s)) relayPost('/push/status', { k, id, s, r: clean(r, 80) }, true); };
 
   async function publishOrder(draft) {
-    const order = validateOrder({ ...draft, id: draft.id || newOrderId(), ts: now(), otp: draft.svc === 'deliver' ? (validOtp(draft.otp) ? draft.otp : newOtp()) : undefined });
+    const order = validateOrder({ ...draft, cp: undefined, disc: undefined, id: draft.id || newOrderId(), ts: now(), otp: draft.svc === 'deliver' ? (validOtp(draft.otp) ? draft.otp : newOtp()) : undefined });
     if (!order) throw new Error('Invalid order');
+    if (draft.cp) return publishCouponOrder(order, String(draft.cp).toUpperCase());
     const user = await ensureUser();
     const { db } = firebase();
     const send = () => window.LH_FB.setDoc(window.LH_FB.doc(db, 'orders', order.id), { ...toDoc(order), uid: user.uid, at: window.LH_FB.serverTimestamp() });
@@ -851,6 +892,8 @@
     sent.catch(() => {});
     await Promise.race([sent, new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('Timed out'), { code: 'deadline-exceeded' })), 8000))]);
     pushReport('cancel', o.id);
+    // The coupon use comes back once the cancellation is on the server (retried once: the status write may still have been queued).
+    if (o.cp) relayJson('/coupon/release', { id: o.id }).then((r) => { if (r.status === 403) setTimeout(() => relayJson('/coupon/release', { id: o.id }), 8000); });
     return ts;
   }
 
@@ -1547,6 +1590,7 @@
     store, now, on, emit, init, connect, watch, watchEv, watchPk, watchKd, flush,
     pushSupported, pushPermission, pushAllow, pushEnable, pushDisable, pushTest, pushCheck, pushLastSeen, pushWhy: () => relayWhy,
     publishOrder, publishFeedback, publishEvent, publishParking, publishKids, publishAdmin, admin: adminAuth,
+    couponCheck, listPublicCoupons,
     getCfg: () => cfg,
     getEvCfg: () => evCfg,
     getPerksCfg: () => perksCfg,

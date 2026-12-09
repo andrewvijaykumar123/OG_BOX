@@ -45,9 +45,12 @@ function fakeServer(script) {
 (async () => {
   const src = fs.readFileSync(path.join(__dirname, 'relay.js'), 'utf8')
     .replace(/^import .*cloudflare:sockets.*$/m, 'const connect = () => { throw new Error("no sockets in tests"); };')
+    .replace("'./coupons.js'", "'./coupons.mjs'")
     .replace('export default worker;', 'export { worker, smtpSend, handleSend, buildMessage, encryptPayload };');
   const tmp = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'lhworker-')), 'relay.mjs');
   fs.writeFileSync(tmp, src);
+  fs.writeFileSync(path.join(path.dirname(tmp), 'coupons.mjs'), fs.readFileSync(path.join(__dirname, 'coupons.js'), 'utf8').replace("'./baseprices.js'", "'./baseprices.mjs'"));
+  fs.copyFileSync(path.join(__dirname, 'baseprices.js'), path.join(path.dirname(tmp), 'baseprices.mjs'));
   const { worker, smtpSend, handleSend, encryptPayload } = await import(pathToFileURL(tmp).href);
 
   const opener = (port) => () => {
@@ -200,16 +203,17 @@ async function pushTests({ worker, encryptPayload }) {
   // Fake Firebase tokens, Firestore, push services and KV.
   const rsa = await subtle.generateKey({ name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' }, true, ['sign', 'verify']);
   const rsaJwk = { ...(await subtle.exportKey('jwk', rsa.publicKey)), kid: 'k1' };
-  const token = async (sub, provider = 'anonymous', email) => {
+  const token = async (sub, provider = 'anonymous', email, extra = {}) => {
     const now = Math.floor(Date.now() / 1000);
     const head = b64u(Buffer.from(JSON.stringify({ alg: 'RS256', kid: 'k1' })));
-    const claims = b64u(Buffer.from(JSON.stringify({ aud: 'ogbox-d0c4d', iss: 'https://securetoken.google.com/ogbox-d0c4d', sub, iat: now - 5, exp: now + 3600, ...(email ? { email } : {}), firebase: { sign_in_provider: provider } })));
+    const claims = b64u(Buffer.from(JSON.stringify({ aud: 'ogbox-d0c4d', iss: 'https://securetoken.google.com/ogbox-d0c4d', sub, iat: now - 5, exp: now + 3600, ...(email ? { email } : {}), ...extra, firebase: { sign_in_provider: provider } })));
     const sig = await subtle.sign('RSASSA-PKCS1-v1_5', rsa.privateKey, new TextEncoder().encode(`${head}.${claims}`));
     return `${head}.${claims}.${b64u(new Uint8Array(sig))}`;
   };
   const ADMIN = '4FSqW048fSdUFMQZJ1OJVp7GLob2';
-  // The relay treats a password sign-in as admin only when the email is the OG Box owner's (see ADMIN_EMAIL in worker/relay.js).
-  const adminTok = await token(ADMIN, 'password', 'andrewvijaykumar123@gmail.com');
+  // The relay treats a password sign-in as admin only when the ID token carries the admin custom claim (never by email).
+  const adminTok = await token(ADMIN, 'password', 'andrewvijaykumar123@gmail.com', { admin: true });
+  const emailOnlyTok = await token('email-only', 'password', 'andrewvijaykumar123@gmail.com');
   const cust1 = await token('cust-1');
   const cust2 = await token('cust-2');
 
@@ -325,11 +329,19 @@ async function pushTests({ worker, encryptPayload }) {
   assert.strictEqual((await call('/push/unsub', adminTok, { endpoint: adminDev.sub.endpoint })).status, 204);
   assert.strictEqual([...kv.keys()].filter((k) => k.startsWith('a:')).length, 0);
 
-  // a deployment can pin the admin allowlist (the staging Worker uses ADMIN_EMAILS for a test admin)
-  assert.strictEqual((await call('/push/sub', adminTok, { role: 'admin', sub: adminDev.sub }, { ...env, ADMIN_EMAILS: 'someone@else.test' })).status, 401, 'an email outside ADMIN_EMAILS is not admin');
-  assert.strictEqual((await call('/push/sub', adminTok, { role: 'admin', sub: adminDev.sub }, { ...env, ADMIN_EMAILS: 'andrewvijaykumar123@gmail.com' })).status, 204, 'the listed email is admin');
+  // an email match alone (no admin claim) is not admin, even for the owner's address
+  assert.strictEqual((await call('/push/sub', emailOnlyTok, { role: 'admin', sub: adminDev.sub })).status, 401, 'email without the admin claim is not admin');
+  assert.strictEqual((await call('/send', emailOnlyTok, { to: 'a@b.co', subject: 's', text: 't', html: 'h' })).status, 401, 'no email sending without the admin claim');
+  assert.strictEqual((await call('/push/sub', adminTok, { role: 'admin', sub: adminDev.sub })).status, 204, 'the admin claim is admin');
 
   // customers still cannot use the email or workflow routes
   assert.strictEqual((await call('/send', cust1, { to: 'a@b.co', subject: 's', text: 't', html: 'h' })).status, 401);
   assert.strictEqual((await call('/', cust1, { workflow: 'mailer.yml' })).status, 401);
+
+  // coupon routes: customers reach order/check/release only; claim is admin only; nothing works until the service account is set
+  assert.strictEqual((await call('/coupon/claim', cust1, { cp: 'SAVE10', id: 'OG-AAAAAA' })).status, 401, 'claim is admin only');
+  assert.strictEqual((await call('/coupon/claim', emailOnlyTok, { cp: 'SAVE10', id: 'OG-AAAAAA' })).status, 401);
+  assert.strictEqual((await call('/order', cust1, { id: 'OG-AAAAAA', it: [['tea', 1]] })).status, 501, 'orders need FB_SA_JSON');
+  assert.strictEqual((await call('/coupon/check', cust1, { cp: 'SAVE10', it: [['tea', 1]] })).status, 501);
+  assert.strictEqual((await worker.fetch(new Request('https://relay.test/order', { method: 'POST', body: '{}' }), env)).status, 401, 'no token, no order');
 }

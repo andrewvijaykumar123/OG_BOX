@@ -15,5 +15,4 @@ binding = "PUSH"
 id = "c271ffa90fd84c2f9aa5b1ecf981f884"
 
 [vars]
-# A throwaway identity (reserved .invalid domain) created only for these tests.
-ADMIN_EMAILS = "ogbox-test-admin@ogbox.invalid"
+# No admin allow-list: the staging relay trusts the admin custom claim only (tests mint tokens with it).

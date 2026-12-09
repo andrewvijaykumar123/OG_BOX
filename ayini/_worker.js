@@ -12,7 +12,16 @@ export default {
     const target = new URL(url.pathname + url.search, env.API_ORIGIN);
     const headers = new Headers(request.headers);
     headers.set('origin', url.origin);
-    headers.set('cf-connecting-ip', request.headers.get('cf-connecting-ip') ?? '');
+    const ip = request.headers.get('cf-connecting-ip') ?? '';
+    headers.delete('x-og-client-ip');
+    headers.delete('x-og-client-ip-sig');
+    // Workers cannot spoof cf-connecting-ip on the next hop, so the real client IP travels as an HMAC-signed header the platform verifies (TRUSTED_IP_SECRET).
+    if (env.TRUSTED_IP_SECRET && ip) {
+      const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(env.TRUSTED_IP_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+      const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(ip));
+      headers.set('x-og-client-ip', ip);
+      headers.set('x-og-client-ip-sig', [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, '0')).join(''));
+    }
     return fetch(new Request(target, { method: request.method, headers, body: ['GET', 'HEAD'].includes(request.method) ? undefined : request.body }));
   },
 };

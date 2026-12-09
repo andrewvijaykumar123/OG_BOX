@@ -23,7 +23,7 @@
   <link rel="stylesheet" href="editorial.css?v=20261211a">
   <link rel="stylesheet" href="components.css?v=20261213a">
   <link rel="stylesheet" href="brand.css?v=20261211a">
-<link rel="stylesheet" href="counter.css?v=20261209a">
+<link rel="stylesheet" href="counter.css?v=20261215a">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -78,6 +78,7 @@
         <button data-tab="deliveries" id="navDelBtn"><i><svg class="ic"><use href="#i-pin"/></svg></i><span>Deliveries</span><em id="navDel" hidden>0</em></button>
         <button data-tab="events"><i><svg class="ic"><use href="#i-spark"/></svg></i><span>Events</span><em id="navEv" hidden>0</em></button>
         <button data-tab="perks"><i><svg class="ic"><use href="#i-ticket"/></svg></i><span>Perks</span><em id="navKd" hidden>0</em></button>
+        <button data-tab="coupons"><i><svg class="ic"><use href="#i-ticket"/></svg></i><span>Coupons</span></button>
         <button data-tab="analytics"><i><svg class="ic"><use href="#i-chart"/></svg></i><span>Analytics</span></button>
         <button data-tab="menu"><i><svg class="ic"><use href="#i-dish"/></svg></i><span>Menu &amp; stock</span></button>
         <button data-tab="history"><i><svg class="ic"><use href="#i-archive"/></svg></i><span>Order history</span></button>
@@ -201,6 +202,10 @@
         <h3 class="sec-title">Kids play area <small>approvals and play sessions</small></h3>
         <div class="fb-list" id="kdList"></div>
       </section>
+      <section class="tab" id="tab-coupons">
+        <div class="panel cfg-panel"><div class="cfg-row"><div><h3>Coupons</h3><p>Percent off, flat amount off, free delivery, or buy X get Y free. Limits (dates, total uses, uses per customer, minimum order, first order only) are enforced on the server, online and at the counter. Only the owner account can create or change coupons. Publish the latest Firestore rules and deploy the relay first.</p></div><button class="btn primary" id="cpNew">New coupon</button></div></div>
+        <div id="cpList"></div>
+      </section>
       <section class="tab" id="tab-settings">
         <div class="panels">
           <div class="panel"><h3>Alerts</h3>
@@ -235,14 +240,14 @@
 
   <script src="fb-config.js"></script>
   <script src="fb.js"></script>
-  <script src="core.js?v=20261212a"></script>
+  <script src="core.js?v=20261215a"></script>
   <script src="map.js?v=20261101b"></script>
-  <script src="mailtpl.js?v=20261209a"></script>
-  <script src="print.js?v=20261209a"></script>
+  <script src="mailtpl.js?v=20261215a"></script>
+  <script src="print.js?v=20261215a"></script>
   <script src="motion.js?v=20261214a"></script>
   <script src="box.js?v=20261211a"></script>
-  <script src="counter.js?v=20261209a"></script>
-  <script src="app.js?v=20261214c"></script>
+  <script src="counter.js?v=20261215a"></script>
+  <script src="app.js?v=20261215a"></script>
   <script src="pwa.js"></script>
 </body>
 </html>

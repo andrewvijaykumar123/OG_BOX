@@ -42,10 +42,17 @@ export class Catalog {
     let item;
     if (id) {
       const cur = await this.repo.require(ctx, 'menu_item', id);
+      await this.#guardPrice(ctx, cur.data.price, data.price);
       item = tx.update(cur, data, { audit: 'menu.item.update' });
     } else item = tx.insert('menu_item', data, { id: newId('ITM'), audit: 'menu.item.create' });
     await tx.commit();
     return item;
+  }
+
+  /** Price-band guard for every price write; only trusted platform-operator contexts (kind 'system') are exempt. */
+  async #guardPrice(ctx, from, to) {
+    if (ctx.actor.kind === 'system' || to === undefined || to === from) return;
+    await this.guard?.(ctx, 'price.change', { from, to });
   }
 
   /** Change the central price of an item (audited). */
@@ -53,8 +60,7 @@ export class Catalog {
     requirePerm(ctx, 'menu.write');
     check(Number.isInteger(price) && price >= 0 && price <= 100_000_000, 'Invalid price');
     const cur = await this.repo.require(ctx, 'menu_item', itemId);
-    if (!ctx.actor.id.startsWith('ayini-'))
-      await this.guard?.(ctx, 'price.change', { from: cur.data.price, to: price });
+    await this.#guardPrice(ctx, cur.data.price, price);
     const tx = this.repo.tx(ctx);
     tx.update(cur, { price }, { audit: 'menu.price.change' });
     await tx.commit();
@@ -63,11 +69,12 @@ export class Catalog {
   /** @param {import('../iam/rbac.js').Ctx} ctx @param {string} outletId @param {string} itemId @param {unknown} input */
   async setOverride(ctx, outletId, itemId, input) {
     requirePerm(ctx, 'menu.write', outletId);
-    await this.repo.require(ctx, 'menu_item', itemId);
+    const item = await this.repo.require(ctx, 'menu_item', itemId);
     const data = { itemId, ...parse(overrideSchema, input) };
     const id = `OVR-${outletId}-${itemId}`;
     const tx = this.repo.tx(ctx);
     const cur = await this.repo.get(ctx, 'outlet_override', id);
+    if (data.price !== undefined) await this.#guardPrice(ctx, cur?.data.price ?? item.data.price, data.price);
     if (cur) tx.update(cur, data, { audit: 'menu.override.update' });
     else tx.insert('outlet_override', data, { id, outletId, audit: 'menu.override.create' });
     await tx.commit();

@@ -46,3 +46,9 @@
 #prPreview{background:#fff;color:#000;margin:.5rem auto 0;padding:.75rem .5rem;width:max-content;max-width:100%;box-shadow:0 .25rem 1rem rgba(0,0,0,.35)}
 @media (max-width:60rem){.ct{grid-template-columns:1fr}.ct-cart{position:static}.ct-grid{max-height:50vh}}
 @media print{#printArea.rcpt{width:auto!important;max-width:none;margin:0;font-family:"Courier New",Courier,monospace}}
+
+/* Coupon field at the counter and the coupon form */
+.ct-cpn { display: flex; gap: 8px; align-items: center; margin: 8px 0 0; flex-wrap: wrap; }
+.ct-cpn .pr-in { flex: 0 1 11rem; text-transform: uppercase; letter-spacing: .06em; }
+.ct-cpn .muted { font-size: 12px; flex: 1 1 8rem; }
+.mform [hidden] { display: none !important; }

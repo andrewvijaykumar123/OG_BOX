@@ -38,7 +38,11 @@ export class MenuPublisher {
   }
 
   #ctx(tenantId, actor) {
-    return makeCtx({ tenantId, now: this.p.now, actor: { id: `ayini-${actor}`, role: 'owner', outlets: '*' } });
+    return makeCtx({
+      tenantId,
+      now: this.p.now,
+      actor: { id: `ayini-${actor}`, role: 'owner', outlets: '*', kind: 'system' },
+    });
   }
 
   async overview(tenantId) {

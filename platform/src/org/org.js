@@ -1,7 +1,16 @@
-import { check, validation } from '../kernel/errors.js';
+import { check, forbidden, validation } from '../kernel/errors.js';
 import { parse, s } from '../kernel/validate.js';
 import { newId, sha256Hex } from '../kernel/util.js';
-import { permissionsFor, requirePerm, ROLES } from '../iam/rbac.js';
+import {
+  ALL_PERMISSIONS,
+  inScope,
+  PERMISSIONS,
+  permissionsFor,
+  permits,
+  requireMfa,
+  requirePerm,
+  ROLES,
+} from '../iam/rbac.js';
 import { DEFAULT_SLABS, validGstin } from '../tax/gst.js';
 
 const taxSchema = s.obj({
@@ -124,6 +133,18 @@ export class Org {
       input,
     );
     if (d.role === 'owner' && !ctx.actor.perms.has('*')) throw validation('Only an owner can add owners');
+    requireMfa(ctx, undefined, 'staff.manage');
+    const callerAll = ctx.actor.perms.has('*');
+    for (const g of d.grants ?? []) {
+      const known =
+        ALL_PERMISSIONS.has(g) || (g.endsWith('.*') && PERMISSIONS.some((p) => p.startsWith(g.slice(0, -1))));
+      if (g === '*' ? !callerAll : !known) throw validation(`Unknown or forbidden grant ${g}`);
+      if (!permits(ctx.actor.perms, g)) throw forbidden(`You cannot grant ${g}`);
+    }
+    for (const p of ROLES[/** @type {keyof typeof ROLES} */ (d.role)] ?? [])
+      if (!permits(ctx.actor.perms, p)) throw forbidden(`You cannot assign a role with ${p}`);
+    if (d.allOutlets && ctx.actor.outlets !== '*') throw forbidden('Outlet outside your scope');
+    for (const o of d.outlets) if (!inScope(ctx, o)) throw forbidden('Outlet outside your scope', { outletId: o });
     await this.guard?.(ctx, 'staff.add', {});
     for (const o of d.outlets) await this.repo.require(ctx, 'outlet', o);
     permissionsFor(d.role, d);

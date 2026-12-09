@@ -18,6 +18,30 @@ service-account*.json
 *.pem
 *.p12
 *.pfx
+*.key
+*.jks
+*.keystore
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+.dev.vars.*
+*.secret
+*.secrets
+*.secret.json
+*credentials*.json
+*client_secret*.json
+*serviceAccount*.json
+*-key.json
+id_rsa
+id_ed25519
+.npmrc
+.wrangler/
+.config/
+*.sqlite
+*.sqlite3
 
 # OS / editor
 .DS_Store
@@ -40,3 +64,7 @@ platform/.dev.vars
 platform/demo.sql
 platform/console-admin.json
 platform/*.secret.json
+
+# lockfiles for reproducible installs (npm ci / npm audit in CI)
+!admin/package-lock.json
+!admin/mailer/package-lock.json

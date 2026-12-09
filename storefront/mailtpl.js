@@ -93,7 +93,7 @@ ${preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">
 <td valign="top" width="50%" align="right" style="font-size:13px;line-height:1.55"><div style="${lbl}">Invoice details</div>Invoice no: <b>${e(o.id)}</b><br>Date: ${e(invoiceDate(o.ts))}<br>Service: ${e(serve)}<br>Payment: ${e(payMethod(o))}</td></tr></table></td></tr>
 <tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
 <tr><th align="left" style="${th}">#</th><th align="left" style="${th}">Item</th><th align="center" style="${th}">Qty</th><th align="right" style="${th}">Rate</th><th align="right" style="${th}">Amount</th></tr>${rows}</table></td></tr>
-<tr><td align="right" style="padding-top:10px"><table role="presentation" cellpadding="0" cellspacing="0" style="min-width:240px;border-collapse:collapse">${sum('Subtotal', f(o.total - fee))}${del ? sum('Delivery charge', o.fee ? f(o.fee) : 'Free') : ''}${sum('GST', e(TAX_NOTE))}${sum('Total', f(o.total), true)}</table></td></tr>
+<tr><td align="right" style="padding-top:10px"><table role="presentation" cellpadding="0" cellspacing="0" style="min-width:240px;border-collapse:collapse">${sum('Subtotal', f(o.total - fee + (o.disc || 0)))}${del ? sum('Delivery charge', o.fee ? f(o.fee) : 'Free') : ''}${o.disc ? sum(`Coupon ${o.cp || ''}`, '-' + f(o.disc)) : ''}${sum('GST', e(TAX_NOTE))}${sum('Total', f(o.total), true)}</table></td></tr>
 <tr><td style="padding-top:10px;font-size:12px;color:#4b5563"><b>Amount in words:</b> ${e(rupeesInWords(o.total))}${o.nt ? `<br><b>Note:</b> ${e(o.nt)}` : ''}</td></tr>
 <tr><td style="padding-top:18px;border-top:1px solid #e5e7eb;margin-top:14px;font-size:12px;color:#6b7280;text-align:center;line-height:1.6"><div style="padding-top:12px"><b style="color:#1f2937">Thank you for dining with ${e(CAFE.name)}. We look forward to serving you again.</b><br>This is a computer-generated invoice and does not need a signature.<br>${e(CAFE.phone)} &middot; <a href="${e(CAFE.map)}" style="color:#6b7280">${e(CAFE.mapLabel)}</a></div></td></tr></table>`;
   }
@@ -104,7 +104,7 @@ ${preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">
     const lines = o.it.map(([id, q], i) => `${i + 1}. ${LH.ITEMS.get(id).name}  ${q} x ${LH.fmt(LH.unit(o, id))} = ${LH.fmt(LH.unit(o, id) * q)}`);
     return [`INVOICE - ${CAFE.name}`, `Phone: ${CAFE.phone}`, `Location: ${CAFE.place}`, `Google Maps: ${CAFE.map}`, '',
       `Invoice no: ${o.id}`, `Date: ${invoiceDate(o.ts)}`, `Billed to: ${o.n}, ${o.p}`, del ? `Delivery address: ${o.addr}` : where(o), `Payment: ${payMethod(o)} (${ctx.paid ? 'paid' : 'payment due'})`, '',
-      ...lines, '', `Subtotal  ${LH.fmt(o.total - fee)}`, ...(del ? [`Delivery charge  ${o.fee ? LH.fmt(o.fee) : 'Free'}`] : []), `GST: ${TAX_NOTE}`, `TOTAL  ${LH.fmt(o.total)}`, rupeesInWords(o.total), ''].join('\n');
+      ...lines, '', `Subtotal  ${LH.fmt(o.total - fee + (o.disc || 0))}`, ...(del ? [`Delivery charge  ${o.fee ? LH.fmt(o.fee) : 'Free'}`] : []), ...(o.disc ? [`Coupon ${o.cp || ''}  -${LH.fmt(o.disc)}`] : []), `GST: ${TAX_NOTE}`, `TOTAL  ${LH.fmt(o.total)}`, rupeesInWords(o.total), ''].join('\n');
   }
 
   function confirmEmail(LH, o, ctx = {}) {
@@ -156,7 +156,14 @@ You are always welcome to order again.
   /* At most two emails per order: the confirmation (bill and delivery code) when it is accepted and the paid invoice when it is completed,
      or one apology if it is rejected, or one cancellation notice if the customer cancelled it (after a confirmation that makes two).
      Markers stored in mail: c confirmed, r invoice, x rejected or cancelled. Returns [[key, message], ...]. */
+  /* Customers type their name and note and the address is not verified, so mail to it never carries free text that could be used for phishing or abuse:
+     the name is reduced to a short plain greeting and the note is left out. */
+  function mailSafe(o) {
+    const name = String(o.n || '').replace(/[^\p{L}\p{M} .'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+    return { ...o, n: name || 'there', nt: '' };
+  }
   function plan(LH, o, st, mail, ctx = {}) {
+    if (o && o.em) o = mailSafe(o);
     const s = LH.STATUS[st.s] ? st.s : 'pending';
     const jobs = [];
     if (!o.em) return jobs;

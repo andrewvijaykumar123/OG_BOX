@@ -1,6 +1,7 @@
 import { forbidden, unauthorized } from '../kernel/errors.js';
 import { newId, newSecret, safeEqual, sha256Hex, toIso } from '../kernel/util.js';
-import { verifyTotp } from '../iam/mfa.js';
+import { consumeTotp } from '../iam/mfa.js';
+import { securityEvent } from '../kernel/security.js';
 
 export const IDLE_MS = 30 * 60_000;
 export const ABSOLUTE_MS = 8 * 3_600_000;
@@ -24,12 +25,13 @@ export async function hashPassword(password, saltB64, iter = PBKDF2_ITERATIONS) 
  * SHA-256 hashes, with an idle and an absolute lifetime, and every sign-in and action lands in a hash-chained audit log.
  */
 export class ConsoleAuth {
-  /** @param {any} db @param {any} limiter @param {() => number} now @param {{ u: string, salt: string, hash: string, iter?: number, totp?: string } | null} admin */
-  constructor(db, limiter, now, admin) {
+  /** @param {any} db @param {any} limiter @param {() => number} now @param {{ u: string, salt: string, hash: string, iter?: number, totp?: string } | null} admin @param {{ requireOwnerMfa?: boolean, onSecurity?: (l: any) => void }} [opts] */
+  constructor(db, limiter, now, admin, opts = {}) {
     this.db = db;
     this.limiter = limiter;
     this.now = now;
     this.admin = admin;
+    this.opts = opts;
   }
 
   get enabled() {
@@ -64,12 +66,22 @@ export class ConsoleAuth {
     const fail = async (why) => {
       await this.limiter.hit(lock, 1_000_000, 900);
       await this.audit(uname.slice(0, 40) || '?', 'login.failed', null, { why }, ip);
+      securityEvent(this.opts.onSecurity, why === 'mfa' ? 'console.mfa_failed' : 'console.login_failed', {
+        actorId: uname.slice(0, 40),
+        ip,
+        reason: why,
+      });
       throw unauthorized('Invalid credentials');
     };
     if (!ok || !who) return fail('password');
+    if (this.opts.requireOwnerMfa && who.role === 'owner' && !who.totp) {
+      await this.audit(who.u, 'login.refused', null, { why: 'owner_mfa_missing' }, ip);
+      securityEvent(this.opts.onSecurity, 'console.mfa_missing', { actorId: who.u, ip, reason: 'owner_mfa_missing' });
+      throw forbidden('MFA is mandatory for owners; add a TOTP secret to this account first');
+    }
     if (who.totp) {
       if (!code) return { mfaRequired: true };
-      if (!(await verifyTotp(who.totp, code, this.now()))) return fail('mfa');
+      if (!(await consumeTotp(this.db, `c:${who.u}`, who.totp, code, this.now()))) return fail('mfa');
     }
     const token = newSecret(32);
     const id = newId('CSS', 10);
@@ -108,10 +120,14 @@ export class ConsoleAuth {
       throw forbidden('Too many failed attempts; try again in a few minutes');
     const ref = who ?? this.admin;
     const { hash } = await hashPassword(String(password ?? '').slice(0, 200), ref.salt, ref.iter ?? PBKDF2_ITERATIONS);
-    const ok = !!who && safeEqual(hash, who.hash) && (!who.totp || (await verifyTotp(who.totp, code, this.now())));
+    const ok =
+      !!who &&
+      safeEqual(hash, who.hash) &&
+      (!who.totp || (await consumeTotp(this.db, `c:${who.u}`, who.totp, code, this.now())));
     if (!ok) {
       await this.limiter.hit(lock, 1_000_000, 900);
       await this.audit(session.actor, 'confirm.failed', null, {}, ip);
+      securityEvent(this.opts.onSecurity, 'console.confirm_failed', { actorId: session.actor, ip });
       throw forbidden('Confirmation failed');
     }
   }

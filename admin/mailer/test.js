@@ -303,6 +303,15 @@ const send = async (m) => { outbox.push(m); };
   const cinv = tpl.invoiceHtml(LH, { ...co, tn: undefined }, { paid: true, biz: { name: 'OG Box', ph: '111', addr: 'Main Rd', gstin: '33ABCDE1234F1Z5', fssai: '12345678901234' } });
   for (const s of ['TAX INVOICE', 'OGC/2627/000001', 'CGST @ 2.5%', 'SGST @ 2.5%', 'Discount', '33ABCDE1234F1Z5', 'GST is included', 'Card']) assert.ok(cinv.includes(s), `counter invoice has ${s}`);
   assert.ok(/CGST 2\.5%/.test(P.toText(P.receiptOps(LH, co, { biz: { name: 'OG Box' }, cfg: { paper: 80 } }))), 'thermal bill shows the GST split');
+  // coupons: a counter bill carries the claimed code, an online order the discount the relay wrote
+  const cc = LH.validateOrder({ ...cd, cp: 'SAVE10' });
+  assert.strictEqual(cc.cp, 'SAVE10');
+  assert.ok(tpl.invoiceHtml(LH, cc, { paid: true, biz: { name: 'OG Box' } }).includes('Coupon SAVE10'), 'counter invoice names the coupon');
+  assert.ok(/Coupon SAVE10/.test(P.toText(P.receiptOps(LH, cc, { biz: { name: 'OG Box' }, cfg: { paper: 80 } }))), 'thermal bill names the coupon');
+  assert.strictEqual(LH.validateOrder({ ...cd, cp: 'bad code' }).cp, undefined, 'a malformed code is dropped');
+  const on = LH.validateOrder({ id: 'OG-ONLN234AB', ts: T0, n: 'Anita', p: '9876543210', pay: 'upi', svc: 'take', it: [['lemon-tea', 4]], cp: 'save10', disc: 15 });
+  assert.strictEqual(on.total, LH.unit(on, 'lemon-tea') * 4 - 15, 'an online order applies the discount from its document');
+  assert.ok(/Coupon SAVE10 {2}-/.test(tpl.invoiceText(LH, on)), 'online invoice lists the coupon');
 
   // Thermal layouts: every line fits the column count of each paper/font/layout
   for (const paper of [58, 80]) for (const font of ['a', 'b']) for (const layout of ['compact', 'standard', 'detailed']) {

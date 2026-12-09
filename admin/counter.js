@@ -7,7 +7,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   const esc = LH.esc;
   let api = null;
-  const S = { cat: 'all', q: '', cart: new Map(), svc: 'dine', tbl: '', n: '', p: '', em: '', nt: '', disc: '', pm: 'cash', tn: '', busy: false };
+  const S = { cat: 'all', q: '', cart: new Map(), svc: 'dine', tbl: '', n: '', p: '', em: '', nt: '', disc: '', pm: 'cash', tn: '', busy: false, cp: '', cpRes: null, cpKey: '', cpMsg: '' };
   const UPI_QR = encodeURI('PaymentQR/OG Box QR.jpeg');
 
   /* ---------- Cart ---------- */
@@ -17,13 +17,13 @@
   const totals = () => {
     const g = gstOf();
     const { total: sub } = LH.priceLines(lines());
-    return LH.counterTotals(sub, S.disc, g.gr, g.gx);
+    return LH.counterTotals(sub, S.cpRes ? S.cpRes.disc : S.disc, g.gr, g.gx);
   };
-  const draft = () => ({ it: lines(), svc: S.svc, tbl: S.tbl, n: S.n, p: S.p, em: S.em, nt: S.nt, pm: S.pm, disc: S.disc, tn: S.pm === 'cash' ? S.tn : 0, ...gstOf() });
-  const saveCart = () => LH.store.set('cart', { it: [...S.cart.entries()], svc: S.svc, tbl: S.tbl, n: S.n, p: S.p, em: S.em, nt: S.nt, disc: S.disc, pm: S.pm });
+  const draft = () => ({ it: lines(), svc: S.svc, tbl: S.tbl, n: S.n, p: S.p, em: S.em, nt: S.nt, pm: S.pm, disc: S.cpRes ? 0 : S.disc, cp: S.cpRes ? S.cp : '', tn: S.pm === 'cash' ? S.tn : 0, ...gstOf() });
+  const saveCart = () => LH.store.set('cart', { it: [...S.cart.entries()], svc: S.svc, tbl: S.tbl, n: S.n, p: S.p, em: S.em, nt: S.nt, disc: S.disc, pm: S.pm, cp: S.cp });
   function loadCart(c) {
     S.cart = new Map((Array.isArray(c && c.it) ? c.it : []).filter(([id, q]) => LH.ITEMS.has(id) && q >= 1 && q <= 25));
-    Object.assign(S, { svc: c && c.svc === 'take' ? 'take' : 'dine', tbl: (c && c.tbl) || '', n: (c && c.n) || '', p: (c && c.p) || '', em: (c && c.em) || '', nt: (c && c.nt) || '', disc: (c && c.disc) || '', pm: c && LH.PAY_MODES.includes(c.pm) ? c.pm : 'cash', tn: '' });
+    Object.assign(S, { svc: c && c.svc === 'take' ? 'take' : 'dine', tbl: (c && c.tbl) || '', n: (c && c.n) || '', p: (c && c.p) || '', em: (c && c.em) || '', nt: (c && c.nt) || '', disc: (c && c.disc) || '', pm: c && LH.PAY_MODES.includes(c.pm) ? c.pm : 'cash', tn: '', cp: /^[A-Z0-9]{4,16}$/.test(c && c.cp) ? c.cp : '', cpRes: null, cpKey: '', cpMsg: '' });
   }
   const resetCart = () => { loadCart(null); saveCart(); };
   const add = (id, d = 1) => {
@@ -55,6 +55,7 @@
         <label>Discount (₹)<input class="pr-in" id="ctDisc" inputmode="numeric" maxlength="6"></label>
       </div>
     </details>
+    <div class="ct-cpn"><input class="pr-in" id="ctCp" maxlength="16" placeholder="Coupon code" autocomplete="off" autocapitalize="characters" aria-label="Coupon code"><span id="ctCpMsg" class="muted" role="status"></span></div>
     <div class="ct-totals" id="ctTotals"></div>
     <div class="seg" id="ctPm"><button type="button" data-v="cash" class="on">Cash</button><button type="button" data-v="upi">UPI</button><button type="button" data-v="card">Card</button></div>
     <div id="ctCash" class="ct-cash"><label>Cash given<input class="pr-in" id="ctTn" inputmode="numeric" maxlength="7" placeholder="Optional"></label><div class="ct-quick" id="ctQuick"></div><div class="ct-change" id="ctChange"></div></div>
@@ -88,7 +89,7 @@
     }).join('') : '<p class="muted">Tap items to add them to the bill.</p>';
     const t = totals();
     const rows = [['Subtotal', LH.fmt(t.sub)]];
-    if (t.disc) rows.push(['Discount', `−${LH.fmt(t.disc)}`]);
+    if (t.disc) rows.push([S.cpRes ? `Coupon ${esc(S.cp)}` : 'Discount', `−${LH.fmt(t.disc)}`]);
     if (t.rate) rows.push([gstOf().gx ? `GST ${t.rate}%` : `GST ${t.rate}% (included)`, m2(t.tax)]);
     $('#ctTotals').innerHTML = `${rows.map(([l, v]) => `<div><span>${l}</span><span>${v}</span></div>`).join('')}<div class="ct-grand"><span>Total</span><span>${LH.fmt(t.total)}</span></div>`;
     $('#ctCash').hidden = S.pm !== 'cash';
@@ -96,12 +97,15 @@
     $('#ctQuick').innerHTML = L.length ? quick.map((v) => `<button type="button" class="btn ghost sm" data-tn="${v}">${LH.fmt(v)}</button>`).join('') : '';
     const given = Math.floor(Number(S.tn)) || 0;
     $('#ctChange').textContent = given >= t.total && L.length ? `Change to return: ${LH.fmt(given - t.total)}` : given ? 'Cash given is less than the total' : '';
+    $('#ctDisc').disabled = !!S.cpRes;
+    $('#ctCpMsg').textContent = S.cpMsg;
+    scheduleCoupon();
     $('#ctCharge').disabled = S.busy || !L.length;
     $('#ctCharge').textContent = S.busy ? 'Billing…' : `Charge ${L.length ? LH.fmt(t.total) : ''} & print (F9)`;
     document.querySelectorAll('#ctGrid [data-add]').forEach((b) => { const n = S.cart.get(b.dataset.add); const em = b.querySelector('em'); if (n) { if (em) em.textContent = n; else b.insertAdjacentHTML('beforeend', `<em>${n}</em>`); } else if (em) em.remove(); });
   }
   function renderForm() {
-    $('#ctTbl').value = S.tbl; $('#ctN').value = S.n; $('#ctP').value = S.p; $('#ctEm').value = S.em; $('#ctNt').value = S.nt; $('#ctDisc').value = S.disc; $('#ctTn').value = S.tn;
+    $('#ctTbl').value = S.tbl; $('#ctN').value = S.n; $('#ctP').value = S.p; $('#ctEm').value = S.em; $('#ctNt').value = S.nt; $('#ctDisc').value = S.disc; $('#ctCp').value = S.cp; $('#ctTn').value = S.tn;
     document.querySelectorAll('#ctSvc button').forEach((b) => b.classList.toggle('on', b.dataset.v === S.svc));
     document.querySelectorAll('#ctPm button').forEach((b) => b.classList.toggle('on', b.dataset.v === S.pm));
     $('#ctTblRow').hidden = S.svc !== 'dine';
@@ -128,6 +132,27 @@
   }
   function refresh() { if (!api) return; renderPrinter(); renderRecent(); }
 
+  /* ---------- Coupon: the relay prices the bill and applies the rules; this only shows the result. It re-checks whenever the bill changes. ---------- */
+  let cpTimer = 0, cpSeq = 0;
+  const cpKey = () => JSON.stringify([S.cp, lines(), S.svc, S.p]);
+  async function checkCoupon() {
+    const key = cpKey(), seq = ++cpSeq;
+    let res = null, msg = '';
+    if (S.cp.length >= 4 && lines().length) {
+      const r = await LH.couponCheck({ cp: S.cp, it: lines(), svc: S.svc, p: S.p });
+      if (seq !== cpSeq) return;
+      if (r.ok) { res = { disc: r.disc, lbl: r.lbl }; msg = `${r.lbl} applied`; } else msg = r.reason || 'This coupon cannot be used';
+    }
+    S.cpRes = res; S.cpMsg = msg; S.cpKey = key;
+    renderCart();
+  }
+  function scheduleCoupon() {
+    clearTimeout(cpTimer);
+    if (S.cp.length < 4 || !lines().length) { S.cpRes = null; S.cpMsg = ''; S.cpKey = cpKey(); return; }
+    if (S.cpKey === cpKey()) return;
+    cpTimer = setTimeout(() => { checkCoupon().catch(() => {}); }, 600);
+  }
+
   /* ---------- Actions ---------- */
   function confirmUpi(total) {
     return new Promise((resolve) => {
@@ -146,6 +171,12 @@
   }
   async function charge() {
     if (S.busy || !lines().length) return;
+    if (S.cp.length >= 4) {
+      clearTimeout(cpTimer); S.busy = true; renderCart();
+      try { await checkCoupon(); } catch (e) { /* shown below */ }
+      S.busy = false;
+      if (!S.cpRes) { renderCart(); api.toast(S.cpMsg || 'The coupon could not be checked. Clear it to bill without one.', 'bad'); return; }
+    }
     const t = totals();
     const given = Math.floor(Number(S.tn)) || 0;
     if (S.pm === 'cash' && given && given < t.total) { api.toast('Cash given is less than the total.', 'bad'); return; }
@@ -192,7 +223,7 @@
     seg('#ctPm', (v) => { S.pm = v; });
     const bind = (id, key, clean) => $(id).addEventListener('input', (e) => { S[key] = clean ? clean(e.target.value) : e.target.value; saveCart(); renderCart(); });
     const digits = (v) => v.replace(/\D/g, '');
-    bind('#ctTbl', 'tbl'); bind('#ctN', 'n'); bind('#ctP', 'p', (v) => v.replace(/[^\d+]/g, '')); bind('#ctEm', 'em'); bind('#ctNt', 'nt'); bind('#ctDisc', 'disc', digits); bind('#ctTn', 'tn', digits);
+    bind('#ctTbl', 'tbl'); bind('#ctN', 'n'); bind('#ctP', 'p', (v) => v.replace(/[^\d+]/g, '')); bind('#ctEm', 'em'); bind('#ctNt', 'nt'); bind('#ctDisc', 'disc', digits); bind('#ctCp', 'cp', (v) => v.toUpperCase().replace(/[^A-Z0-9]/g, '')); bind('#ctTn', 'tn', digits);
     $('#ctSearch').addEventListener('input', (e) => { S.q = e.target.value; renderGrid(); });
     tab.addEventListener('click', (e) => {
       const t = (sel) => e.target.closest(sel);

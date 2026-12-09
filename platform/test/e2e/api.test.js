@@ -5,6 +5,7 @@ import { createApi } from '../../src/api/router.js';
 import { runMaintenance } from '../../src/worker/maintenance.js';
 import { build } from '../../src/worker/index.js';
 import { D1Db } from '../../src/kernel/db.js';
+import { totp } from '../../src/iam/mfa.js';
 
 const BASE = 'https://api.ogbox.test';
 const idToken = (email) => btoa(JSON.stringify({ uid: email, email }));
@@ -28,14 +29,25 @@ async function setup() {
         body: raw ?? (body === undefined ? undefined : JSON.stringify(body)),
       }),
     );
-  const login = async (email) =>
-    (
-      await (
-        await call('POST', '/v1/auth/session', {
-          body: { tenantId: f.tenantId, idToken: idToken(email), deviceId: 'dev-1' },
-        })
-      ).json()
-    ).token;
+  const secrets = new Map();
+  const login = async (email) => {
+    const post = (path, body, token) =>
+      call('POST', path, { body, headers: token ? { authorization: `Bearer ${token}` } : {} }).then((r) => r.json());
+    if (secrets.has(email)) f.w.tick(30_000); // each TOTP step can be used once
+    const code = secrets.has(email) ? await totp(secrets.get(email), f.w.now()) : undefined;
+    const s = await post('/v1/auth/session', {
+      tenantId: f.tenantId,
+      idToken: idToken(email),
+      deviceId: 'dev-1',
+      mfaCode: code,
+    });
+    if (s.mfaPending) {
+      const { secret } = await post('/v1/auth/mfa/enrol', undefined, s.token);
+      await post('/v1/auth/mfa/activate', { code: await totp(secret, f.w.now()) }, s.token);
+      secrets.set(email, secret);
+    }
+    return s.token;
+  };
   return { f, api, call, login, logs, errors };
 }
 

@@ -3,7 +3,7 @@
   "private": true,
   "description": "Test scripts only. The site itself is static and needs no build step.",
   "scripts": {
-    "test": "node mailer/test.js && node worker/test.js",
+    "test": "node mailer/test.js && node worker/test.js && node worker/coupon-test.js",
     "e2e": "node e2e/run.js"
   },
   "devDependencies": {

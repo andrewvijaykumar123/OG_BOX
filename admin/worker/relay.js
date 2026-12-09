@@ -11,13 +11,9 @@
    token, this repo only, Actions: read and write; needed only for POST /). For push: a KV namespace bound as PUSH and the secret
    VAPID_PRIVATE_JWK (the private JWK printed by tools/gen-vapid.mjs); /push/* answers 501 until both exist. */
 import { connect } from 'cloudflare:sockets';
+import { handleCoupon, releaseCoupon } from './coupons.js';
 
 const PROJECT_ID = 'ogbox-d0c4d';
-const ADMIN_EMAIL = 'andrewvijaykumar123@gmail.com';
-/* The admin allowlist: ADMIN_EMAIL by default, or a comma-separated ADMIN_EMAILS var/secret.
-   A staging Worker uses ADMIN_EMAILS for a throwaway test admin, so production keeps a single owner. */
-const adminEmails = (env) => String((env && env.ADMIN_EMAILS) || ADMIN_EMAIL)
-  .split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
 const REPO = 'andrewvijaykumar123/OG_BOX';
 const ORIGIN = 'https://ogbox-admin.pages.dev';
 const ORIGINS = [ORIGIN, 'https://ogbox.pages.dev'];
@@ -57,7 +53,27 @@ async function verifyUser(idToken) {
   return ok ? claims : null;
 }
 
-const isAdminClaims = (claims, env) => !!claims && !!claims.firebase && claims.firebase.sign_in_provider === 'password' && adminEmails(env).includes(String(claims.email || '').toLowerCase());
+/* Admin = a password sign-in whose ID token carries the custom claim admin:true. The claim can only be set server-side
+   (tests/tools/grant-admin.mjs), so a newly registered account with a matching email is never an admin. */
+const isAdminClaims = (claims) => !!claims && !!claims.firebase && claims.firebase.sign_in_provider === 'password' && claims.admin === true;
+
+// Signed-in customers may use these coupon/order routes; everything else outside /push/ is admin only.
+const PUBLIC_PATHS = ['/order', '/coupon/check', '/coupon/release'];
+
+const secLog = (event, extra = {}) => { try { console.log(JSON.stringify({ type: 'security', event, ...extra })); } catch (e) { /* logging only */ } };
+
+/* Rate limit shared across Worker instances through KV (best effort: KV is eventually consistent, so the in-memory limits stay as a second layer). */
+async function kvAllow(env, bucket, limit, windowSec = 600) {
+  if (!env || !env.PUSH) return true;
+  const slot = Math.floor(Date.now() / 1000 / windowSec);
+  const key = `rl:${bucket}:${slot}`;
+  try {
+    const n = parseInt(await env.PUSH.get(key), 10) || 0;
+    if (n >= limit) return false;
+    await env.PUSH.put(key, String(n + 1), { expirationTtl: Math.max(60, windowSec * 2) });
+  } catch (e) { /* fail open: KV outage must not take mail/push down */ }
+  return true;
+}
 
 /* ---------- Minimal SMTP client (RFC 5321 over an implicit-TLS socket) ---------- */
 const toB64 = (bytes) => {
@@ -207,6 +223,7 @@ async function handleSend(body, env, open) {
   if (!EMAIL_RE.test(to) || to.length > 120) return [400, 'Invalid recipient'];
   if (!subject || subject.length > 200 || !text || text.length > 30000 || !html || html.length > 150000) return [400, 'Invalid message'];
   if (!allowSend(Date.now(), to)) return [429, 'Too many emails, slow down'];
+  if (!(await kvAllow(env, `to:${await hashOf(to)}`, MAX_PER_RECIPIENT)) || !(await kvAllow(env, 'mail', MAX_PER_WINDOW))) return [429, 'Too many emails, slow down'];
   const viaGmail = () => smtpSend({ open, user: env.GMAIL_USER || SENDER, pass: String(env.GMAIL_APP_PASSWORD).replace(/\s+/g, ''), to, subject, text, html });
   try {
     let via = zoho ? 'zeptomail' : 'gmail', why = '';
@@ -450,14 +467,26 @@ const worker = {
     const token = (req.headers.get('Authorization') || '').replace(/^Bearer /, '');
     let claims = null;
     try { claims = await verifyUser(token); } catch (e) { claims = null; }
-    if (!claims) return reply(401, 'Unauthorized');
-    const admin = isAdminClaims(claims, env);
     const path = new URL(req.url).pathname;
-    if (!path.startsWith('/push/') && !admin) return reply(401, 'Unauthorized');
+    if (!claims) { secLog('relay_bad_token', { path, ip: req.headers.get('cf-connecting-ip') || '' }); return reply(401, 'Unauthorized'); }
+    const admin = isAdminClaims(claims);
+    if (!path.startsWith('/push/') && !PUBLIC_PATHS.includes(path) && !admin) { secLog('relay_not_admin', { path, uid: claims.sub }); return reply(401, 'Unauthorized'); }
+    if (!(await kvAllow(env, `${admin ? 'a' : 'u'}:${claims.sub}`, admin ? 600 : 120))) return reply(429, 'Too many requests, slow down');
 
     let body;
     try { body = await req.json(); } catch (e) { return reply(400, 'Bad request'); }
     if (!body || typeof body !== 'object') return reply(400, 'Bad request');
+
+    if (path === '/order' || path.startsWith('/coupon/')) {
+      const limit = path === '/order' ? 12 : path === '/coupon/check' ? 60 : 120;
+      if (!(await kvAllow(env, `c:${path}:${claims.sub}`, limit))) { secLog('coupon_rate_limited', { path, uid: claims.sub }); return reply(429, 'Too many requests, slow down'); }
+      try {
+        const deps = { log: (event, extra) => secLog(event, { uid: claims.sub, ...extra }) };
+        const who = { claims, admin };
+        const [status, out] = path === '/coupon/release' ? await releaseCoupon(body, who, env, deps) : await handleCoupon(path, body, who, env, deps);
+        return new Response(JSON.stringify(out), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+      } catch (e) { secLog('coupon_error', { path, message: String((e && e.message) || e).slice(0, 120) }); return reply(502, 'Coupon service failed'); }
+    }
 
     if (path.startsWith('/push/')) {
       try {

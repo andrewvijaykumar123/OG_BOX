@@ -1,4 +1,4 @@
-import { conflict, validation } from '../kernel/errors.js';
+import { conflict, forbidden, validation } from '../kernel/errors.js';
 import { divRound, percentOf } from '../kernel/money.js';
 import { parse, s } from '../kernel/validate.js';
 import { newId } from '../kernel/util.js';
@@ -6,6 +6,18 @@ import { requirePerm } from '../iam/rbac.js';
 import { businessDate } from '../tax/gst.js';
 
 const hhmm = s.str({ re: /^\d{2}:\d{2}$/ });
+
+/** The customer acted for must be the order's own customer; customer actors can only act as themselves. */
+function assertOrderCustomer(ctx, order, customerId, required = false) {
+  if (ctx.actor.kind === 'customer') {
+    if (order.data.customerId !== ctx.actor.id || (customerId && customerId !== ctx.actor.id))
+      throw forbidden('Not your order');
+    return ctx.actor.id;
+  }
+  if (customerId && order.data.customerId !== customerId) throw validation('Order belongs to another customer');
+  if (required && !customerId) throw validation('customerId is required');
+  return customerId ?? null;
+}
 const couponSchema = s.obj({
   code: s.str({ min: 3, max: 20, re: /^[A-Z0-9]+$/ }),
   type: s.enum(['pct', 'amount', 'bogo', 'happy_hour']),
@@ -132,6 +144,7 @@ export class Promotions {
     const coupon = (await this.repo.list(ctx, 'coupon', { where: { code }, limit: 1 })).items[0];
     if (!coupon) throw validation('Unknown coupon code');
     const order = await this.repo.require(ctx, 'order', orderId);
+    customerId = assertOrderCustomer(ctx, order, customerId);
     const customer = customerId ? await this.repo.require(ctx, 'customer', customerId) : null;
     const r = await this.evaluate(ctx, coupon, order, customer);
     if (!r.ok) throw conflict(`Coupon cannot be applied: ${r.reason}`, { reason: r.reason });
@@ -194,6 +207,7 @@ export class Promotions {
   /** Auto-apply promotions (happy hour etc.) that qualify for the order, best first, honouring stacking. */
   async autoApply(ctx, orderId, customerId) {
     const order = await this.repo.require(ctx, 'order', orderId);
+    customerId = assertOrderCustomer(ctx, order, customerId);
     const customer = customerId ? await this.repo.get(ctx, 'customer', customerId) : null;
     const autos = (await this.repo.listAll(ctx, 'coupon', { where: { status: 'active' } })).filter((c) => c.data.auto);
     const scored = [];
@@ -274,6 +288,7 @@ export class Loyalty {
     requirePerm(ctx, 'orders.update');
     if (!Number.isInteger(points) || points <= 0) throw validation('Points must be a positive integer');
     const order = await this.repo.require(ctx, 'order', orderId);
+    assertOrderCustomer(ctx, order, customerId, true);
     if (order.data.customerId !== customerId) throw validation('Order belongs to another customer');
     if (order.data.discounts.some((d) => d.source === 'loyalty'))
       throw conflict('Points were already redeemed on this order');
@@ -290,10 +305,9 @@ export class Loyalty {
       source: 'loyalty',
       ref: `points:${points}`,
       label: `${points} points`,
+      stage: (tx) =>
+        tx.ledgerDebit('loyalty', { subject: customerId, qty: -points, ref: orderId, data: { type: 'redeem' } }),
     });
-    const tx = this.repo.tx(ctx);
-    tx.ledger('loyalty', { subject: customerId, qty: -points, ref: orderId, data: { type: 'redeem' } });
-    await tx.commit();
     return { amount };
   }
 
@@ -326,6 +340,7 @@ export class Loyalty {
     requirePerm(ctx, 'orders.update');
     if (!Number.isInteger(amount) || amount <= 0) throw validation('Amount must be a positive integer');
     const order = await this.repo.require(ctx, 'order', orderId);
+    assertOrderCustomer(ctx, order, customerId, true);
     if (order.data.customerId !== customerId) throw validation('Order belongs to another customer');
     if (order.data.discounts.some((d) => d.source === 'wallet'))
       throw conflict('Wallet was already used on this order');
@@ -337,10 +352,9 @@ export class Loyalty {
       source: 'wallet',
       ref: `wallet:${amount}`,
       label: 'Wallet cashback',
+      stage: (tx) =>
+        tx.ledgerDebit('wallet', { subject: customerId, amount: -amount, ref: orderId, data: { type: 'redeem' } }),
     });
-    const tx = this.repo.tx(ctx);
-    tx.ledger('wallet', { subject: customerId, amount: -amount, ref: orderId, data: { type: 'redeem' } });
-    await tx.commit();
   }
 
   /** Referral: the referee quotes the referrer's code; both earn points when the referee's first order completes. */

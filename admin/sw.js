@@ -1,5 +1,5 @@
 // Offline support: the app shell is cached; live data stays with Firebase and its own offline cache.
-const CACHE = 'lh-shell-v22';
+const CACHE = 'lh-shell-v23';
 const SHELL = [
   './', '404.html', 'index.html', 'tokens.css', 'fonts.css', 'styles.css', 'luxe.css', 'editorial.css', 'brand.css', 'components.css', 'counter.css', 'fb-config.js', 'fb.js', 'core.js', 'map.js', 'map.css', 'mailtpl.js', 'print.js', 'motion.js', 'box.js', 'counter.js', 'app.js', 'pwa.js',
   'manifest.webmanifest', 'assets/icon-192.png', 'assets/icon-512.png', 'assets/apple-touch-icon.png', 'PaymentQR/OG Box QR.jpeg',
@@ -54,7 +54,7 @@ async function networkFirst(req) {
   try {
     // no-cache revalidates with the server; plain fetch() would reuse the browser's 10-minute GitHub Pages cache.
     const res = await withTimeout(fetch(req, { cache: 'no-cache' }), req.mode === 'navigate' ? 4000 : 8000);
-    if (res.status === 200) { try { await cache.put(req, res.clone()); } catch (e) { /* storage full or opaque */ } }
+    if (res.status === 200 && res.type === 'basic' && !/no-store/i.test(res.headers.get('Cache-Control') || '')) { try { await cache.put(req, res.clone()); } catch (e) { /* storage full or opaque */ } }
     return res;
   } catch (err) {
     const hit = await cache.match(req, { ignoreSearch: true })
@@ -65,7 +65,8 @@ async function networkFirst(req) {
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== location.origin || /^\/(relay|api|push|__)/.test(url.pathname) || req.headers.has('Authorization')) return;
   e.respondWith(networkFirst(req));
 });
 

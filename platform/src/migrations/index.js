@@ -347,4 +347,14 @@ export const MIGRATIONS = [
       `CREATE INDEX IF NOT EXISTS ix_menu_pub ON menu_publications (tenant_id, created_at)`,
     ],
   },
+  {
+    id: '0005_security',
+    statements: [
+      // Last accepted TOTP time step per subject (tenant staff or console operator); rejects code replay.
+      `CREATE TABLE IF NOT EXISTS totp_steps (
+         subject TEXT PRIMARY KEY,
+         step    INTEGER NOT NULL
+       ) WITHOUT ROWID`,
+    ],
+  },
 ];

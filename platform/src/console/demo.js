@@ -178,7 +178,11 @@ export async function seedDemo(p, { asOf, days = 400 } = {}) {
       'INSERT OR IGNORE INTO tenants (id, name, slug, status, plan, region, owner_email, demo, created_at, updated_at) VALUES (?,?,?,?,?,?,?,1,?,?)',
       [b.id, b.name, b.id, 'active', b.plan, b.region, b.owner, stamp, stamp],
     );
-    const owner = makeCtx({ tenantId: b.id, now: p.now, actor: { id: 'ayini-demo', role: 'owner', outlets: '*' } });
+    const owner = makeCtx({
+      tenantId: b.id,
+      now: p.now,
+      actor: { id: 'ayini-demo', role: 'owner', outlets: '*', kind: 'system' },
+    });
     const brand = await p.org.createBrand(owner, { name: b.name });
     const itemIds = [];
     for (const [name, price] of b.items) {

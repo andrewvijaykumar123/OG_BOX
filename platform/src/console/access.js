@@ -52,7 +52,9 @@ export class ConsoleUsers {
     ];
   }
 
-  async create(input, actor) {
+  /** Owners always get TOTP. Creating one needs a different owner's approval once any other owner exists. */
+  async create(input, session) {
+    const actor = session.actor;
     const d = parse(userSchema, input);
     if (
       d.username === this.p.console.admin?.u ||
@@ -60,18 +62,48 @@ export class ConsoleUsers {
     )
       throw validation('That username is taken');
     const h = await hashPassword(d.password);
-    const totp = d.mfa ? newTotpSecret() : null;
-    const id = newId('CUS', 8);
+    const totp = d.mfa || d.role === 'owner' ? newTotpSecret() : null;
+    const row = { id: newId('CUS', 8), username: d.username, role: d.role, ...h, totp };
+    const res =
+      d.role === 'owner'
+        ? await this.p.approvals2.submit('user.create', null, row, session, () => this.insert(row, actor), {
+            always: true,
+          })
+        : await this.insert(row, actor);
+    return { ...res, totpSecret: totp };
+  }
+
+  /** Persist a prepared user row (also the executor for an approved owner creation). */
+  async insert(row, actor) {
+    if (
+      row.username === this.p.console.admin?.u ||
+      (await this.p.db.first('SELECT 1 AS x FROM console_users WHERE username = ?', [row.username]))
+    )
+      throw validation('That username is taken');
     await this.p.db.run(
       'INSERT INTO console_users (id, username, role, salt, hash, iter, totp, active, created_by, created_at) VALUES (?,?,?,?,?,?,?,1,?,?)',
-      [id, d.username, d.role, h.salt, h.hash, h.iter, totp, actor, toIso(this.p.now())],
+      [row.id, row.username, row.role, row.salt, row.hash, row.iter, row.totp, actor, toIso(this.p.now())],
     );
-    await this.p.console.audit(actor, 'user.create', d.username, { role: d.role, mfa: !!totp });
-    return { ...view(await this.p.db.first('SELECT * FROM console_users WHERE id = ?', [id])), totpSecret: totp };
+    await this.p.console.audit(actor, 'user.create', row.username, { role: row.role, mfa: !!row.totp });
+    return view(await this.p.db.first('SELECT * FROM console_users WHERE id = ?', [row.id]));
+  }
+
+  /** Promote to (or reactivate as) owner; runs directly or as the executor of an approved request. */
+  async applyOwner({ id, role, active, totp }, actor) {
+    const u = await this.p.db.first('SELECT * FROM console_users WHERE id = ?', [id]);
+    if (!u) throw notFound('User');
+    if (totp && !u.totp) await this.p.db.run('UPDATE console_users SET totp = ? WHERE id = ?', [totp, id]);
+    if (role) await this.p.db.run('UPDATE console_users SET role = ? WHERE id = ?', [role, id]);
+    if (active !== undefined)
+      await this.p.db.run('UPDATE console_users SET active = ? WHERE id = ?', [active ? 1 : 0, id]);
+    await this.p.db.run('UPDATE console_sessions SET revoked = 1 WHERE user_id = ?', [id]);
+    await this.p.console.audit(actor, 'user.owner', u.username, { role, active });
+    return view(await this.p.db.first('SELECT * FROM console_users WHERE id = ?', [id]));
   }
 
   /** Change role or active flag, or reset the password. Sessions are revoked so changes apply immediately. */
-  async update(id, input, actor) {
+  async update(id, input, session) {
+    const actor = session.actor;
     const u = await this.p.db.first('SELECT * FROM console_users WHERE id = ?', [id]);
     if (!u) throw notFound('User');
     const d = parse(
@@ -82,8 +114,27 @@ export class ConsoleUsers {
       }),
       input,
     );
-    if (d.role) await this.p.db.run('UPDATE console_users SET role = ? WHERE id = ?', [d.role, id]);
-    if (d.active !== undefined)
+    const ownerGrant =
+      (d.role === 'owner' && u.role !== 'owner') ||
+      (d.active === true && !u.active && (u.role === 'owner' || d.role === 'owner'));
+    let approval;
+    let totpSecret;
+    if (ownerGrant) {
+      totpSecret = u.totp ? undefined : newTotpSecret();
+      const change = { id, role: d.role, active: d.active, totp: totpSecret };
+      approval = await this.p.approvals2.submit(
+        'user.owner',
+        null,
+        change,
+        session,
+        () => this.applyOwner(change, actor),
+        {
+          always: true,
+        },
+      );
+    }
+    if (d.role && !ownerGrant) await this.p.db.run('UPDATE console_users SET role = ? WHERE id = ?', [d.role, id]);
+    if (d.active !== undefined && !ownerGrant)
       await this.p.db.run('UPDATE console_users SET active = ? WHERE id = ?', [d.active ? 1 : 0, id]);
     if (d.password) {
       const h = await hashPassword(d.password);
@@ -100,7 +151,8 @@ export class ConsoleUsers {
       active: d.active,
       password: !!d.password,
     });
-    return view(await this.p.db.first('SELECT * FROM console_users WHERE id = ?', [id]));
+    const now = view(await this.p.db.first('SELECT * FROM console_users WHERE id = ?', [id]));
+    return approval?.pending ? { ...now, pending: true, approvalId: approval.approvalId, totpSecret } : now;
   }
 
   /** Lets an operator change their own password (the break-glass account is changed through the secret). */
@@ -149,21 +201,46 @@ export class ConsoleApprovals {
     return [this.p.console.admin?.u, ...rows.map((r) => r.username)].filter(Boolean);
   }
 
+  /**
+   * Turning maker-checker off is itself a checked action: while it is on, the request needs a different owner's approval
+   * (otherwise one owner could switch it off and then act alone).
+   */
   async setMakerChecker(on, session) {
     if (on && (await this.owners()).length < 2) throw validation('Add a second owner before turning maker-checker on');
+    if (!on && (await this.setting()))
+      return this.submit(
+        'settings.makerChecker',
+        null,
+        { on: false },
+        session,
+        () => this.applyMakerChecker(false, session.actor),
+        {
+          always: true,
+        },
+      );
+    return this.applyMakerChecker(on, session.actor);
+  }
+
+  async applyMakerChecker(on, actor) {
     await this.p.db.run(
       `INSERT INTO console_settings (key, value) VALUES ('makerChecker', ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value`,
       [on ? 'on' : 'off'],
     );
-    await this.p.console.audit(session.actor, 'settings.makerChecker', null, { on });
+    await this.p.console.audit(actor, 'settings.makerChecker', null, { on });
     return { makerChecker: on };
   }
 
-  /** Run now, or park for a second owner. */
-  async submit(action, tenantId, payload, session, run) {
-    if (!(await this.setting())) return run();
+  /**
+   * Run now, or park for a second owner. `always` actions (owner grants, disabling maker-checker) are parked whenever
+   * another owner exists, even if the setting is off; with no other owner they run directly so the first one can be added.
+   */
+  async submit(action, tenantId, payload, session, run, { always = false } = {}) {
     const others = (await this.owners()).filter((u) => u !== session.actor);
-    if (!others.length) throw validation('Maker-checker is on but there is no second owner to approve');
+    if (!(await this.setting()) && !(always && others.length)) return run();
+    if (!others.length) {
+      if (always) return run(); // sole owner: nobody else can approve, so owner-management stays possible
+      throw validation('Maker-checker is on but there is no second owner to approve');
+    }
     const id = newId('APV', 10);
     const t = this.p.now();
     await this.p.db.run(
@@ -183,7 +260,9 @@ export class ConsoleApprovals {
       id: r.id,
       action: r.action,
       tenantId: r.tenant_id,
-      payload: JSON.parse(r.payload),
+      payload: Object.fromEntries(
+        Object.entries(JSON.parse(r.payload)).filter(([k]) => !['salt', 'hash', 'iter', 'totp'].includes(k)),
+      ),
       status: r.status,
       requestedBy: r.requested_by,
       requestedAt: r.requested_at,

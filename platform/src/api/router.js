@@ -1,6 +1,7 @@
 import { AppError, notFound, toAppError, unauthorized, validation } from '../kernel/errors.js';
 import { idempotent } from '../kernel/idempotency.js';
 import { newId } from '../kernel/util.js';
+import { clientIp, securityEvent } from '../kernel/security.js';
 import { requirePerm } from '../iam/rbac.js';
 import { pageParams, parse, s } from '../kernel/validate.js';
 import * as dto from './dto.js';
@@ -24,14 +25,14 @@ const json = (status, body, extra = /** @type {any} */ ({})) =>
     headers: { 'content-type': 'application/json; charset=utf-8', ...extra },
   });
 
-/** @typedef {{ method: string, re: RegExp, auth: 'session' | 'any' | 'none', limit?: number, handler: (c: any) => Promise<Response | unknown> }} Route */
+/** @typedef {{ method: string, re: RegExp, auth: 'session' | 'any' | 'none', limit?: number, mfaSetup?: boolean, handler: (c: any) => Promise<Response | unknown> }} Route */
 
 /**
  * Public, versioned REST API (`/v1`). Authentication is a bearer session token or an API key in a header (never a
  * cookie, so CSRF does not apply). Every request is rate limited, validated, size-limited and logged with a request id.
  *
  * @param {ReturnType<typeof import('../platform.js').createPlatform>} p
- * @param {{ allowedOrigins?: string[], logger?: (line: Record<string, unknown>) => void, onError?: (e: any, info: Record<string, unknown>) => void, userPerMinute?: number, anonPerMinute?: number }} [cfg]
+ * @param {{ allowedOrigins?: string[], logger?: (line: Record<string, unknown>) => void, onSecurity?: (line: Record<string, unknown>) => void, trustedIpSecret?: string, onError?: (e: any, info: Record<string, unknown>) => void, userPerMinute?: number, anonPerMinute?: number }} [cfg]
  */
 export function createApi(p, cfg = /** @type {any} */ ({})) {
   const log = cfg.logger ?? (() => undefined);
@@ -69,23 +70,60 @@ export function createApi(p, cfg = /** @type {any} */ ({})) {
       method: 'POST',
       re: /^\/v1\/auth\/session$/,
       auth: 'none',
-      handler: async ({ body, ip }) => {
+      handler: async ({ body, ip, req }) => {
         const b = parse(
           s.obj({
             tenantId: s.str({ min: 1, max: 40, re: /^[A-Za-z0-9_-]+$/ }),
             idToken: s.str({ min: 10, max: 4096 }),
             deviceId: s.opt(s.str({ max: 64 })),
+            deviceSig: s.opt(s.str({ max: 128 })),
             mfaCode: s.opt(s.str({ re: /^\d{6}$/ })),
           }),
           body,
         );
-        return p.auth.login(b.tenantId, b.idToken, { deviceId: b.deviceId, mfaCode: b.mfaCode, ip, userAgent: '' });
+        return p.auth.login(b.tenantId, b.idToken, {
+          deviceId: b.deviceId,
+          deviceSig: b.deviceSig,
+          mfaCode: b.mfaCode,
+          ip,
+          userAgent: req.headers.get('user-agent') ?? '',
+        });
+      },
+    },
+    {
+      method: 'POST',
+      re: /^\/v1\/auth\/mfa\/enrol$/,
+      auth: 'session',
+      mfaSetup: true,
+      handler: async ({ ctx }) => p.auth.enrolMfa(ctx),
+    },
+    {
+      method: 'POST',
+      re: /^\/v1\/auth\/mfa\/activate$/,
+      auth: 'session',
+      mfaSetup: true,
+      handler: async ({ ctx, token, body }) => {
+        const b = parse(s.obj({ code: s.str({ re: /^\d{6}$/ }) }), body);
+        await p.auth.activateMfa(ctx, token.split('.')[1], b.code);
+        return { mfa: true };
+      },
+    },
+    {
+      method: 'POST',
+      re: /^\/v1\/auth\/mfa\/verify$/,
+      auth: 'session',
+      mfaSetup: true,
+      handler: async ({ ctx, token, body }) => {
+        const b = parse(s.obj({ code: s.str({ re: /^\d{6}$/ }) }), body);
+        await p.auth.verifyMfa(ctx, token.split('.')[1], b.code);
+        return { mfa: true };
       },
     },
     {
       method: 'DELETE',
       re: /^\/v1\/auth\/session$/,
       auth: 'session',
+      mfaSetup: true,
       handler: async ({ ctx, token }) => {
         await p.auth.revoke(ctx, token.split('.')[1]);
         return new Response(null, { status: 204 });
@@ -359,6 +397,7 @@ export function createApi(p, cfg = /** @type {any} */ ({})) {
     const url = new URL(req.url);
     const origin = req.headers.get('origin');
     const info = { requestId, method: req.method, path: url.pathname.replace(/[A-Z]{2,4}-[A-Z0-9]{6,16}/g, ':id') };
+    let ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
     const headers = { ...SECURITY_HEADERS, 'x-request-id': requestId };
     if (origin && origins.has(origin))
       Object.assign(headers, { 'access-control-allow-origin': origin, vary: 'Origin' });
@@ -390,7 +429,7 @@ export function createApi(p, cfg = /** @type {any} */ ({})) {
           throw new AppError('method_not_allowed', 405, 'Method not allowed');
         throw notFound('Route');
       }
-      const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
+      ip = await clientIp(req, cfg.trustedIpSecret);
       let ctx = null;
       let token = '';
       let bucket = `ip:${ip}`;
@@ -400,7 +439,7 @@ export function createApi(p, cfg = /** @type {any} */ ({})) {
         const apiKey = req.headers.get('x-api-key');
         if (bearer) {
           token = bearer;
-          ctx = await p.auth.authenticate(bearer, { ip });
+          ctx = await p.auth.authenticate(bearer, { ip, allowPending: route.mfaSetup === true });
         } else if (apiKey && route.auth === 'any') {
           const k = await p.apiKeys.authenticate(apiKey);
           ctx = k.ctx;
@@ -458,6 +497,16 @@ export function createApi(p, cfg = /** @type {any} */ ({})) {
     } catch (e) {
       const err = toAppError(e);
       if (err.code === 'internal_error') cfg.onError?.(e, info);
+      if (err.status === 401 || err.status === 403)
+        securityEvent(cfg.onSecurity, err.status === 401 ? 'auth.unauthorized' : 'auth.forbidden', {
+          tenantId: info.tenant,
+          actorId: info.actor,
+          ip,
+          requestId,
+          path: info.path,
+          status: err.status,
+          reason: err.message,
+        });
       const extra = err.status === 429 ? { 'retry-after': String(err.details.retryAfterSec ?? 60) } : {};
       if (err.status === 401) extra['www-authenticate'] = 'Bearer';
       return done(json(err.status, err.toJSON()), extra);

@@ -1,4 +1,4 @@
-import { unauthorized, validation } from '../kernel/errors.js';
+import { forbidden, unauthorized, validation } from '../kernel/errors.js';
 import { safeEqual } from '../kernel/util.js';
 
 const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -52,10 +52,31 @@ export async function totp(secretB32, nowMs, { step = 30, digits = 6, offset = 0
 
 /** Accept the current code and one step either side to tolerate clock drift. */
 export async function verifyTotp(secretB32, code, nowMs) {
-  if (!/^\d{6}$/.test(String(code))) return false;
-  let ok = false;
-  for (const offset of [-1, 0, 1]) if (safeEqual(await totp(secretB32, nowMs, { offset }), String(code))) ok = true;
-  return ok;
+  return (await matchTotpStep(secretB32, code, nowMs)) !== null;
+}
+
+/** The time step the code belongs to (within one step of drift), or null. */
+export async function matchTotpStep(secretB32, code, nowMs) {
+  if (!/^\d{6}$/.test(String(code))) return null;
+  let hit = null;
+  for (const offset of [-1, 0, 1])
+    if (safeEqual(await totp(secretB32, nowMs, { offset }), String(code))) hit = Math.floor(nowMs / 30_000) + offset;
+  return hit;
+}
+
+/**
+ * Verify a code and burn its time step for `subject`, so a code that was already used (or any older one) is rejected.
+ * The upsert only advances the stored step, which makes concurrent replays lose atomically.
+ * @param {import('../kernel/db.js').Db} db
+ */
+export async function consumeTotp(db, subject, secretB32, code, nowMs) {
+  const step = await matchTotpStep(secretB32, code, nowMs);
+  if (step === null) return false;
+  const r = await db.run(
+    'INSERT INTO totp_steps (subject, step) VALUES (?, ?) ON CONFLICT (subject) DO UPDATE SET step = excluded.step WHERE excluded.step > totp_steps.step',
+    [subject, step],
+  );
+  return r.changes === 1;
 }
 
 export const newTotpSecret = () => base32Encode(crypto.getRandomValues(new Uint8Array(20)));
@@ -74,6 +95,8 @@ export class TotpMfa {
 
   async enrol(ctx, userId) {
     const staff = await this.repo.require(ctx, 'staff', `STF-${userId}`);
+    // Replacing an active factor needs a session that already passed MFA, so a stolen password cannot swap it.
+    if (staff.data.totpActive && ctx.actor.mfa === false) throw forbidden('MFA is already enrolled');
     const secret = newTotpSecret();
     const tx = this.repo.tx(ctx);
     tx.update(staff, { totpEnc: await this.vault.encrypt(secret), totpActive: false }, { audit: 'mfa.enrol' });
@@ -84,10 +107,21 @@ export class TotpMfa {
     };
   }
 
+  #subject = (ctx, userId) => `t:${ctx.tenantId}:${userId}`;
+
   /** First valid code activates the factor. */
   async activate(ctx, userId, code) {
     const staff = await this.repo.require(ctx, 'staff', `STF-${userId}`);
-    if (!staff.data.totpEnc || !(await verifyTotp(await this.vault.decrypt(staff.data.totpEnc), code, this.now())))
+    if (
+      !staff.data.totpEnc ||
+      !(await consumeTotp(
+        this.repo.db,
+        this.#subject(ctx, userId),
+        await this.vault.decrypt(staff.data.totpEnc),
+        code,
+        this.now(),
+      ))
+    )
       throw unauthorized('Invalid code');
     const tx = this.repo.tx(ctx);
     tx.update(staff, { totpActive: true }, { audit: 'mfa.activate' });
@@ -101,6 +135,12 @@ export class TotpMfa {
   async verify(ctx, userId, code) {
     const staff = await this.repo.get(ctx, 'staff', `STF-${userId}`);
     if (!staff?.data.totpActive) return false;
-    return verifyTotp(await this.vault.decrypt(staff.data.totpEnc), code, this.now());
+    return consumeTotp(
+      this.repo.db,
+      this.#subject(ctx, userId),
+      await this.vault.decrypt(staff.data.totpEnc),
+      code,
+      this.now(),
+    );
   }
 }

@@ -111,11 +111,23 @@ To redeploy the Worker after editing `worker/relay.js`: `npx wrangler deploy` fr
 Turning it on is per device, because browsers only allow a notification prompt from a tap: the console shows a "Turn on" banner (and Settings, Alerts, Background notifications), and the storefront shows one on first visit. Install both as apps (Add to Home Screen on iPhone and iPad) and allow notifications once; after that every order and booking registers itself.
 Limits: the Worker removes a device when its push service says the subscription is gone; an admin device that stays unused for 90 days is forgotten (it re-registers on the next visit); a customer's subscription is kept 3 days for an order and 120 days for a booking.
 
+## Coupons
+
+Owners manage coupons in the console's **Coupons** tab: percent off (with a ₹ cap), flat ₹ off, free delivery, or buy X get Y free, with a minimum order, start and end dates, total uses, uses per customer (by mobile number), channel (online, counter or both), order type, first order only, and "show to customers at checkout".
+
+- Data: `coupons/{CODE}` (limits and the usage counter; owner writes, admins read), `couponsPublic/{CODE}` (label and conditions of published coupons, readable by customers), `redemptions/{orderId}` and `couponUse/{CODE}_{phone hash}` (written only by the relay Worker).
+- Online orders with a coupon are placed through the relay (`POST /order`): the Worker prices the cart from the live menu, evaluates the coupon and writes the order, the redemption and the usage counters in one atomic Firestore commit. The rules refuse `cp`/`disc` on customer-written orders, so a discount cannot be forged. Orders without a coupon use the direct path as before. Customers need the internet to use a coupon.
+- Counter: the code is checked live (`POST /coupon/check`) and reserved while charging (`POST /coupon/claim`); the bill carries the code and the discount, which the rules compare with the reservation. A coupon replaces the manual discount.
+- Rejecting, voiding or cancelling an order releases the coupon use (`POST /coupon/release`).
+- Setup: create a Firebase service-account key (Cloud Datastore User), `npx wrangler secret put FB_SA_JSON`, publish `firestore.rules`, then `npx wrangler deploy`. Without the secret the coupon routes answer 501 and orders without a coupon are unaffected.
+- After changing the built-in menu run `node worker/gen-prices.js` (the Worker's price table); `node worker/coupon-test.js` fails when it is stale.
+
 ## Tests
 
 `powershell
 node mailer/test.js    # email templates, planner and mailer
 node worker/test.js    # relay SMTP client against a fake server
+node worker/coupon-test.js  # coupon rules, order pricing and the Worker's coupon routes against an in-memory Firestore
 node e2e/run.js        # both web apps in Edge with a fake Firebase and relay (needs playwright-core; SHOP_DIR=..\og-box)
 `
 

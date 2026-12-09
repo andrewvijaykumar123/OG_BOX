@@ -399,6 +399,37 @@ export class Tx {
     if (o.audit) this.audit(o.audit, e, e.data, null);
   }
 
+  /**
+   * Append a debit only if the subject's running balance covers it, atomically with the rest of the batch: when the
+   * guard fails the whole transaction (including the discount it pays for) rolls back, so concurrent spends cannot overdraw.
+   * @param {string} stream @param {{ subject: string, qty?: number, amount?: number, ref?: string, data?: any }} row
+   */
+  ledgerDebit(stream, row) {
+    const col = row.qty ? 'qty' : 'amount';
+    const spend = Math.abs(row.qty ?? row.amount ?? 0);
+    this.stmts.push(
+      {
+        sql: `INSERT INTO ledger (tenant_id, outlet_id, stream, subject, ts, qty, amount, ref, data)
+          SELECT ?, NULL, ?, ?, ?, ?, ?, ?, ? WHERE (SELECT COALESCE(SUM(${col}), 0) FROM ledger WHERE tenant_id = ? AND stream = ? AND subject = ?) >= ?`,
+        params: [
+          this.ctx.tenantId,
+          stream,
+          row.subject,
+          this.stamp,
+          row.qty ?? 0,
+          row.amount ?? 0,
+          row.ref ?? null,
+          JSON.stringify(row.data ?? {}),
+          this.ctx.tenantId,
+          stream,
+          row.subject,
+          spend,
+        ],
+      },
+      { sql: 'INSERT INTO cas_guard (ok) SELECT CASE WHEN changes() = 1 THEN 1 END' },
+    );
+  }
+
   /** Append an immutable ledger row (stock, loyalty, consent, cash, communications). */
   ledger(stream, row) {
     if (row.outletId && !inScope(this.ctx, row.outletId))

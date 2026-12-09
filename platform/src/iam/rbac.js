@@ -210,7 +210,27 @@ export function requirePerm(ctx, perm, outletId) {
 /** True when the actor holds `perm` (optionally for an outlet). */
 export const can = (ctx, perm, outletId) => permits(ctx.actor.perms, perm) && (!outletId || inScope(ctx, outletId));
 
-/** Sensitive actions require MFA when the tenant turned it on (hook for TOTP/WebAuthn providers). */
+/** Roles that must hold a verified second factor; tenants can add roles but never remove these. */
+export const MFA_ROLES = ['owner', 'manager', 'accountant'];
+/** Permissions guarding money, access and personal data; these demand a verified MFA session from MFA roles. */
+export const MFA_SENSITIVE_PERMS = [
+  'staff.manage',
+  'api.manage',
+  'refund.approve',
+  'discount.approve',
+  'void.approve',
+  'privacy.manage',
+  'settlements.manage',
+  'accounting.export',
+];
+
+/**
+ * Sensitive actions require MFA when the tenant turned it on for the permission, and always for MFA roles on
+ * `MFA_SENSITIVE_PERMS`. Contexts built without a session (`mfa` undefined: system, tests) are not challenged.
+ */
 export function requireMfa(ctx, tenantPolicy = { mfaRequiredFor: [] }, perm = '') {
-  if (tenantPolicy.mfaRequiredFor.includes(perm) && !ctx.actor.mfa) throw forbidden('MFA required', { perm });
+  const a = ctx.actor;
+  if (tenantPolicy.mfaRequiredFor.includes(perm) && !a.mfa) throw forbidden('MFA required', { perm });
+  if (a.kind === 'user' && a.mfa === false && MFA_ROLES.includes(a.role) && MFA_SENSITIVE_PERMS.includes(perm))
+    throw forbidden('MFA required', { perm, mfa: 'required' });
 }

@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /platform
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /admin
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /admin/mailer
+    schedule:
+      interval: weekly
+  - package-ecosystem: npm
+    directory: /storefront
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

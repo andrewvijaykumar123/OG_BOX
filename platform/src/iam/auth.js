@@ -2,7 +2,8 @@ import { forbidden, unauthorized, validation } from '../kernel/errors.js';
 import { hmacHex, newId, newSecret, safeEqual, sha256Hex } from '../kernel/util.js';
 import { systemCtx } from '../kernel/events.js';
 import { sanitizeText } from '../kernel/validate.js';
-import { ALL_PERMISSIONS, makeCtx, permits, requirePerm } from './rbac.js';
+import { ALL_PERMISSIONS, MFA_ROLES, makeCtx, permits, requirePerm } from './rbac.js';
+import { securityEvent } from '../kernel/security.js';
 
 const b64urlToBytes = (s) =>
   Uint8Array.from(
@@ -82,13 +83,13 @@ export function googleJwks(fetchFn = fetch, now = Date.now) {
 
 const SESSION_TTL_MS = 12 * 3_600_000;
 const TOUCH_MS = 5 * 60_000;
-export const MFA_ROLES = ['owner', 'manager', 'accountant'];
+export { MFA_ROLES };
 
 /** Sessions, devices and MFA on top of Firebase sign-in. Server-side sessions can be revoked at any time. */
 export class Auth {
   /**
    * @param {import('../kernel/repo.js').Repo} repo
-   * @param {{ tenantGate?: (tenantId: string) => Promise<void>, sessionSecret: string, limiter: import('../kernel/ratelimit.js').RateLimiter, mfa: import('./mfa.js').TotpMfa, verifyIdToken: (t: string) => Promise<{ uid: string, email: string }>, now?: () => number, mfaRoles?: string[], mfaRolesFor?: (tenantId: string) => Promise<string[] | undefined>, sessionHoursFor?: (tenantId: string) => Promise<number | undefined> }} deps
+   * @param {{ tenantGate?: (tenantId: string) => Promise<void>, sessionSecret: string, limiter: import('../kernel/ratelimit.js').RateLimiter, mfa: import('./mfa.js').TotpMfa, verifyIdToken: (t: string) => Promise<{ uid: string, email: string }>, now?: () => number, mfaRoles?: string[], mfaRolesFor?: (tenantId: string) => Promise<string[] | undefined>, sessionHoursFor?: (tenantId: string) => Promise<number | undefined>, onSecurity?: (line: Record<string, unknown>) => void }} deps
    */
   constructor(repo, deps) {
     this.repo = repo;
@@ -104,30 +105,49 @@ export class Auth {
    * Exchange a Firebase ID token (and MFA code when required) for a session token. Failures are throttled per IP and
    * per account so credentials and codes cannot be brute-forced.
    */
-  async login(tenantId, idToken, { deviceId, userAgent = '', ip = '', mfaCode } = /** @type {any} */ ({})) {
+  async login(tenantId, idToken, { deviceId, deviceSig, userAgent = '', ip = '', mfaCode } = /** @type {any} */ ({})) {
     await this.d.limiter.hit(`login:ip:${tenantId}:${ip}`, 30, 600);
     await this.d.tenantGate?.(tenantId);
     const who = await this.d.verifyIdToken(idToken);
     const sys = systemCtx(tenantId, this.now);
     const lockKey = `login:acct:${tenantId}:${who.email}`;
-    if ((await this.d.limiter.peek(lockKey, 900)) >= 5) throw forbidden('Too many failed attempts; try again later');
+    if ((await this.d.limiter.peek(lockKey, 900)) >= 5) {
+      securityEvent(this.d.onSecurity, 'login.locked', { tenantId, ip, reason: 'too_many_failures' });
+      throw forbidden('Too many failed attempts; try again later');
+    }
     const staff = (await this.repo.list(sys, 'staff', { where: { email: who.email }, limit: 1 })).items[0];
     if (!staff || staff.data.status !== 'active') {
       await this.d.limiter.hit(lockKey, 1000, 900);
+      securityEvent(this.d.onSecurity, 'login.failed', { tenantId, ip, reason: 'no_active_staff' });
       throw forbidden('No active staff account for this user');
     }
-    const roles = (await this.d.mfaRolesFor?.(tenantId)) ?? this.d.mfaRoles ?? MFA_ROLES;
+    const roles = [...new Set([...MFA_ROLES, ...((await this.d.mfaRolesFor?.(tenantId)) ?? this.d.mfaRoles ?? [])])];
     const enrolled = await this.d.mfa.enrolled(sys, staff.data.userId);
+    const event = (name, reason) =>
+      securityEvent(this.d.onSecurity, name, { tenantId, actorId: staff.data.userId, ip, reason });
+    // Devices are server-bound: a client-chosen id counts only with the signature we issued for this user.
+    const bound =
+      deviceId &&
+      deviceSig &&
+      safeEqual(await this.#sign(`dev.${tenantId}.${staff.data.userId}.${deviceId}`), String(deviceSig));
+    const devId = bound ? deviceId : newId('DVC', 12);
+    const known = bound ? await this.repo.get(sys, 'device', `DEV-${staff.data.userId}-${devId}`) : null;
+    if (known?.data.status === 'blocked') {
+      await this.d.limiter.hit(lockKey, 1000, 900);
+      event('login.blocked_device', 'device_blocked');
+      throw forbidden('This device is blocked');
+    }
     let mfa = false;
     if (enrolled) {
       if (!mfaCode) throw unauthorized('MFA code required', { mfa: 'required' });
       if (!(await this.d.mfa.verify(sys, staff.data.userId, mfaCode))) {
         await this.d.limiter.hit(lockKey, 1000, 900);
+        event('mfa.failed', 'login');
         throw unauthorized('Invalid MFA code');
       }
       mfa = true;
     }
-    const mfaPending = roles.includes(staff.data.role) && !enrolled;
+    const mfaPending = roles.includes(staff.data.role) && !mfa;
     const sid = newId('SES', 16);
     const hours = await this.d.sessionHoursFor?.(tenantId);
     const exp = this.now() + (hours ? hours * 3_600_000 : SESSION_TTL_MS);
@@ -136,7 +156,7 @@ export class Auth {
       'session',
       {
         userId: staff.data.userId,
-        deviceId: deviceId ?? 'unknown',
+        deviceId: devId,
         userAgent: sanitizeText(userAgent, 120),
         ipHash: ip ? await sha256Hex(`${tenantId}:${ip}`) : null,
         status: 'active',
@@ -147,30 +167,37 @@ export class Auth {
       },
       { id: sid, audit: 'session.create' },
     );
-    if (deviceId) {
-      const dev = await this.repo.get(sys, 'device', `DEV-${staff.data.userId}-${deviceId}`);
-      if (dev) tx.update(dev, { lastSeenAt: new Date(this.now()).toISOString() });
-      else
-        tx.insert(
-          'device',
-          {
-            userId: staff.data.userId,
-            deviceId,
-            label: sanitizeText(userAgent, 60),
-            status: 'active',
-            firstSeenAt: new Date(this.now()).toISOString(),
-            lastSeenAt: new Date(this.now()).toISOString(),
-          },
-          { id: `DEV-${staff.data.userId}-${deviceId}` },
-        );
-    }
+    if (known) tx.update(known, { lastSeenAt: new Date(this.now()).toISOString() });
+    else
+      tx.insert(
+        'device',
+        {
+          userId: staff.data.userId,
+          deviceId: devId,
+          label: sanitizeText(userAgent, 60),
+          status: 'active',
+          firstSeenAt: new Date(this.now()).toISOString(),
+          lastSeenAt: new Date(this.now()).toISOString(),
+        },
+        { id: `DEV-${staff.data.userId}-${devId}` },
+      );
     await tx.commit();
     const body = `${tenantId}.${sid}.${exp}`;
-    return { token: `${body}.${await this.#sign(body)}`, expiresAt: exp, mfaPending, mfa };
+    return {
+      token: `${body}.${await this.#sign(body)}`,
+      expiresAt: exp,
+      mfaPending,
+      mfa,
+      deviceId: devId,
+      deviceSig: await this.#sign(`dev.${tenantId}.${staff.data.userId}.${devId}`),
+    };
   }
 
-  /** Validate a session token and build the request context from the staff membership. */
-  async authenticate(token, { ip } = /** @type {any} */ ({})) {
+  /**
+   * Validate a session token and build the request context from the staff membership. Sessions that still owe an MFA
+   * step are refused unless the caller is an enrolment/verification route (`allowPending`).
+   */
+  async authenticate(token, { ip, allowPending = false } = /** @type {any} */ ({})) {
     const parts = String(token).split('.');
     if (parts.length !== 4) throw unauthorized();
     const [tenantId, sid, exp, sig] = parts;
@@ -182,6 +209,8 @@ export class Auth {
     if (!session || session.data.status !== 'active') throw unauthorized('Session revoked');
     const staff = await this.repo.get(sys, 'staff', `STF-${session.data.userId}`);
     if (!staff || staff.data.status !== 'active') throw unauthorized('Account disabled');
+    if (session.data.mfaPending && !allowPending)
+      throw forbidden('Complete MFA enrolment before using this session', { mfa: 'enrol' });
     if (this.now() - Date.parse(session.data.lastSeenAt) > TOUCH_MS) {
       const tx = this.repo.tx(sys);
       tx.update(session, { lastSeenAt: new Date(this.now()).toISOString() });
@@ -202,6 +231,50 @@ export class Auth {
         kind: 'user',
       },
     });
+  }
+
+  /** Start (or restart) TOTP enrolment for the signed-in user; the factor is inactive until `activateMfa`. */
+  async enrolMfa(ctx) {
+    return this.d.mfa.enrol(ctx, ctx.actor.id);
+  }
+
+  /** Activate the enrolled factor with its first code and lift the session's MFA-pending state. */
+  async activateMfa(ctx, sessionId, code) {
+    await this.#mfaStep(ctx, sessionId, code, () => this.d.mfa.activate(ctx, ctx.actor.id, code));
+  }
+
+  /** Prove a second factor on an existing session (e.g. one opened before the user enrolled). */
+  async verifyMfa(ctx, sessionId, code) {
+    await this.#mfaStep(ctx, sessionId, code, async () => {
+      if (!(await this.d.mfa.verify(ctx, ctx.actor.id, code))) throw unauthorized('Invalid code');
+    });
+  }
+
+  async #mfaStep(ctx, sessionId, code, check) {
+    const key = `mfa:${ctx.tenantId}:${ctx.actor.id}`;
+    if ((await this.d.limiter.peek(key, 900)) >= 5) {
+      securityEvent(this.d.onSecurity, 'mfa.locked', { tenantId: ctx.tenantId, actorId: ctx.actor.id, ip: ctx.ip });
+      throw forbidden('Too many failed attempts; try again later');
+    }
+    try {
+      await check();
+    } catch (e) {
+      if (e?.status === 401) {
+        await this.d.limiter.hit(key, 1000, 900);
+        securityEvent(this.d.onSecurity, 'mfa.failed', {
+          tenantId: ctx.tenantId,
+          actorId: ctx.actor.id,
+          ip: ctx.ip,
+          reason: 'step_up',
+        });
+      }
+      throw e;
+    }
+    const s = await this.repo.require(systemCtx(ctx.tenantId, this.now), 'session', sessionId);
+    if (s.data.userId !== ctx.actor.id) throw forbidden('Not your session');
+    const tx = this.repo.tx(systemCtx(ctx.tenantId, this.now));
+    tx.update(s, { mfa: true, mfaPending: false }, { audit: 'session.mfa' });
+    await tx.commit();
   }
 
   async listSessions(ctx, userId = ctx.actor.id) {

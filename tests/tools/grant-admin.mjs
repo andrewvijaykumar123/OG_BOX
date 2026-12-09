@@ -3,20 +3,24 @@
 /* Onboard an admin console user: create the Firebase Auth account if it is missing and email the
    person a link to set their own password. Nothing secret is printed or stored here.
 
-   node tests/tools/grant-admin.mjs --sa <service-account.json> --email someone@example.com [--no-mail]
+   node tests/tools/grant-admin.mjs --sa <service-account.json> --email someone@example.com [--no-mail] [--set-claim [--owner] | --revoke-claim]
 
-   Afterwards the address must also be in firestore.rules isAdmin() and in ADMIN_EMAILS
-   (admin/wrangler.toml) — this script prints whether that is the case.
+   --set-claim grants the admin=true custom claim (--owner adds owner=true for the single owner account); --revoke-claim removes
+   them and revokes the user's refresh tokens. Rules and the relay trust only these claims, never an email address.
 */
 import fs from 'node:fs';
-import path from 'node:path';
 import crypto from 'node:crypto';
 
 const argv = process.argv.slice(2);
 const arg = (n, d) => { const i = argv.indexOf('--' + n); return i >= 0 && argv[i + 1] ? argv[i + 1] : d; };
+const webKey = () => process.env.FIREBASE_WEB_API_KEY
+  || (fs.readFileSync(new URL('../../admin/fb-config.js', import.meta.url), 'utf8').match(/apiKey:\s*'([^']+)'/) || [])[1];
 const SA = arg('sa');
 const EMAIL = String(arg('email', '')).trim().toLowerCase();
 const NO_MAIL = argv.includes('--no-mail');
+const SET_CLAIM = argv.includes('--set-claim');
+const REVOKE_CLAIM = argv.includes('--revoke-claim');
+const OWNER = argv.includes('--owner');
 const PROJECT = 'ogbox-d0c4d';
 if (!SA || !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(EMAIL)) { console.error('usage: --sa <key.json> --email <address> [--no-mail]'); process.exit(2); }
 
@@ -50,7 +54,7 @@ if (!user) {
 console.log(`${created ? 'created' : 'existing'} Firebase user ${EMAIL} (uid ${user.localId})`);
 
 if (!NO_MAIL) {
-  const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${arg('key', 'AIzaSyDFcUM--jsUkrtrOr8lgyb4PXv3h4eZdgM')}`, {
+  const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${arg('key', webKey())}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ requestType: 'PASSWORD_RESET', email: EMAIL })
   });
@@ -59,13 +63,19 @@ if (!NO_MAIL) {
   else console.error('could not send the email:', JSON.stringify(j).slice(0, 300));
 }
 
-// Report whether the application layers already allow this address.
-const root = process.cwd();
-const rules = fs.readFileSync(path.join(root, 'admin', 'firestore.rules'), 'utf8');
-const toml = fs.readFileSync(path.join(root, 'admin', 'wrangler.toml'), 'utf8');
-const inRules = new RegExp(`['"]${EMAIL.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"]`).test(rules);
-const inToml = toml.toLowerCase().includes(EMAIL);
-console.log(`firestore.rules isAdmin(): ${inRules ? 'includes the address' : 'MISSING — add it'}`);
-console.log(`wrangler.toml ADMIN_EMAILS: ${inToml ? 'includes the address' : 'MISSING — add it'}`);
-console.log(inRules && inToml ? 'ready: publish the rules and redeploy the Worker' : 'not ready yet');
-process.exit(inRules && inToml ? 0 : 1);
+// Custom claims are the only source of admin rights (firestore.rules isAdmin()/isOwner(), relay isAdminClaims()).
+if (SET_CLAIM || REVOKE_CLAIM) {
+  let attrs = {};
+  try { attrs = JSON.parse(user.customAttributes || '{}'); } catch (e) { attrs = {}; }
+  if (REVOKE_CLAIM) { delete attrs.admin; delete attrs.owner; } else { attrs.admin = true; if (OWNER) attrs.owner = true; }
+  const r = await fetch(base + ':update', { method: 'POST', headers: auth, body: JSON.stringify({ localId: user.localId, customAttributes: JSON.stringify(attrs) }) });
+  const j = await r.json().catch(() => ({}));
+  if (r.status !== 200) { console.error('could not update the claims:', JSON.stringify(j).slice(0, 300)); process.exit(1); }
+  console.log(`${REVOKE_CLAIM ? 'revoked' : 'set'} claims on ${EMAIL}: ${JSON.stringify(attrs)} (the user must sign out and in, or wait up to an hour, for the new token)`);
+  if (REVOKE_CLAIM) {
+    const rv = await fetch(base + ':update', { method: 'POST', headers: auth, body: JSON.stringify({ localId: user.localId, validSince: String(Math.floor(Date.now() / 1000)) }) });
+    console.log(rv.status === 200 ? 'refresh tokens revoked' : 'could not revoke refresh tokens');
+  }
+} else {
+  console.log('no claim change requested: pass --set-claim [--owner] or --revoke-claim');
+}

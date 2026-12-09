@@ -76,6 +76,16 @@ export class Orders {
   async create(ctx, outletId, input) {
     requirePerm(ctx, 'orders.create', outletId);
     const o = parse(createSchema, input);
+    let customerId = o.customerId ?? null;
+    if (ctx.actor.kind === 'customer') {
+      // Customers can only order as themselves; anonymous QR guests have no CRM record and stay unlinked.
+      const own = (await this.repo.get(ctx, 'customer', ctx.actor.id)) ? ctx.actor.id : null;
+      if (customerId && customerId !== own) throw forbidden('Orders can only be placed for yourself');
+      customerId = own;
+    } else if (customerId) {
+      requirePerm(ctx, 'crm.write');
+      await this.repo.require(ctx, 'customer', customerId);
+    }
     const outlet = await this.repo.require(ctx, 'outlet', outletId);
     if (outlet.data.status !== 'active') throw conflict('Outlet is not accepting orders');
     const now = ctx.now();
@@ -128,7 +138,7 @@ export class Orders {
       tableSessionId: o.tableSessionId ?? null,
       tableId: session?.data.tableId ?? null,
       tableCode,
-      customerId: o.customerId ?? null,
+      customerId,
       clientId: o.clientId ?? null,
       businessDate: date,
       supplyState: o.dest?.stateCode ?? o.supplyState ?? null,
@@ -375,7 +385,11 @@ export class Orders {
     if (d.kind === 'pct' && d.value > 10000) throw validation('Percentage cannot exceed 100%');
     if (d.kind === 'amount' && d.value > eligible) throw validation('Discount exceeds the order value');
     const policy = await this.d.org.policy(ctx, /** @type {string} */ (order.outletId));
-    const bps = d.kind === 'pct' ? d.value : eligible ? Math.floor((d.value * 10000) / eligible) : 0;
+    // The approval threshold applies to the cumulative manual discount so small discounts cannot be stacked past it.
+    const amountOf = (x) => (x.kind === 'pct' ? percentOf(eligible, x.value) : x.value);
+    const cumulative = order.data.discounts.filter((x) => !x.source).reduce((a, x) => a + amountOf(x), 0) + amountOf(d);
+    if (cumulative > eligible) throw validation('Discounts exceed the order value');
+    const bps = eligible ? Math.floor((cumulative * 10000) / eligible) : 0;
     await this.d.guard?.(ctx, 'discount.apply', { outletId: order.outletId, bps });
     if (
       this.d.approvals.selfApprove(ctx, 'discount', order.outletId ?? undefined) ||
@@ -413,7 +427,7 @@ export class Orders {
   }
 
   /** System-applied promotion (coupon, loyalty redemption): a fixed amount discount that never needs approval. */
-  async applyPromotion(ctx, orderId, { amount, source, ref, label }) {
+  async applyPromotion(ctx, orderId, { amount, source, ref, label, stage = undefined }) {
     const { order, outlet } = await this.#editable(ctx, orderId);
     requirePerm(ctx, 'orders.update', order.outletId ?? undefined);
     if (!Number.isInteger(amount) || amount <= 0) throw validation('Promotion amount must be positive');
@@ -441,6 +455,7 @@ export class Orders {
         ),
       { audit: `order.promo.${source}` },
     );
+    stage?.(tx); // e.g. a guarded ledger debit that must commit or roll back together with the discount
     await tx.commit();
   }
 

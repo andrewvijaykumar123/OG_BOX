@@ -1,6 +1,6 @@
 import { conflict, forbidden, validation } from '../kernel/errors.js';
 import { newId } from '../kernel/util.js';
-import { APPROVAL_PERMS, can, requirePerm } from '../iam/rbac.js';
+import { APPROVAL_PERMS, can, requireMfa, requirePerm } from '../iam/rbac.js';
 
 /**
  * Maker-checker approvals for consequential actions (discount, complimentary item, void, refund).
@@ -45,6 +45,7 @@ export class Approvals {
   async decide(ctx, id, { approve, note = '' }) {
     const a = await this.repo.require(ctx, 'approval', id);
     requirePerm(ctx, APPROVAL_PERMS[a.data.type], a.outletId ?? undefined);
+    requireMfa(ctx, undefined, APPROVAL_PERMS[a.data.type]);
     if (a.data.status !== 'pending') throw conflict('Approval already decided');
     if (a.data.requestedBy === ctx.actor.id) throw forbidden('Requester cannot approve their own request');
     const tx = this.repo.tx(ctx);

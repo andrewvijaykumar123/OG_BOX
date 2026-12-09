@@ -71,13 +71,13 @@ ${preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">
   function summary(LH, o) {
     const fee = o.svc === 'deliver' ? (o.fee || 0) : 0;
     if (o.src !== 'counter') {
-      return [['Subtotal', LH.fmt(o.total - fee)], ...(o.svc === 'deliver' ? [['Delivery charge', o.fee ? LH.fmt(o.fee) : 'Free']] : []), ['GST', TAX_NOTE], ['Total', LH.fmt(o.total), true]];
+      return [['Subtotal', LH.fmt(o.total - fee + (o.disc || 0))], ...(o.svc === 'deliver' ? [['Delivery charge', o.fee ? LH.fmt(o.fee) : 'Free']] : []), ...(o.disc ? [[`Coupon ${o.cp || ''}`, `-${LH.fmt(o.disc)}`]] : []), ['GST', TAX_NOTE], ['Total', LH.fmt(o.total), true]];
     }
     const sub = o.it.reduce((s, [id, q]) => s + LH.unit(o, id) * q, 0);
     const t = LH.counterTotals(sub, o.disc, o.gr, o.gx);
     const m = (n) => `₹${Number.isInteger(n) ? n.toLocaleString('en-IN') : n.toFixed(2)}`;
     const rows = [['Subtotal', LH.fmt(sub)]];
-    if (t.disc) rows.push(['Discount', `-${LH.fmt(t.disc)}`]);
+    if (t.disc) rows.push([o.cp ? `Coupon ${o.cp}` : 'Discount', `-${LH.fmt(t.disc)}`]);
     if (t.rate) {
       if (o.gx) rows.push(['Taxable value', m(t.base)]);
       else rows.push(['Taxable value (excl. GST)', m(t.base)]);
@@ -182,7 +182,14 @@ You are always welcome to order again.
   /* At most two emails per order: the confirmation (bill and delivery code) when it is accepted and the paid invoice when it is completed,
      or one apology if it is rejected, or one cancellation notice if the customer cancelled it (after a confirmation that makes two).
      Markers stored in mail: c confirmed, r invoice, x rejected or cancelled. Returns [[key, message], ...]. */
+  /* Customers type their name and note and the address is not verified, so mail to it never carries free text that could be used for phishing or abuse:
+     the name is reduced to a short plain greeting and the note is left out. */
+  function mailSafe(o) {
+    const name = String(o.n || '').replace(/[^\p{L}\p{M} .'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 24);
+    return { ...o, n: name || 'there', nt: '' };
+  }
   function plan(LH, o, st, mail, ctx = {}) {
+    if (o && o.em) o = mailSafe(o);
     const s = LH.STATUS[st.s] ? st.s : 'pending';
     const jobs = [];
     if (!o.em) return jobs;

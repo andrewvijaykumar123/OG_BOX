@@ -41,6 +41,7 @@ const p = createPlatform({
   piiHashKey: 'dev',
   sessionSecret: 'dev',
   consoleAdmin: admin,
+  consoleOwnerMfa: false, // local dev server only; the Worker always enforces owner MFA
 });
 console.log('seeding demo data…', await seedDemo(p));
 const api = createConsoleApi(p, { allowedOrigins: [`http://localhost:${port}`] });

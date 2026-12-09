@@ -455,7 +455,7 @@
       if (!r.ok) mailErr = `${r.status} ${(await r.text()).slice(0, 160)}`;
       return r.ok;
     }
-    const tok = store.get('ghToken', '');
+    const tok = ''; // a GitHub token is never read from or kept in browser storage; dispatch goes through the relay above
     if (!tok) return null;
     const r = await fetch(`https://api.github.com/repos/${GH_REPO}/actions/workflows/${file}/dispatches`, {
       method: 'POST',
@@ -465,7 +465,7 @@
     return r.status === 204;
   }
   function kickMailer() {
-    if (!MAIL_RELAY && !store.get('ghToken', '')) return;
+    if (!MAIL_RELAY) return;
     clearTimeout(kickTimer);
     kickTimer = setTimeout(async () => {
       let ok = false;
@@ -548,11 +548,11 @@
   }
   window.__lhMail = { mailOrder, get sent() { return mailSent; } };
   function renderMail() {
-    const on = !!MAIL_RELAY || !!store.get('ghToken', '');
+    const on = !!MAIL_RELAY;
     $('#mailState').textContent = mailMode === 'instant' ? `Instant emails are on: customers get them within seconds.${mailVia ? ` Last one ${mailVia}.` : ''}`
       : mailMode === 'fallback' ? `Instant sending is not available${mailErr ? ` (${mailErr})` : ''}, so emails go out through GitHub within about a minute.`
         : on ? 'Instant emails are on for this device.' : 'Instant emails are off. Emails go out within about 15 minutes.';
-    $('#ghClear').hidden = !on || !!MAIL_RELAY; $('#mailNow').hidden = !on; $('#reportNow').hidden = !on;
+    $('#ghClear').hidden = true; $('#mailNow').hidden = !on; $('#reportNow').hidden = !on;
     if (MAIL_RELAY) { $('#ghToken').style.display = 'none'; $('#ghSave').hidden = true; }
   }
   async function runNow(btn, file, inputs, okMsg) {
@@ -1110,15 +1110,15 @@
       return `<tr><td class="oid">${esc(o.bn || o.id)}${s === 'rejected' ? '' : `<br><button class="btn ghost sm" data-inv="${esc(o.id)}" title="Print invoice">🧾 Invoice</button><button class="btn ghost sm" data-bill="${esc(o.id)}" title="Print thermal bill">Bill</button><button class="btn ghost sm" data-dl="${esc(o.id)}" title="Download invoice file">⬇</button>`}</td><td>${new Date(o.ts).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
         <td>${esc(o.n)}<br><span class="muted">${esc(o.p)}${o.em ? ` · ${esc(o.em)}` : ''}</span>${o.svc === 'deliver' ? `<br><span class="muted">🛵 ${esc(o.addr)}</span>` : ''}</td>
         <td>${o.it.map(([id, n]) => `${n}× ${esc(ITEMS.get(id).name)}`).join(', ')}${o.nt ? `<br><span class="muted">📝 ${esc(o.nt)}</span>` : ''}</td>
-        <td><b>${fmt(o.total)}</b>${o.svc === 'deliver' ? `<br><span class="muted">incl. ${o.fee ? fmt(o.fee) : 'free'} delivery · ${LH.fromShopKm(o.lat, o.lng).toFixed(1)} km</span>` : ''}${o.disc ? `<br><span class="muted">discount ${fmt(o.disc)}</span>` : ''}</td><td>${o.src === 'counter' ? payTxt(o, m) : o.pay === 'upi' ? (m.v ? 'UPI · verified' : 'UPI · pending') : o.svc === 'deliver' ? 'Cash on delivery' : 'Counter'}</td>
+        <td><b>${fmt(o.total)}</b>${o.svc === 'deliver' ? `<br><span class="muted">incl. ${o.fee ? fmt(o.fee) : 'free'} delivery · ${LH.fromShopKm(o.lat, o.lng).toFixed(1)} km</span>` : ''}${o.disc ? `<br><span class="muted">discount ${fmt(o.disc)}${o.cp ? ` · ${esc(o.cp)}` : ''}</span>` : ''}</td><td>${o.src === 'counter' ? payTxt(o, m) : o.pay === 'upi' ? (m.v ? 'UPI · verified' : 'UPI · pending') : o.svc === 'deliver' ? 'Cash on delivery' : 'Counter'}</td>
         <td><div class="st-wrap"><span class="badge" style="background:${STATUS[s].color}">${esc(LH.statusLabel(o, s, m.r))}</span>${closedChip(o, s)}</div>${m.r ? `<div class="st-reason muted">${esc(m.r)}</div>` : ''}</td></tr>`;
     }).join('') : '<tr><td colspan="7" class="muted" style="padding:30px;text-align:center">No orders found.</td></tr>';
   }
 
   const csvCell = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
   function exportCsv() {
-    const head = ['Order', 'Time', 'Name', 'Phone', 'Email', 'Service', 'Table', 'Items', 'Total', 'Payment', 'Payment verified', 'Status', 'Note', 'Address', 'Latitude', 'Longitude', 'Delivery fee',     'Delivery closed by', 'Bill no', 'Payment mode', 'Discount', 'GST rate'];
-        const rows = [...orders.values()].sort((a, b) => a.ts - b.ts).map((o) => [o.id, new Date(o.ts).toISOString(), o.n, o.p, o.em, o.svc, o.tbl, o.it.map(([id, q]) => `${q}x ${ITEMS.get(id).name}`).join('; '), o.total, o.pay, (meta[o.id] || {}).v ? 'yes' : 'no', statusOf(o.id), o.nt, o.addr || '', o.lat ?? '', o.lng ?? '', o.fee ?? '', o.svc === 'deliver' && statusOf(o.id) === 'completed' ? ((meta[o.id] || {}).how === 'otp' ? 'code' : (meta[o.id] || {}).how === 'manual' ? 'manual' : 'unknown') : '', o.bn || '', o.pm || '', o.disc ?? '', o.gr ? `${o.gr}${o.gx ? ' extra' : ' incl'}` : '']);
+    const head = ['Order', 'Time', 'Name', 'Phone', 'Email', 'Service', 'Table', 'Items', 'Total', 'Payment', 'Payment verified', 'Status', 'Note', 'Address', 'Latitude', 'Longitude', 'Delivery fee',     'Delivery closed by', 'Bill no', 'Payment mode', 'Discount', 'GST rate', 'Coupon'];
+        const rows = [...orders.values()].sort((a, b) => a.ts - b.ts).map((o) => [o.id, new Date(o.ts).toISOString(), o.n, o.p, o.em, o.svc, o.tbl, o.it.map(([id, q]) => `${q}x ${ITEMS.get(id).name}`).join('; '), o.total, o.pay, (meta[o.id] || {}).v ? 'yes' : 'no', statusOf(o.id), o.nt, o.addr || '', o.lat ?? '', o.lng ?? '', o.fee ?? '', o.svc === 'deliver' && statusOf(o.id) === 'completed' ? ((meta[o.id] || {}).how === 'otp' ? 'code' : (meta[o.id] || {}).how === 'manual' ? 'manual' : 'unknown') : '', o.bn || '', o.pm || '', o.disc ?? '', o.gr ? `${o.gr}${o.gx ? ' extra' : ' incl'}` : '', o.cp || '']);
     const blob = new Blob([[head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = `ogbox-orders-${new Date().toISOString().slice(0, 10)}.csv`;
@@ -1643,10 +1643,106 @@
     $('#connInfo').innerHTML = row('Orders channel', i.orders ? '🟢 connected' : '🟠 reconnecting') + row('Status channel', i.ops ? '🟢 connected' : '🟠 reconnecting') + row('Queued messages', i.queued || 0) + row('Orders stored', orders.size);
   }
 
-  function renderAll() { renderKpis(); renderFbBadge(); renderEvBadge(); renderTkBadge(); renderBoard(); renderConfig(); renderConn(); if ($('#tab-analytics').classList.contains('on')) renderAnalytics(); if ($('#tab-history').classList.contains('on')) renderHistory(); if ($('#tab-counter').classList.contains('on')) window.LHCounter.refresh(); if ($('#tab-deliveries').classList.contains('on')) renderDeliveries(); if ($('#tab-events').classList.contains('on')) renderEvents(); if ($('#tab-perks').classList.contains('on')) renderPerks(); if ($('#tab-feedback').classList.contains('on')) { renderFeedback(); markFbSeen(); renderFbBadge(); } }
+  /* ---------- Coupons (owner manages; the relay enforces them online and at the counter) ---------- */
+  let couponList = [], couponLoaded = false, couponErr = '';
+  async function loadCoupons() {
+    try { couponList = await LH.listCoupons(); couponErr = ''; } catch (e) { couponErr = e && e.code === 'permission-denied' ? 'Coupons are not available yet. Publish the latest Firestore rules.' : String((e && e.message) || 'Could not load coupons').slice(0, 140); }
+    couponLoaded = true; renderCoupons();
+  }
+  const istDay = (ms) => (ms ? new Date(ms + 19800000).toISOString().slice(0, 10) : '');
+  const dayMs = (v, end) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(`${v}T${end ? '23:59:59' : '00:00:00'}+05:30`) : 0);
+  const couponState = (c) => {
+    const t = Date.now();
+    if (c.on === false) return ['Paused', ''];
+    if (c.to && t > c.to) return ['Expired', 'warn'];
+    if (c.from && t < c.from) return ['Scheduled', ''];
+    if (c.lim && (c.used || 0) >= c.lim) return ['Used up', 'warn'];
+    return ['Live', 'ok'];
+  };
+  function renderCoupons() {
+    const box = $('#cpList');
+    if (!box) return;
+    if (!couponLoaded) { box.innerHTML = '<p class="muted">Loading coupons…</p>'; loadCoupons(); return; }
+    if (couponErr) { box.innerHTML = `<p class="muted" role="alert">${esc(couponErr)}</p>`; return; }
+    const where = { on: 'Online', ctr: 'Counter', both: 'Online + counter' };
+    box.innerHTML = couponList.length ? `<div class="table-wrap"><table class="tbl"><thead><tr><th>Code</th><th>Offer</th><th>Where</th><th>Used</th><th>Valid</th><th>Status</th><th></th></tr></thead><tbody>${couponList.map((c) => {
+      const [st, kind] = couponState(c);
+      return `<tr><td class="oid">${esc(c.code)}${c.pub ? '<br><span class="muted">shown to customers</span>' : ''}</td><td>${esc(c.lbl || '')}${c.first ? '<br><span class="muted">first order only</span>' : ''}${c.pp ? `<br><span class="muted">${c.pp} per customer</span>` : ''}</td><td>${where[c.ch] || ''}</td><td>${c.used || 0}${c.lim ? ` / ${c.lim}` : ''}</td><td>${c.from || c.to ? `${c.from ? new Date(c.from).toLocaleDateString('en-IN') : 'now'} to ${c.to ? new Date(c.to).toLocaleDateString('en-IN') : 'no end'}` : 'always'}</td><td><span class="chip ${kind}">${st}</span></td>
+<td class="ct-racts"><button class="btn ghost sm" data-cp-edit="${esc(c.code)}">Edit</button><button class="btn ghost sm" data-cp-toggle="${esc(c.code)}">${c.on === false ? 'Resume' : 'Pause'}</button>${c.used ? '' : `<button class="btn danger sm" data-cp-del="${esc(c.code)}">Delete</button>`}</td></tr>`;
+    }).join('')}</tbody></table></div>` : '<p class="muted">No coupons yet. Create one to offer a discount online and at the counter.</p>';
+  }
+  function askCoupon(code) {
+    const c = couponList.find((x) => x.code === code) || { t: 'pct', ch: 'both', on: true, pub: true, svc: [], v: 10, cap: 0, min: 0 };
+    const isNew = !code;
+    const items = MENU.flatMap((cat) => cat.items);
+    const itemOpts = (cur) => items.map((it) => `<option value="${esc(it.id)}"${it.id === cur ? ' selected' : ''}>${esc(it.name)}</option>`).join('');
+    const pair = (s) => { const i = String(s || '').lastIndexOf(':'); return i > 0 ? [s.slice(0, i), Number(s.slice(i + 1)) || 1] : ['', 1]; };
+    const [bid, bq] = pair(c.buy), [gid, gq] = pair(c.get);
+    const chk = (v, on) => `<label class="check"><input type="checkbox" data-svc="${v}"${on ? ' checked' : ''}> ${{ dine: 'Dine-in', take: 'Takeaway', deliver: 'Home delivery' }[v]}</label>`;
+    openModal(`<h3>${isNew ? 'New coupon' : `Edit ${esc(c.code)}`}</h3>
+      <div class="mform">
+        <div><label class="muted" for="cpCode">Code</label><input class="pw-in" id="cpCode" maxlength="16" value="${esc(c.code || '')}"${isNew ? '' : ' disabled'} placeholder="e.g. WELCOME10" autocapitalize="characters"></div>
+        <div><label class="muted" for="cpType">Type</label><select class="pw-in" id="cpType">${Object.entries(LH.COUPON_TYPES).map(([k, l]) => `<option value="${k}"${c.t === k ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div data-for="pct flat"><label class="muted" for="cpV" id="cpVLbl">Value</label><input class="pw-in" id="cpV" type="number" inputmode="numeric" min="1" max="100000" value="${c.v || ''}"></div>
+        <div data-for="pct"><label class="muted" for="cpCap">Max discount (₹, 0 = none)</label><input class="pw-in" id="cpCap" type="number" inputmode="numeric" min="0" value="${c.cap || 0}"></div>
+        <div data-for="bxgy"><label class="muted" for="cpBuy">Customer buys</label><select class="pw-in" id="cpBuy">${itemOpts(bid)}</select></div>
+        <div data-for="bxgy"><label class="muted" for="cpBq">Quantity</label><input class="pw-in" id="cpBq" type="number" min="1" max="25" value="${bq}"></div>
+        <div data-for="bxgy"><label class="muted" for="cpGet">Gets free</label><select class="pw-in" id="cpGet">${itemOpts(gid)}</select></div>
+        <div data-for="bxgy"><label class="muted" for="cpGq">Quantity</label><input class="pw-in" id="cpGq" type="number" min="1" max="25" value="${gq}"></div>
+        <div><label class="muted" for="cpMin">Minimum order (₹)</label><input class="pw-in" id="cpMin" type="number" inputmode="numeric" min="0" value="${c.min || 0}"></div>
+        <div><label class="muted" for="cpCh">Works</label><select class="pw-in" id="cpCh"><option value="both"${c.ch === 'both' ? ' selected' : ''}>Online and counter</option><option value="on"${c.ch === 'on' ? ' selected' : ''}>Online only</option><option value="ctr"${c.ch === 'ctr' ? ' selected' : ''}>Counter only</option></select></div>
+        <div><label class="muted" for="cpFrom">Starts (optional)</label><input class="pw-in" id="cpFrom" type="date" value="${istDay(c.from)}"></div>
+        <div><label class="muted" for="cpTo">Ends (optional)</label><input class="pw-in" id="cpTo" type="date" value="${istDay(c.to)}"></div>
+        <div><label class="muted" for="cpLim">Total uses (0 = unlimited)</label><input class="pw-in" id="cpLim" type="number" min="0" value="${c.lim || 0}"></div>
+        <div><label class="muted" for="cpPp">Uses per customer (0 = unlimited)</label><input class="pw-in" id="cpPp" type="number" min="0" value="${c.pp || 0}"></div>
+      </div>
+      <div class="muted" style="margin:6px 0 2px">Only for (none ticked = every kind of order)</div><div id="cpSvc">${['dine', 'take', 'deliver'].map((v) => chk(v, (c.svc || []).includes(v))).join('')}</div>
+      <label class="check"><input type="checkbox" id="cpFirst"${c.first ? ' checked' : ''}> First order only (checked by mobile number)</label>
+      <label class="check"><input type="checkbox" id="cpPub"${c.pub ? ' checked' : ''}> Show to customers at checkout (otherwise they must know the code)</label>
+      <label class="muted" for="cpLbl">Description shown to customers (optional)</label><input class="pw-in" id="cpLbl" maxlength="120" value="${esc(c.lbl || '')}" placeholder="Made automatically if left empty">
+      <p class="muted" style="margin:4px 0 12px">Coupons cannot be combined with the counter's manual discount. Customers need the internet to use a coupon.</p>
+      <div class="acts"><button class="btn primary" id="cpSave">${isNew ? 'Create coupon' : 'Save changes'}</button><button class="btn ghost" data-modal-close>Cancel</button></div>`);
+    const sync = () => {
+      const t = $('#cpType').value;
+      $$('#modalCard [data-for]').forEach((el) => { el.hidden = !el.dataset.for.split(' ').includes(t); });
+      $('#cpVLbl').textContent = t === 'pct' ? 'Percent off (1 to 100)' : 'Amount off (₹)';
+      if (t === 'ship') { $('#cpCh').value = 'on'; }
+      $('#cpCh').disabled = t === 'ship';
+    };
+    $('#cpType').onchange = sync; sync();
+    $('#cpSave').onclick = async () => {
+      const f = {
+        code: $('#cpCode').value, t: $('#cpType').value, v: $('#cpV').value, cap: $('#cpCap').value, min: $('#cpMin').value, ch: $('#cpCh').value,
+        from: dayMs($('#cpFrom').value, false), to: dayMs($('#cpTo').value, true), lim: $('#cpLim').value, pp: $('#cpPp').value,
+        buyId: $('#cpBuy').value, buyQ: $('#cpBq').value, getId: $('#cpGet').value, getQ: $('#cpGq').value,
+        svc: $$('#cpSvc input:checked').map((i) => i.dataset.svc), first: $('#cpFirst').checked, pub: $('#cpPub').checked, on: c.on !== false, lbl: $('#cpLbl').value
+      };
+      if (isNew && couponList.some((x) => x.code === String(f.code).toUpperCase())) { toast('That code already exists', 'bad'); return; }
+      try { LH.cleanCoupon(f); await LH.saveCoupon(f); } catch (e) { toast(String((e && e.message) || 'Could not save the coupon').slice(0, 140), 'bad'); return; }
+      closeModal(); toast(isNew ? 'Coupon created' : 'Coupon saved', 'ok'); loadCoupons();
+    };
+  }
+  async function couponAction(e) {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.id === 'cpNew') { askCoupon(''); return; }
+    const code = b.dataset.cpEdit || b.dataset.cpToggle || b.dataset.cpDel;
+    const c = couponList.find((x) => x.code === code);
+    if (!c) return;
+    if (b.dataset.cpEdit) { askCoupon(code); return; }
+    try {
+      if (b.dataset.cpToggle) {
+        await LH.saveCoupon({ ...c, buyId: String(c.buy || '').split(':')[0], buyQ: String(c.buy || '').split(':')[1], getId: String(c.get || '').split(':')[0], getQ: String(c.get || '').split(':')[1], on: c.on === false });
+        toast(c.on === false ? `${code} is live again` : `${code} paused`, 'ok');
+      } else if (window.confirm(`Delete coupon ${code}? This cannot be undone.`)) { await LH.deleteCoupon(code); toast(`${code} deleted`, 'ok'); } else return;
+    } catch (err) { toast(String((err && err.message) || 'Could not change the coupon').slice(0, 140), 'bad'); return; }
+    loadCoupons();
+  }
+
+  function renderAll() { renderKpis(); renderFbBadge(); renderEvBadge(); renderTkBadge(); renderBoard(); renderConfig(); renderConn(); if ($('#tab-analytics').classList.contains('on')) renderAnalytics(); if ($('#tab-history').classList.contains('on')) renderHistory(); if ($('#tab-counter').classList.contains('on')) window.LHCounter.refresh(); if ($('#tab-deliveries').classList.contains('on')) renderDeliveries(); if ($('#tab-events').classList.contains('on')) renderEvents(); if ($('#tab-perks').classList.contains('on')) renderPerks(); if ($('#tab-coupons').classList.contains('on')) renderCoupons(); if ($('#tab-feedback').classList.contains('on')) { renderFeedback(); markFbSeen(); renderFbBadge(); } }
 
   /* ---------- UI wiring ---------- */
-  const TABS = { orders: ['Live orders', 'Real-time kitchen board'], counter: ['Counter', 'Take an order, bill it and print it'], deliveries: ['Deliveries', 'Customer locations and live rider tracking'], events: ['Event bookings', 'Parties, celebrations and meetups at the cafe'], perks: ['Perks & tokens', 'Free parking and the kids play area'], analytics: ['Analytics', 'Sales and performance insights'], menu: ['Menu & stock', 'Control availability on the storefront instantly'], history: ['Order history', 'Search, filter and export'], feedback: ['Customer feedback', 'Star ratings and comments about orders, products and service'], settings: ['Settings', 'Alerts, connection and data'] };
+  const TABS = { orders: ['Live orders', 'Real-time kitchen board'], counter: ['Counter', 'Take an order, bill it and print it'], deliveries: ['Deliveries', 'Customer locations and live rider tracking'], events: ['Event bookings', 'Parties, celebrations and meetups at the cafe'], perks: ['Perks & tokens', 'Free parking and the kids play area'], coupons: ['Coupons', 'Discounts for online orders and the counter'], analytics: ['Analytics', 'Sales and performance insights'], menu: ['Menu & stock', 'Control availability on the storefront instantly'], history: ['Order history', 'Search, filter and export'], feedback: ['Customer feedback', 'Star ratings and comments about orders, products and service'], settings: ['Settings', 'Alerts, connection and data'] };
   function showTab(name) {
     if (!TABS[name]) name = 'orders';
     const was = $('.tab.on');
@@ -1661,6 +1757,7 @@
       if (name === 'deliveries') renderDeliveries();
       if (name === 'events') renderEvents();
       if (name === 'perks') renderPerks();
+      if (name === 'coupons') { couponLoaded = false; renderCoupons(); }
       if (name === 'feedback') { fbNewSince = fbSeen; renderFeedback(); markFbSeen(); renderFbBadge(); }
       history.replaceState(null, '', `#${name}`);
       if (started) scrollTo({ top: 0, behavior: 'auto' });
@@ -1762,6 +1859,7 @@
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && started && !$('#app').hidden) { e.preventDefault(); openPalette(); }
     });
     $('#nav').addEventListener('click', (e) => { const b = e.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab); });
+    $('#tab-coupons').addEventListener('click', couponAction);
     showTab(location.hash.slice(1));
     $('#histStatus').insertAdjacentHTML('beforeend', Object.entries(STATUS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join(''));
     $('#histSearch').addEventListener('input', renderHistory);
@@ -1941,7 +2039,7 @@
     $('#ghSave').addEventListener('click', () => {
       const v = $('#ghToken').value.trim();
       if (!/^[A-Za-z0-9_]{20,255}$/.test(v)) { toast('That does not look like a GitHub token.', 'bad'); return; }
-      store.set('ghToken', v); $('#ghToken').value = ''; renderMail(); toast('Token saved on this device', 'ok');
+      toast('GitHub tokens are no longer kept in the browser; emails are sent through the relay.', 'bad'); $('#ghToken').value = '';
     });
     $('#ghClear').addEventListener('click', () => { store.del('ghToken'); renderMail(); toast('Token removed', 'ok'); });
     $('#mailNow').addEventListener('click', (e) => runNow(e.currentTarget, 'mailer.yml', null, 'Email service started'));

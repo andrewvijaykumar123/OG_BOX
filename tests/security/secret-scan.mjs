@@ -21,7 +21,7 @@ const add = (sev, file, line, rule, evidence) => findings.push({ severity: sev, 
 
 /* ---------- 1. files that should never be tracked ---------- */
 const BAD_FILES = [
-  [/(^|\/)\.env(\.|$)/i, 'environment file'],
+  [/(^|\/)\.env(?!.*\.(example|sample|template)$)(\.|$)/i, 'environment file'],
   [/(^|\/)\.dev\.vars$/i, 'wrangler dev vars'],
   [/adminsdk.*\.json$/i, 'Firebase service-account key'],
   [/service[-_]?account.*\.json$/i, 'service-account key'],
@@ -43,6 +43,12 @@ const RULES = [
   ['CRITICAL', /\bAKIA[0-9A-Z]{16}\b/, 'AWS access key id'],
   ['CRITICAL', /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/, 'Slack token'],
   ['CRITICAL', /\bsk_live_[A-Za-z0-9]{16,}\b/, 'Stripe live key'],
+  ['CRITICAL', /\brzp_live_[A-Za-z0-9]{10,}\b/, 'Razorpay live key id'],
+  ['CRITICAL', /\bya29\.[A-Za-z0-9_-]{40,}/, 'Google OAuth access token'],
+  ['CRITICAL', /\b1\/\/0[A-Za-z0-9_-]{40,}/, 'Google OAuth refresh token'],
+  ['CRITICAL', /-----BEGIN PGP PRIVATE KEY BLO[C]K-----/, 'PGP private key'],
+  ['HIGH', /CLOUDFLARE_API_TOKEN\s*[:=]\s*["']?[A-Za-z0-9_-]{30,}/, 'Cloudflare API token literal'],
+  ['HIGH', /\bhttps:\/\/[^\s\/:@]+:[^\s\/@]{6,}@/, 'credentials embedded in a URL'],
   ['HIGH', /"type"\s*:\s*"service_account"[\s\S]{0,400}"private_key"/, 'Google service-account JSON'],
   ['HIGH', /"kty"\s*:\s*"EC"[\s\S]{0,200}"d"\s*:\s*"[A-Za-z0-9_-]{20,}"/, 'private JWK (VAPID) in a file'],
   ['CRITICAL', /GMAIL_APP_PASSWORD\s*[:=]\s*["']?[A-Za-z0-9]{12,}["']?/, 'Gmail app password literal'],

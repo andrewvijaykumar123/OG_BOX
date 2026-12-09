@@ -112,7 +112,7 @@ export class Tenants {
     const owner = makeCtx({
       tenantId: id,
       now: this.p.now,
-      actor: { id: `ayini-${actor}`, role: 'owner', outlets: '*' },
+      actor: { id: `ayini-${actor}`, role: 'owner', outlets: '*', kind: 'system' },
     });
     const brand = await this.p.org.createBrand(owner, { name: d.name });
     const outlets = [];

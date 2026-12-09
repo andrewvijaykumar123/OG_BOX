@@ -5,6 +5,7 @@ import { createApi } from '../../src/api/router.js';
 import { createConsoleApi } from '../../src/console/api.js';
 import { hashPassword } from '../../src/console/auth.js';
 import { ipAllowed } from '../../src/console/control.js';
+import { totp } from '../../src/iam/mfa.js';
 
 const PASSWORD = 'Test-Only-Passw0rd!';
 const ORIGIN = 'https://ayini.test';
@@ -228,7 +229,9 @@ test('console roles, maker-checker approvals and support access', async () => {
   const root = await f.login();
   const mk = (user) => f.call('POST', '/users', { user, confirm: f.confirm }, root);
   assert.equal((await mk({ username: 'analyst1', role: 'analyst', password: 'Analyst-Passw0rd!' })).status, 200);
-  assert.equal((await mk({ username: 'owner2', role: 'owner', password: 'Owner-Two-Passw0rd!' })).status, 200);
+  const created = await mk({ username: 'owner2', role: 'owner', password: 'Owner-Two-Passw0rd!' });
+  assert.equal(created.status, 200);
+  assert.ok(created.json.totpSecret, 'owners always get a TOTP secret');
   assert.equal((await mk({ username: 'short', role: 'analyst', password: 'x' })).status, 400);
   const analyst = await f.login('analyst1', 'Analyst-Passw0rd!');
   assert.equal((await f.call('GET', '/brands', null, analyst)).status, 200);
@@ -262,11 +265,18 @@ test('console roles, maker-checker approvals and support access', async () => {
     root,
   );
   assert.equal(own.status, 403, 'the requester cannot approve their own request');
-  const second = await f.login('owner2', 'Owner-Two-Passw0rd!');
+  const o2code = async () => (f.w.tick(30_000), totp(created.json.totpSecret, f.w.now())); // each TOTP step is single-use
+  const second = (
+    await f.call('POST', '/auth/login', {
+      username: 'owner2',
+      password: 'Owner-Two-Passw0rd!',
+      code: await o2code(),
+    })
+  ).json.token;
   const ok = await f.call(
     'POST',
     `/approvals/${req.json.approvalId}/decide`,
-    { approve: true, confirm: { password: 'Owner-Two-Passw0rd!' } },
+    { approve: true, confirm: { password: 'Owner-Two-Passw0rd!', code: await o2code() } },
     second,
   );
   assert.equal(ok.status, 200, JSON.stringify(ok.json));
@@ -276,7 +286,7 @@ test('console roles, maker-checker approvals and support access', async () => {
       await f.call(
         'POST',
         `/approvals/${req.json.approvalId}/decide`,
-        { approve: true, confirm: { password: 'Owner-Two-Passw0rd!' } },
+        { approve: true, confirm: { password: 'Owner-Two-Passw0rd!', code: await o2code() } },
         second,
       )
     ).status,
@@ -428,6 +438,9 @@ test('HTTP router enforces the control plane and serves tenant config, announcem
   const api = createApi(f.p, { userPerMinute: 1000 });
   const idToken = (email) => btoa(JSON.stringify({ uid: email, email }));
   const sess = await f.p.auth.login('ogbox', idToken('mgr1@example.com'), { deviceId: 'd1' });
+  const pending = await f.p.auth.authenticate(sess.token, { allowPending: true });
+  const { secret } = await f.p.auth.enrolMfa(pending);
+  await f.p.auth.activateMfa(pending, sess.token.split('.')[1], await totp(secret, f.w.now()));
   const call = (method, path, body) =>
     api(
       new Request(`https://api.test${path}`, {

@@ -1,11 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { seed } from '../fixtures.js';
-import { makeCtx } from '../../src/iam/rbac.js';
-import { base32Encode, totp, verifyTotp } from '../../src/iam/mfa.js';
+import { makeCtx, requireMfa } from '../../src/iam/rbac.js';
+import { base32Encode, newTotpSecret, totp, verifyTotp } from '../../src/iam/mfa.js';
 import { verifyFirebaseIdToken } from '../../src/iam/auth.js';
 import { RateLimiter } from '../../src/kernel/ratelimit.js';
 import { Payments } from '../../src/pay/payments.js';
+import { createApi } from '../../src/api/router.js';
+import { hashPassword } from '../../src/console/auth.js';
+import { clientIp } from '../../src/kernel/security.js';
+import { hmacHex } from '../../src/kernel/util.js';
 
 const idToken = (email) => btoa(JSON.stringify({ uid: email, email }));
 const b64u = (o) =>
@@ -93,15 +97,17 @@ test('login: sessions, MFA enrolment and enforcement, brute-force lock-out, revo
     [false, true],
     'managers must enrol; until then sensitive actions stay blocked',
   );
-  const ctx = await p.auth.authenticate(first.token);
+  const ctx = await p.auth.authenticate(first.token, { allowPending: true });
   assert.deepEqual([ctx.actor.id, ctx.actor.role, ctx.actor.outlets], ['mgr1', 'manager', [f.o1.id]]);
   assert.equal(ctx.actor.mfa, false);
+  await assert.rejects(p.auth.authenticate(first.token), /MFA enrolment/);
   await assert.rejects(p.auth.authenticate(`${first.token}x`), /Session expired|Unauthor|Authentication/);
 
   // enrol TOTP, then login requires a valid code
   const { secret } = await p.mfa.enrol(staff.mgr1, 'mgr1');
   await assert.rejects(p.mfa.activate(staff.mgr1, 'mgr1', '000000'), /Invalid code/);
   await p.mfa.activate(staff.mgr1, 'mgr1', await totp(secret, w.now()));
+  w.tick(30_000); // the activation code's time step is spent
   await assert.rejects(login('mgr1@example.com'), /MFA code required/);
   const good = await login('mgr1@example.com', { mfaCode: await totp(secret, w.now()) });
   assert.equal((await p.auth.authenticate(good.token)).actor.mfa, true);
@@ -120,8 +126,12 @@ test('login: sessions, MFA enrolment and enforcement, brute-force lock-out, revo
   assert.equal((await p.auth.revokeAll(staff.mgr1, 'mgr1')) >= 1, true);
   await assert.rejects(p.auth.authenticate(good.token), /revoked/);
   await assert.rejects(p.auth.listSessions(staff.cash1, 'mgr1'), /Missing permission/);
-  await p.auth.blockDevice(f.owner, 'mgr1', 'phone-1');
-  assert.equal((await p.auth.listDevices(staff.mgr1))[0].status, 'blocked');
+  await p.auth.blockDevice(f.owner, 'mgr1', good.deviceId);
+  assert.equal((await p.auth.listDevices(staff.mgr1)).find((d) => d.deviceId === good.deviceId).status, 'blocked');
+  await assert.rejects(
+    login('mgr1@example.com', { deviceId: good.deviceId, deviceSig: good.deviceSig }),
+    /device is blocked/,
+  );
   // sessions expire after 12 hours
   const s2 = await login('cash1@example.com');
   w.tick(13 * 3_600_000);
@@ -259,6 +269,348 @@ test("SECURITY: customers cannot touch other customers' orders; staff-only opera
     /not found|Missing permission/,
   );
   assert.equal(Payments.assertOwner(staff.cash1, order), undefined);
+});
+
+const bearer = (token) => (token ? { authorization: `Bearer ${token}` } : {});
+const apiCaller =
+  (api) =>
+  async (method, path, body, token, headers = {}) => {
+    const res = await api(
+      new Request(`https://api.test${path}`, {
+        method,
+        headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...bearer(token), ...headers },
+        body: body ? JSON.stringify(body) : undefined,
+      }),
+    );
+    return { status: res.status, json: await res.json().catch(() => null) };
+  };
+
+test('SECURITY: MFA-pending sessions only reach the enrolment routes; enrolling unlocks the session', async () => {
+  const f = await seed();
+  const { p, w } = f;
+  const call = apiCaller(createApi(p, { userPerMinute: 1000 }));
+  const login = (email) => call('POST', '/v1/auth/session', { tenantId: 'T1', idToken: idToken(email), deviceId: 'x' });
+  const first = (await login('mgr1@example.com')).json;
+  assert.equal(first.mfaPending, true);
+  assert.equal((await call('GET', '/v1/me', null, first.token)).status, 403);
+  assert.equal((await call('GET', `/v1/outlets/${f.o1.id}/menu`, null, first.token)).status, 403);
+  assert.equal((await call('POST', '/v1/auth/mfa/verify', { code: '123456' }, first.token)).status, 401);
+  const enrol = (await call('POST', '/v1/auth/mfa/enrol', null, first.token)).json;
+  assert.match(enrol.secret, /^[A-Z2-7]{32}$/);
+  assert.equal((await call('POST', '/v1/auth/mfa/activate', { code: '000000' }, first.token)).status, 401);
+  assert.equal((await call('GET', '/v1/me', null, first.token)).status, 403, 'a wrong code does not unlock');
+  const ok = await call('POST', '/v1/auth/mfa/activate', { code: await totp(enrol.secret, w.now()) }, first.token);
+  assert.equal(ok.status, 200);
+  assert.equal((await call('GET', '/v1/me', null, first.token)).json.mfa, true);
+  // non-MFA roles are unaffected; a stolen password cannot swap an active factor
+  assert.equal((await login('cash1@example.com')).json.mfaPending, false);
+  const nomfa = makeCtx({ tenantId: 'T1', actor: { id: 'mgr1', role: 'manager', outlets: '*', mfa: false } });
+  await assert.rejects(p.mfa.enrol(nomfa, 'mgr1'), /already enrolled/);
+  assert.throws(() => requireMfa(nomfa, undefined, 'refund.approve'), /MFA required/);
+  assert.doesNotThrow(() => requireMfa(nomfa, undefined, 'menu.write'));
+});
+
+test('SECURITY: a TOTP code cannot be replayed (tenant staff and console operators)', async () => {
+  const consoleSecret = newTotpSecret();
+  const admin = { u: 'cornerstoneadmin', ...(await hashPassword('Test-Only-Passw0rd!')), totp: consoleSecret };
+  const f = await seed('T1', { consoleAdmin: admin });
+  const { p, w, staff } = f;
+  const { secret } = await p.mfa.enrol(staff.mgr1, 'mgr1');
+  const c1 = await totp(secret, w.now());
+  await p.mfa.activate(staff.mgr1, 'mgr1', c1);
+  assert.equal(await p.mfa.verify(staff.mgr1, 'mgr1', c1), false, 'the activation code is spent');
+  w.tick(30_000);
+  const c2 = await totp(secret, w.now());
+  assert.equal(await p.mfa.verify(staff.mgr1, 'mgr1', c2), true);
+  assert.equal(await p.mfa.verify(staff.mgr1, 'mgr1', c2), false, 'replay');
+  assert.equal(await p.mfa.verify(staff.mgr1, 'mgr1', c1), false, 'older step inside the drift window');
+
+  const login = async () =>
+    p.console.login(
+      { username: 'cornerstoneadmin', password: 'Test-Only-Passw0rd!', code: await totp(consoleSecret, w.now()) },
+      '10.0.0.9',
+    );
+  const first = await login();
+  assert.ok(first.token);
+  await assert.rejects(login(), /Invalid credentials/);
+  w.tick(30_000);
+  assert.ok((await login()).token);
+});
+
+test('SECURITY: console owners must have MFA configured', async () => {
+  const admin = { u: 'cornerstoneadmin', ...(await hashPassword('Test-Only-Passw0rd!')) };
+  const f = await seed('T1', { consoleAdmin: admin, consoleOwnerMfa: true });
+  await assert.rejects(
+    f.p.console.login({ username: 'cornerstoneadmin', password: 'Test-Only-Passw0rd!' }, '10.0.0.9'),
+    /MFA is mandatory/,
+  );
+});
+
+test('SECURITY: blocked devices cannot sign in and device ids are bound to the user by the server', async () => {
+  const f = await seed();
+  const { p } = f;
+  const login = (email, extra = {}) =>
+    p.auth.login('T1', idToken(email), { userAgent: 'UA', ip: '10.0.0.2', ...extra });
+  const s1 = await login('cash1@example.com', { deviceId: 'phone-1' });
+  assert.notEqual(s1.deviceId, 'phone-1', 'a client-chosen id is not trusted without our signature');
+  const s2 = await login('cash1@example.com', { deviceId: s1.deviceId, deviceSig: s1.deviceSig });
+  assert.equal(s2.deviceId, s1.deviceId);
+  const forged = await login('cash1@example.com', { deviceId: s1.deviceId, deviceSig: 'a'.repeat(64) });
+  assert.notEqual(forged.deviceId, s1.deviceId);
+  const other = await login('cash2@example.com', { deviceId: s1.deviceId, deviceSig: s1.deviceSig });
+  assert.notEqual(other.deviceId, s1.deviceId, "another user cannot reuse cash1's device binding");
+  await p.auth.blockDevice(f.owner, 'cash1', s1.deviceId);
+  await assert.rejects(login('cash1@example.com', { deviceId: s1.deviceId, deviceSig: s1.deviceSig }), /blocked/);
+  await assert.rejects(p.auth.authenticate(s2.token), /revoked/);
+});
+
+test('SECURITY: disabling maker-checker or creating an owner needs a different owner', async () => {
+  const admin = { u: 'cornerstoneadmin', ...(await hashPassword('Test-Only-Passw0rd!')) };
+  const f = await seed('T1', { consoleAdmin: admin });
+  const { p } = f;
+  const root = { actor: 'cornerstoneadmin' };
+  const o2 = { actor: 'owner2' };
+  const newUser = (username, role = 'owner') => ({ username, role, password: 'Another-Passw0rd!' });
+  const exists = async (u) => !!(await p.db.first('SELECT 1 AS x FROM console_users WHERE username = ?', [u]));
+
+  // the sole owner can bootstrap a second one
+  const created = await p.users.create(newUser('owner2'), root);
+  assert.ok(created.totpSecret, 'owners always get TOTP');
+  await p.approvals2.setMakerChecker(true, root);
+  assert.equal(await p.approvals2.setting(), true);
+
+  // turning it off is parked, not applied
+  const off = await p.approvals2.setMakerChecker(false, root);
+  assert.equal(off.pending, true);
+  assert.equal(await p.approvals2.setting(), true);
+  // creating another owner is parked too, and the approval list never exposes hashes or TOTP secrets
+  const mk3 = await p.users.create(newUser('owner3'), root);
+  assert.equal(mk3.pending, true);
+  assert.equal(await exists('owner3'), false);
+  const listed = JSON.stringify(await p.approvals2.list());
+  assert.doesNotMatch(listed, /"(hash|salt|totp)"/);
+  await assert.rejects(p.approvals2.decide(mk3.approvalId, true, root), /different owner/);
+  await p.approvals2.decide(mk3.approvalId, true, o2);
+  assert.equal(await exists('owner3'), true);
+  await p.approvals2.decide(off.approvalId, true, o2);
+  assert.equal(await p.approvals2.setting(), false);
+
+  // even with maker-checker off, owner grants stay checked; other roles are unaffected
+  assert.equal((await p.users.create(newUser('owner4'), root)).pending, true);
+  assert.equal((await p.users.create(newUser('analyst1', 'analyst'), root)).username, 'analyst1');
+  const a = await p.db.first("SELECT id FROM console_users WHERE username = 'analyst1'");
+  assert.equal((await p.users.update(a.id, { role: 'owner' }, root)).pending, true);
+  assert.equal((await p.db.first('SELECT role FROM console_users WHERE id = ?', [a.id])).role, 'analyst');
+});
+
+test('SECURITY: addStaff grants stay inside the catalogue and the caller’s own permissions and outlets', async () => {
+  const f = await seed();
+  const { p, w, o1, o2 } = f;
+  const caller = makeCtx({
+    tenantId: 'T1',
+    now: w.now,
+    grants: ['staff.manage', 'print.use'],
+    actor: { id: 'mgr1', role: 'manager', outlets: [o1.id] },
+  });
+  const add = (over) =>
+    p.org.addStaff(caller, {
+      userId: `n-${Math.random().toString(36).slice(2, 8)}`,
+      name: 'N',
+      email: `${Math.random().toString(36).slice(2, 8)}@example.com`,
+      role: 'cashier',
+      outlets: [o1.id],
+      ...over,
+    });
+  await assert.rejects(add({ grants: ['*'] }), /Unknown or forbidden grant/);
+  await assert.rejects(add({ grants: ['not.a.permission'] }), /Unknown or forbidden grant/);
+  await assert.rejects(add({ grants: ['api.manage'] }), /cannot grant/);
+  await assert.rejects(add({ grants: ['settlements.*'] }), /cannot grant/);
+  await assert.rejects(add({ role: 'accountant' }), /cannot assign a role/);
+  await assert.rejects(add({ outlets: [o2.id] }), /Outlet outside your scope/);
+  await assert.rejects(add({ outlets: [], allOutlets: true }), /Outlet outside your scope/);
+  const ok = await add({ grants: ['crm.read', 'menu.*'] });
+  assert.deepEqual(ok.data.grants, ['crm.read', 'menu.*']);
+  // owners keep full power, including the wildcard
+  const star = await p.org.addStaff(f.owner, {
+    userId: 'star',
+    name: 'S',
+    email: 'star@example.com',
+    role: 'cashier',
+    outlets: [o1.id],
+    grants: ['*'],
+  });
+  assert.deepEqual(star.data.grants, ['*']);
+});
+
+test('SECURITY: order customerId must be a real customer in the tenant, attached with crm.write or as oneself', async () => {
+  const f = await seed();
+  const { p, staff, items, o1, w } = f;
+  const mine = await p.customers.upsert(staff.mkt1, { name: 'Mine', phone: '9000033333' });
+  const theirs = await p.customers.upsert(staff.mkt1, { name: 'Theirs', phone: '9000044444' });
+  const t2owner = w.ctx('T2', 'owner');
+  const foreign = await p.customers.upsert(t2owner, { name: 'Elsewhere', phone: '9000055555' });
+  const body = (customerId) => ({ channel: 'take', customerId, items: [{ itemId: items.fries.id, qty: 1 }] });
+  await assert.rejects(p.orders.create(staff.cash2, o1.id, body(mine.id)), /Missing permission crm.write/);
+  await assert.rejects(p.orders.create(staff.cash1, o1.id, body('CUS-NOSUCHONE')), /not found/);
+  await assert.rejects(p.orders.create(staff.cash1, o1.id, body(foreign.id)), /not found/);
+  assert.equal((await p.orders.create(staff.cash1, o1.id, body(mine.id))).data.customerId, mine.id);
+  const guest = (id) =>
+    makeCtx({
+      tenantId: 'T1',
+      now: w.now,
+      actor: {
+        id,
+        role: 'customer',
+        kind: 'customer',
+        outlets: [o1.id],
+        perms: new Set(['orders.create', 'orders.update']),
+      },
+    });
+  await assert.rejects(p.orders.create(guest(mine.id), o1.id, body(theirs.id)), /for yourself/);
+  assert.equal((await p.orders.create(guest(mine.id), o1.id, { ...body(undefined) })).data.customerId, mine.id);
+  assert.equal((await p.orders.create(guest('anon-guest'), o1.id, body(undefined))).data.customerId, null);
+  // coupons and redemptions cannot be driven for somebody else's customer id
+  const order = await p.orders.create(staff.cash1, o1.id, body(mine.id));
+  await assert.rejects(p.loyalty.redeem(staff.cash1, order.id, theirs.id, 10), /another customer/);
+  await assert.rejects(p.loyalty.redeem(guest(theirs.id), order.id, mine.id, 10), /Not your order/);
+});
+
+test('SECURITY: loyalty points and wallet balance cannot be double-spent', async () => {
+  const f = await seed();
+  const { p, staff, items, o1, owner } = f;
+  const c = await p.customers.upsert(staff.mkt1, { name: 'Dbl', phone: '9811100000' });
+  const credit = p.repo.tx(owner);
+  credit.ledger('loyalty', { subject: c.id, qty: 100 });
+  credit.ledger('wallet', { subject: c.id, amount: 5000 });
+  await credit.commit();
+  const mk = () =>
+    p.orders.create(staff.cash1, o1.id, {
+      channel: 'take',
+      customerId: c.id,
+      items: [{ itemId: items.burger.id, qty: 1 }],
+    });
+  const [a, b] = [await mk(), await mk()];
+  const settled = await Promise.allSettled([
+    p.loyalty.redeem(staff.cash1, a.id, c.id, 100),
+    p.loyalty.redeem(staff.cash1, b.id, c.id, 100),
+  ]);
+  assert.equal(settled.filter((r) => r.status === 'fulfilled').length, 1, 'only one redemption succeeds');
+  assert.equal((await p.repo.ledgerBalance(owner, 'loyalty', c.id)).qty, 0);
+  const wallet = await Promise.allSettled([
+    p.loyalty.redeemWallet(staff.cash1, a.id, c.id, 5000),
+    p.loyalty.redeemWallet(staff.cash1, b.id, c.id, 5000),
+  ]);
+  assert.equal(wallet.filter((r) => r.status === 'fulfilled').length, 1);
+  assert.equal((await p.repo.ledgerBalance(owner, 'wallet', c.id)).amount, 0);
+  const discounts = async (o) => (await p.repo.require(owner, 'order', o.id)).data.discounts.length;
+  assert.equal((await discounts(a)) + (await discounts(b)), 2, 'one loyalty + one wallet discount in total');
+
+  // the guard itself: a debit beyond the balance rolls the whole transaction back, whatever the callers checked
+  const tx = p.repo.tx(owner);
+  tx.ledgerDebit('wallet', { subject: c.id, amount: -1 });
+  tx.ledger('wallet', { subject: c.id, amount: 999, ref: 'must-not-land' });
+  await assert.rejects(tx.commit(), /concurrently|conflict/i);
+  assert.equal((await p.repo.ledgerBalance(owner, 'wallet', c.id)).amount, 0);
+});
+
+test('SECURITY: the discount approval threshold applies to the cumulative order discount', async () => {
+  const f = await seed();
+  const { p, staff, items, o1 } = f;
+  const order = await p.orders.create(staff.cash1, o1.id, {
+    channel: 'take',
+    items: [{ itemId: items.burger.id, qty: 2 }],
+  });
+  const d = { kind: 'pct', value: 600, reason: 'regular guest' };
+  assert.deepEqual(await p.orders.applyDiscount(staff.cash1, order.id, d), { applied: true });
+  const second = await p.orders.applyDiscount(staff.cash1, order.id, d);
+  assert.equal(second.applied, false, '6% + 6% is over the 10% limit');
+  assert.ok(second.approvalId);
+  assert.equal((await p.repo.require(f.owner, 'order', order.id)).data.discounts.length, 1);
+  // flat amounts count too
+  const o2 = await p.orders.create(staff.cash1, o1.id, {
+    channel: 'take',
+    items: [{ itemId: items.burger.id, qty: 1 }],
+  });
+  assert.equal(
+    (await p.orders.applyDiscount(staff.cash1, o2.id, { kind: 'amount', value: 1000, reason: 'oops' })).applied,
+    true,
+  );
+  assert.equal(
+    (await p.orders.applyDiscount(staff.cash1, o2.id, { kind: 'amount', value: 1000, reason: 'oops' })).applied,
+    false,
+  );
+});
+
+test('SECURITY: the price-band guard covers saveItem and setOverride; only system contexts are exempt', async () => {
+  const f = await seed();
+  const { p, w, owner, items, o1 } = f;
+  const at = new Date(w.now()).toISOString();
+  await p.db.run(
+    "INSERT INTO tenants (id, name, slug, plan, created_at, updated_at, state_since) VALUES ('T1','OG Box','t1','growth',?,?,?)",
+    [at, at, at],
+  );
+  w.tick(11_000);
+  await p.control.update(
+    'T1',
+    { policies: { priceBandBps: { mode: 'enforce', value: 1000 } } },
+    { actor: 'tester', reason: 'test' },
+  );
+  w.tick(11_000);
+  const burger = items.burger.data;
+  const save = (price) => p.catalog.saveItem(owner, { ...burger, price }, items.burger.id);
+  await assert.rejects(save(29_900), /price band/);
+  await assert.rejects(p.catalog.setOverride(owner, o1.id, items.burger.id, { price: 29_900 }), /price band/);
+  await assert.rejects(p.catalog.setPrice(owner, items.burger.id, 29_900), /price band/);
+  const fakeAyini = makeCtx({ tenantId: 'T1', now: w.now, actor: { id: 'ayini-x', role: 'owner', outlets: '*' } });
+  await assert.rejects(
+    p.catalog.setPrice(fakeAyini, items.burger.id, 29_900),
+    /price band/,
+    'an id prefix is not trust',
+  );
+  assert.equal((await save(20_900)).data.price, 20_900);
+  await p.catalog.setOverride(owner, o1.id, items.burger.id, { price: 21_000 });
+  const system = makeCtx({
+    tenantId: 'T1',
+    now: w.now,
+    actor: { id: 'ayini-x', role: 'owner', outlets: '*', kind: 'system' },
+  });
+  await p.catalog.setPrice(system, items.burger.id, 29_900);
+});
+
+test('SECURITY: structured security events and signed client-IP headers', async () => {
+  const events = [];
+  const f = await seed('T1', { onSecurity: (l) => events.push(l) });
+  const secret = 'ip-secret-for-tests';
+  const call = apiCaller(
+    createApi(f.p, { onSecurity: (l) => events.push(l), trustedIpSecret: secret, anonPerMinute: 100 }),
+  );
+  const plain = apiCaller(createApi(f.p, { onSecurity: (l) => events.push(l), anonPerMinute: 100 }));
+  const ip = '203.0.113.9';
+  const signed = {
+    'cf-connecting-ip': '198.51.100.1',
+    'x-og-client-ip': ip,
+    'x-og-client-ip-sig': await hmacHex(secret, ip),
+  };
+  const bad = (await call('GET', '/v1/me', null, 'tenant.sess.123.sig', signed)).status;
+  assert.equal(bad, 401);
+  const last = () => events.at(-1);
+  assert.deepEqual([last().type, last().event, last().ip], ['security', 'auth.unauthorized', ip]);
+  await call('GET', '/v1/me', null, 'x.y.1.z', { ...signed, 'x-og-client-ip-sig': await hmacHex('wrong', ip) });
+  assert.equal(last().ip, '198.51.100.1', 'a bad signature falls back to cf-connecting-ip');
+  await plain('GET', '/v1/me', null, 'x.y.1.z', signed);
+  assert.equal(last().ip, '198.51.100.1', 'without TRUSTED_IP_SECRET the header is ignored');
+
+  const stranger = idToken('stranger@example.com');
+  const res = await call('POST', '/v1/auth/session', { tenantId: 'T1', idToken: stranger }, null, signed);
+  assert.equal(res.status, 403);
+  const failed = events.find((e) => e.event === 'login.failed');
+  assert.deepEqual([failed.reason, failed.tenantId, failed.ip], ['no_active_staff', 'T1', ip]);
+  const text = JSON.stringify(events);
+  assert.doesNotMatch(text, new RegExp(stranger.slice(0, 20)), 'tokens never reach the log');
+
+  assert.equal(await clientIp(new Request('https://x.test', { headers: signed })), '198.51.100.1');
+  assert.equal(await clientIp(new Request('https://x.test', { headers: signed }), secret), ip);
+  assert.equal(await clientIp(new Request('https://x.test')), 'unknown');
 });
 
 test('rate limiter: fixed windows, per-bucket isolation, purge', async () => {

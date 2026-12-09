@@ -4,6 +4,7 @@ import { ingestRollups } from './ingest.js';
 import { narrate } from './anomaly.js';
 import { PLANS } from './tenants.js';
 import { ROLES, can } from './access.js';
+import { clientIp, securityEvent } from '../kernel/security.js';
 
 const HEADERS = {
   'content-type': 'application/json; charset=utf-8',
@@ -29,7 +30,7 @@ const pct = (b) => (b === null || b === undefined ? '' : (b / 100).toFixed(2));
  * Ayini console API (`/v1/console/*`). Completely separate from the tenant API: it has its own principal, never builds a
  * tenant request context, and every response is `no-store`. Read endpoints serve rollups; changes are audited.
  * @param {any} p platform
- * @param {{ allowedOrigins?: string[], ingestKey?: string, logger?: (l: any) => void }} [cfg]
+ * @param {{ allowedOrigins?: string[], ingestKey?: string, logger?: (l: any) => void, onSecurity?: (l: any) => void, trustedIpSecret?: string }} [cfg]
  */
 export function createConsoleApi(p, cfg = {}) {
   const origins = new Set(cfg.allowedOrigins ?? []);
@@ -120,13 +121,13 @@ export function createConsoleApi(p, cfg = {}) {
       method: 'POST',
       re: /^\/users$/,
       perm: 'users',
-      h: async (c) => (await confirm(c, c.body), users.create(c.body?.user, c.session.actor)),
+      h: async (c) => (await confirm(c, c.body), users.create(c.body?.user, c.session)),
     },
     {
       method: 'POST',
       re: new RegExp(`^/users/(?<id>${ID})$`),
       perm: 'users',
-      h: async (c) => (await confirm(c, c.body), users.update(c.m.id, c.body?.user, c.session.actor)),
+      h: async (c) => (await confirm(c, c.body), users.update(c.m.id, c.body?.user, c.session)),
     },
     {
       method: 'POST',
@@ -462,12 +463,13 @@ export function createConsoleApi(p, cfg = {}) {
     const started = Date.now();
     const requestId = newId('CRQ');
     const path = url.pathname.replace(/^\/v1\/console/, '');
+    let ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
     try {
       const route = routes.find((r) => r.method === req.method && r.re.test(path));
       if (!route) throw notFound('Route');
       if (!auth.enabled && !(route.max && cfg.ingestKey))
         throw new AppError('service_unavailable', 503, 'The Ayini console is not configured');
-      const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
+      ip = await clientIp(req, cfg.trustedIpSecret);
       const ctx = {
         req,
         ip,
@@ -502,6 +504,14 @@ export function createConsoleApi(p, cfg = {}) {
     } catch (e) {
       const err = toAppError(e);
       cfg.logger?.({ requestId, path, status: err.status, code: err.code, ms: Date.now() - started });
+      if (err.status === 401 || err.status === 403)
+        securityEvent(cfg.onSecurity, err.status === 401 ? 'console.unauthorized' : 'console.forbidden', {
+          ip,
+          requestId,
+          path,
+          status: err.status,
+          reason: err.message,
+        });
       const extra = err.status === 429 ? { 'retry-after': String(err.details?.retryAfterSec ?? 60) } : {};
       return finish(
         new Response(JSON.stringify(err.toJSON()), { status: err.status, headers: { ...HEADERS, ...extra } }),

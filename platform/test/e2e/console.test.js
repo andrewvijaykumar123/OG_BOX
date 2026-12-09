@@ -134,6 +134,7 @@ test('MFA: password alone is not enough when a TOTP secret is configured', async
     403,
     'step-up needs the code too',
   );
+  f.w.tick(30_000);
   const code = await totp(totpSecret, f.w.now());
   assert.equal(
     (
@@ -241,7 +242,7 @@ test('onboarding creates tenant, brand, branches and an owner invite; suspending
   );
   assert.equal(back.json.status, 'active');
   f.w.tick(11_000);
-  assert.ok(await f.p.auth.authenticate(s.token));
+  assert.ok(await f.p.auth.authenticate(s.token, { allowPending: true }));
   // other tenants are unaffected throughout
   assert.ok(await f.p.auth.login('ogbox', idToken('mgr1@example.com'), { deviceId: 'd3' }).catch((e) => e.message));
   const audit = (await f.call('GET', '/audit', null, token)).json.entries.map((e) => e.action);
@@ -260,6 +261,7 @@ test('demo portfolio: 4 brands, 15 branches, alerts for planted incidents, expor
     piiHashKey: 'h',
     sessionSecret: 's',
     consoleAdmin: admin,
+    consoleOwnerMfa: false,
   });
   const r = await seedDemo(p, { days: 120 });
   assert.equal(r.brands, 4);

@@ -390,9 +390,11 @@
         </div>
         <div class="field"><label for="coNote">Note for the kitchen (optional)</label><textarea id="coNote" rows="2" maxlength="140" placeholder="Less spicy, no onion..."></textarea></div>
         <div class="field"><label>Payment</label><div class="seg" id="paySeg"><button type="button" data-v="upi" class="${payMethod === 'upi' ? 'on' : ''}">📲 Pay by UPI</button><button type="button" data-v="counter" id="payCounter" class="${payMethod === 'counter' ? 'on' : ''}">${service === 'deliver' ? '💵 Cash on delivery' : '💵 Pay at counter'}</button></div></div>
+        <div class="field" id="fCoupon"><label for="coCoupon">Coupon code (optional)</label><div class="cp-row"><input id="coCoupon" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter code" value="${esc(cpn.code)}"><button type="button" class="btn ghost sm" id="cpApply">Apply</button></div><div class="msg" id="cpMsg" role="status" aria-live="polite"></div><div class="cp-chips" id="cpChips"></div></div>
       </form>`;
     foot.innerHTML = `<div class="fee-row" id="feeRow" hidden></div><div class="sum"><span>To pay</span><strong id="toPay">${fmt(cartTotal())}</strong></div><button class="btn primary" style="width:100%" id="placeOrder">Place order</button>`;
     if (service === 'deliver') enterDelivery(); else updatePlaceBtn();
+    showCoupon(); updatePay(); loadChips();
   }
 
   // Cart <-> checkout is a content swap inside the drawer: the new step staggers in.
@@ -414,8 +416,12 @@
     else if (t.closest('#paySeg button')) {
       payMethod = t.closest('button').dataset.v; store.set('pay', payMethod);
       $$('#paySeg button').forEach((b) => b.classList.toggle('on', b.dataset.v === payMethod));
-    } else if (t.closest('#placeOrder')) placeOrder();
+    } else if (t.closest('#cpApply')) applyCode($('#coCoupon').value);
+    else if (t.closest('[data-cp]')) applyCode(t.closest('[data-cp]').dataset.cp);
+    else if (t.closest('#placeOrder')) placeOrder();
   });
+  $('#cartDrawer').addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.id === 'coCoupon') { e.preventDefault(); applyCode(e.target.value); } });
+  $('#cartDrawer').addEventListener('input', (e) => { if (e.target.id === 'coPhone') syncCoupon(); });
 
   /* ---------- Delivery: location, 5 km check and map pin ---------- */
   const DEL_MSG = "We don't offer online delivery right now, but we're working to fulfil your request soon.";
@@ -423,13 +429,64 @@
   const deliveryQuote = () => (service === 'deliver' && geo && LH.inRange(geo.lat, geo.lng) ? LH.deliveryFee(LH.fromShopKm(geo.lat, geo.lng)) : null);
   const feeText = (fee) => (fee ? fmt(fee) : 'Free');
 
+  /* ---------- Coupon: the relay Worker checks the code and enforces it again when the order is placed; this only shows the result ---------- */
+  const cpn = { code: '', res: null, key: '', msg: '', chips: [], chipsAt: 0 };
+  let retryId = '', retrySig = '', cpTimer = 0, cpSeq = 0;
+  const phoneNow = () => ($('#coPhone') ? $('#coPhone').value.replace(/[^\d+]/g, '') : '');
+  const cpKey = () => JSON.stringify([cpn.code, cart, service, phoneNow(), service === 'deliver' && geo ? [geo.lat, geo.lng] : 0]);
+  const couponDisc = () => (cpn.res && cpn.key === cpKey() ? cpn.res.disc : 0);
+  function showCoupon() {
+    const m = $('#cpMsg');
+    if (!m) return;
+    m.textContent = cpn.msg;
+    m.classList.toggle('ok', !!couponDisc());
+    $('#fCoupon').classList.toggle('err', !!cpn.msg && !cpn.res && !/^Checking/.test(cpn.msg));
+    const chips = $('#cpChips');
+    if (chips) chips.innerHTML = cpn.chips.filter((c) => c.code !== cpn.code).map((c) => `<button type="button" class="cp-chip" data-cp="${esc(c.code)}"><b>${esc(c.code)}</b> <span>${esc(c.lbl)}</span></button>`).join('');
+  }
+  async function checkCoupon() {
+    const key = cpKey(), seq = ++cpSeq;
+    if (!cpn.code) { cpn.res = null; cpn.msg = ''; cpn.key = key; showCoupon(); updatePay(); return; }
+    cpn.msg = 'Checking your coupon...'; showCoupon();
+    const r = await LH.couponCheck({ cp: cpn.code, it: Object.entries(cart), svc: service, p: phoneNow(), ...(geo ? { lat: geo.lat, lng: geo.lng } : {}) });
+    if (seq !== cpSeq) return;
+    cpn.key = key;
+    cpn.res = r.ok ? { disc: r.disc, lbl: r.lbl } : null;
+    cpn.msg = r.ok ? `${cpn.code} applied. You save ${fmt(r.disc)}.` : (r.reason || 'This coupon cannot be used');
+    showCoupon(); updatePay();
+  }
+  // A changed cart, service, location or phone number needs a fresh answer (the rules depend on them).
+  function syncCoupon() {
+    if (!cpn.code || !$('#coCoupon') || cpn.key === cpKey()) return;
+    clearTimeout(cpTimer);
+    cpTimer = setTimeout(() => { checkCoupon().catch(() => {}); }, 500);
+  }
+  function loadChips() {
+    if (Date.now() - cpn.chipsAt < 60000) return;
+    cpn.chipsAt = Date.now();
+    LH.listPublicCoupons().then((list) => { cpn.chips = list; showCoupon(); });
+  }
+  function applyCode(code) {
+    cpn.code = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
+    const input = $('#coCoupon');
+    if (input) input.value = cpn.code;
+    cpn.res = null; cpn.key = '';
+    if (cpn.code && cpn.code.length < 4) { cpn.msg = 'Coupon codes have at least 4 letters or digits'; showCoupon(); updatePay(); return; }
+    checkCoupon().catch(() => {});
+  }
+
   function updatePay() {
     const pay = $('#toPay');
     if (!pay) return;
     const fee = deliveryQuote();
-    pay.textContent = fmt(cartTotal() + (fee || 0));
+    const disc = couponDisc();
+    pay.textContent = fmt(cartTotal() + (fee || 0) - disc);
     const row = $('#feeRow');
-    if (row) { row.hidden = fee === null; row.innerHTML = fee === null ? '' : `<span>Items ${fmt(cartTotal())}</span><span>Delivery <b>${feeText(fee)}</b></span>`; }
+    if (row) {
+      row.hidden = fee === null && !disc;
+      row.innerHTML = `${fee === null ? '' : `<div class="fr"><span>Items ${fmt(cartTotal())}</span><span>Delivery <b>${feeText(fee)}</b></span></div>`}${disc ? `<div class="fr"><span>Coupon ${esc(cpn.code)}</span><span><b>−${fmt(disc)}</b></span></div>` : ''}`;
+    }
+    syncCoupon();
   }
 
   function updatePlaceBtn() {
@@ -635,13 +692,29 @@
     btn.disabled = true;
     btn.dataset.busy = '1';
     btn.textContent = 'Sending securely...';
+    const fail = (msg) => { toast(msg, 'bad'); delete btn.dataset.busy; btn.disabled = false; updatePlaceBtn(); };
+    // A typed coupon must be confirmed first, so the price never changes after the customer taps Place order.
+    const typed = LH.clean(($('#coCoupon') || {}).value, 16).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (typed !== cpn.code) { applyCode(typed); fail('Check your coupon, then place the order.'); return; }
+    if (cpn.code) {
+      if (cpn.key !== cpKey()) { clearTimeout(cpTimer); await checkCoupon().catch(() => {}); }
+      if (!couponDisc()) { fail(cpn.msg && !/^Checking/.test(cpn.msg) ? cpn.msg : 'That coupon cannot be used. Clear it to place the order.'); return; }
+    }
     const draft = {
       n: name, p: phone, em, nt: $('#coNote').value, pay: payMethod, svc: service, tbl: service === 'dine' ? $('#coTable').value : '',
       it: Object.entries(cart),
-      ...(service === 'deliver' ? { addr, lat: geo.lat, lng: geo.lng } : {})
+      ...(service === 'deliver' ? { addr, lat: geo.lat, lng: geo.lng } : {}),
+      // The same id is reused if the request is repeated, so a dropped connection cannot use the coupon twice.
+      ...(cpn.code ? { cp: cpn.code, id: retryId || (retryId = LH.newOrderId()) } : {})
     };
+    if (cpn.code && retrySig !== JSON.stringify([cpKey(), name, phone, em, addr, payMethod, $('#coNote').value, $('#coTable') ? $('#coTable').value : ''])) {
+      retrySig = JSON.stringify([cpKey(), name, phone, em, addr, payMethod, $('#coNote').value, $('#coTable') ? $('#coTable').value : '']);
+      draft.id = retryId = LH.newOrderId();
+    }
     try {
       const order = await LH.publishOrder(draft);
+      retryId = '';
+      cpn.code = ''; cpn.res = null; cpn.key = ''; cpn.msg = '';
       lastPlaced = Date.now();
       store.set('lastPlaced', lastPlaced);
       store.set('profile', { n: name, p: phone, em, addr: service === 'deliver' ? addr : (store.get('profile', {}).addr || '') });
@@ -653,7 +726,8 @@
       renderCartUI();
       showSuccess(orders[0]);
     } catch (err) {
-      toast('Could not place the order. Please try again.', 'bad');
+      if (err && err.coupon) { retryId = ''; cpn.res = null; cpn.msg = err.reason || 'That coupon cannot be used'; showCoupon(); updatePay(); }
+      toast(err && err.coupon ? (err.reason || 'That coupon cannot be used.') : 'Could not place the order. Please try again.', 'bad');
       delete btn.dataset.busy;
       btn.disabled = false;
       updatePlaceBtn();
@@ -714,6 +788,7 @@
       : `Your order ID is <span class="oid">${esc(o.id)}</span>. Keep this page open to see live status.${o.svc === 'deliver' ? ' When your order is out for delivery you can follow it live on the map.' : ''}`;
     openModal(`<div class="lhm-seal" aria-hidden="true"><svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7.5 7.5L37 20"/></svg></div><h2 id="modalTitle">${title}</h2>
       <p style="color:var(--muted)">${lead}</p>
+      ${o.disc ? `<div class="verify ok">🏷️ Coupon ${esc(o.cp)} saved you ${fmt(o.disc)}. You pay ${fmt(o.total)}.</div>` : ''}
       ${cancelBox(o, true)}
       ${otpBox(o)}
       ${pay}
@@ -883,7 +958,7 @@
       return `<article class="order-card" data-id="${esc(o.id)}">
         <div class="head"><span class="oid">${esc(o.id)}</span><span class="badge" style="background:${st.color}">${esc(LH.statusLabel(o, o.status, o.reason))}</span></div>
         <div class="items-list">${o.it.map(([id, q]) => `${q} × ${esc(ITEMS.get(id)?.name || id)}`).join(', ')}</div>
-        <strong>${fmt(o.total)}</strong> <span style="color:var(--muted);font-size:.8rem">· ${where} · ${new Date(o.ts).toLocaleString([], { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })}</span>
+        <strong>${fmt(o.total)}</strong> <span style="color:var(--muted);font-size:.8rem">· ${where}${o.disc ? ` · coupon ${esc(o.cp)} −${fmt(o.disc)}` : ''} · ${new Date(o.ts).toLocaleString([], { hour: '2-digit', minute: '2-digit', day: 'numeric', month: 'short' })}</span>
         ${o.svc === 'deliver' ? `<div class="verify">📍 ${esc(o.addr)}</div>` : ''}
         ${tracker}${eta}${otpBox(o)}${pay}${cancelBox(o)}
         ${o.svc === 'deliver' && !['rejected', 'completed'].includes(o.status) ? `<button class="btn ${o.status === 'out' ? 'primary' : 'ghost'}" style="margin-top:10px;width:100%" data-track="${esc(o.id)}">🗺️ Track on map</button>` : ''}

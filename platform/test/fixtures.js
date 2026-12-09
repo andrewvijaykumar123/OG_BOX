@@ -4,6 +4,7 @@ import { SandboxWhatsApp } from '../src/engage/notifications.js';
 import { MemoryPrinter } from '../src/ops/print.js';
 import { gstinCheckChar } from '../src/tax/gst.js';
 import { world } from './helpers.js';
+import { makeCtx } from '../src/iam/rbac.js';
 
 export const gstin = (state, pan = 'AAPFU0939F') => {
   const first14 = `${state}${pan}1Z`.slice(0, 14);
@@ -23,6 +24,8 @@ export async function seed(tenantId = 'T1', opts = {}) {
     db: w.db,
     now: w.now,
     consoleAdmin: opts.consoleAdmin,
+    consoleOwnerMfa: opts.consoleOwnerMfa ?? false,
+    onSecurity: opts.onSecurity,
     qrSecret: 'qr-secret-test',
     publicBase: 'https://ogbox.pages.dev',
     piiKey,
@@ -76,10 +79,10 @@ export async function seed(tenantId = 'T1', opts = {}) {
   const staff = {};
   const add = async (key, role, outlets, extra = {}) => {
     await p.org.addStaff(owner, { userId: key, name: key, email: `${key}@example.com`, role, outlets, ...extra });
-    staff[key] = w.ctx(tenantId, role, outlets, key);
+    staff[key] = makeCtx({ tenantId, now: w.now, grants: extra.grants, actor: { id: key, role, outlets } });
   };
   await add('mgr1', 'manager', [o1.id]);
-  await add('cash1', 'cashier', [o1.id]);
+  await add('cash1', 'cashier', [o1.id], { grants: ['crm.write'] }); // POS cashiers tag customers on orders
   await add('cash2', 'cashier', [o1.id]);
   await add('cap1', 'captain', [o1.id]);
   await add('kit1', 'kitchen', [o1.id]);

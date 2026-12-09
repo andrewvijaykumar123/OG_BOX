@@ -522,6 +522,7 @@
       const t = counterTotals(total, o.disc, gr, !!o.gx);
       const tn = Math.floor(Number(o.tn));
       Object.assign(out, { src: 'counter', bn: clean(o.bn, 20), pm, pay: pm === 'upi' ? 'upi' : 'counter', disc: t.disc, total: t.total });
+      if (/^[A-Z0-9]{4,16}$/.test(String(o.cp))) out.cp = o.cp;
       if (gr) Object.assign(out, { gr, gx: !!o.gx, gs: clean(o.gs, 15).toUpperCase() });
       if (pm === 'cash' && tn >= t.total && tn <= 1000000) out.tn = tn;
       return out;
@@ -534,6 +535,10 @@
       out.total += out.fee;
       if (validOtp(o.otp)) out.otp = o.otp;
     }
+    // Coupon discount, written only by the relay Worker (or the counter's claimed coupon); the rules refuse these fields on customer orders.
+    const cpn = String(o.cp || '').toUpperCase();
+    const dsc = Math.floor(Number(o.disc)) || 0;
+    if (/^[A-Z0-9]{4,16}$/.test(cpn) && dsc > 0) { out.cp = cpn; out.disc = Math.min(dsc, out.total - 1); out.total -= out.disc; }
     return out;
   }
 
@@ -742,10 +747,10 @@
   }
 
   const toDoc = (o) => ({ id: o.id, n: o.n, p: o.p, ...(o.em ? { em: o.em } : {}), nt: o.nt, it: o.it.map(([id, q]) => `${id}:${q}`), total: o.total, pay: o.pay, svc: o.svc, tbl: o.tbl, ...(o.svc === 'deliver' ? { addr: o.addr, lat: o.lat, lng: o.lng, fee: o.fee, ...(o.otp ? { otp: o.otp } : {}) } : {}),
-    ...(o.src === 'counter' ? { src: 'counter', bn: o.bn, pm: o.pm, disc: o.disc, ...(o.gr ? { gr: o.gr, gx: o.gx, gs: o.gs } : {}), ...(o.tn ? { tn: o.tn } : {}) } : {}) });
+    ...(o.src === 'counter' ? { src: 'counter', bn: o.bn, pm: o.pm, disc: o.disc, ...(o.cp ? { cp: o.cp } : {}), ...(o.gr ? { gr: o.gr, gx: o.gx, gs: o.gs } : {}), ...(o.tn ? { tn: o.tn } : {}) } : {}) });
   const fromDoc = (d) => validateOrder({
     id: d.id, ts: d.at && d.at.toMillis ? d.at.toMillis() : now(), n: d.n, p: d.p, em: d.em, nt: d.nt, pay: d.pay, svc: d.svc, tbl: d.tbl,
-    addr: d.addr, lat: d.lat, lng: d.lng, otp: d.otp, src: d.src, bn: d.bn, pm: d.pm, disc: d.disc, gr: d.gr, gx: d.gx, gs: d.gs, tn: d.tn,
+    addr: d.addr, lat: d.lat, lng: d.lng, otp: d.otp, src: d.src, bn: d.bn, pm: d.pm, disc: d.disc, gr: d.gr, gx: d.gx, gs: d.gs, tn: d.tn, cp: d.cp,
     it: (Array.isArray(d.it) ? d.it : []).map((s) => { const i = String(s).lastIndexOf(':'); return [String(s).slice(0, i), Number(String(s).slice(i + 1))]; })
   });
 
@@ -906,16 +911,29 @@
     const admin = await adminUser();
     if (!admin) throw new Error('Console is locked');
     if (!validateOrder({ ...draft, src: 'counter', id: 'OG-CHECK2' })) throw new Error('Invalid order');
-    const bn = await claimBill(admin);
-    const order = validateOrder({ ...draft, src: 'counter', bn, id: newOrderId(), ts: now() });
-    const FB = window.LH_FB;
-    const { db } = firebase();
-    const ts = now();
-    const batch = FB.writeBatch(db);
-    batch.set(FB.doc(db, 'orders', order.id), { ...toDoc(order), uid: admin.uid, at: FB.serverTimestamp() });
-    batch.set(FB.doc(db, 'status', order.id), { s: 'accepted', r: '', ts, u: ts, v: true, pts: ts });
-    await write(batch.commit());
-    return order;
+    const id = newOrderId();
+    let d = draft;
+    // A coupon is reserved by the relay first (it enforces limits atomically); the reservation is given back if the bill cannot be written.
+    if (draft.cp) {
+      const r = await couponClaim({ cp: String(draft.cp).toUpperCase(), id, it: draft.it, svc: draft.svc, p: draft.p });
+      if (!r.ok) throw new Error(r.reason || 'The coupon could not be applied');
+      d = { ...draft, cp: r.cp, disc: r.disc };
+    }
+    try {
+      const bn = await claimBill(admin);
+      const order = validateOrder({ ...d, src: 'counter', bn, id, ts: now() });
+      const FB = window.LH_FB;
+      const { db } = firebase();
+      const ts = now();
+      const batch = FB.writeBatch(db);
+      batch.set(FB.doc(db, 'orders', order.id), { ...toDoc(order), uid: admin.uid, at: FB.serverTimestamp() });
+      batch.set(FB.doc(db, 'status', order.id), { s: 'accepted', r: '', ts, u: ts, v: true, pts: ts });
+      await write(batch.commit());
+      return order;
+    } catch (e) {
+      if (d.cp) couponRelease(id);
+      throw e;
+    }
   }
 
   /* Business details printed on bills and the GST set-up, shared by every console device (config/biz is public like the other config docs). */
@@ -1062,6 +1080,8 @@
       const how = f.s === 'completed' && (f.how === 'otp' || f.how === 'manual') ? { how: f.how } : {};
       const saved = await write(FB.setDoc(FB.doc(db, 'status', f.id), { s: f.s, r: clean(f.r, 80), ts, u: ts, ...how, ...wipe }, { merge: true }));
       pushStatus('order', f.id, f.s, f.r);
+      // The status write may still be queued, so a refusal is retried once.
+      if (f.s === 'rejected') couponRelease(f.id).then((r) => { if (r.status === 403) setTimeout(() => couponRelease(f.id), 8000); }).catch(() => {});
       return saved;
     }
     if (f.k === 'loc') {
@@ -1643,6 +1663,85 @@
     window.addEventListener('pageshow', (e) => { if (e.persisted && Object.keys(streams).length) flush(); });
   }
 
+  /* ---------- Coupons: managed here by the owner, checked and redeemed by the relay Worker (see worker/coupons.js) ---------- */
+  const COUPON_RE = /^[A-Z0-9]{4,16}$/;
+  const COUPON_TYPES = { pct: 'Percent off', flat: 'Flat amount off', ship: 'Free delivery', bxgy: 'Buy X get Y free' };
+  const couponLabel = (c) => {
+    const nm = (s) => { const i = String(s || '').lastIndexOf(':'); const it = ITEMS.get(String(s).slice(0, i)); return [it ? it.name : 'item', Number(String(s).slice(i + 1)) || 1]; };
+    let t = '';
+    if (c.t === 'pct') t = `${c.v}% off${c.cap ? ` (up to ${fmt(c.cap)})` : ''}`;
+    else if (c.t === 'flat') t = `${fmt(c.v)} off`;
+    else if (c.t === 'ship') t = 'Free delivery';
+    else if (c.t === 'bxgy') { const [bn, bq] = nm(c.buy), [gn, gq] = nm(c.get); t = `Buy ${bq} ${bn}, get ${gq} ${gn} free`; }
+    return `${t}${c.min ? ` on orders of ${fmt(c.min)} or more` : ''}`;
+  };
+  function cleanCoupon(f) {
+    const code = String(f.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!COUPON_RE.test(code)) throw new Error('The code needs 4 to 16 letters or digits');
+    const t = Object.hasOwn(COUPON_TYPES, f.t) ? f.t : 'pct';
+    const int = (v, max) => Math.min(max, Math.max(0, Math.floor(Number(v)) || 0));
+    const c = { t, v: 0, cap: 0, min: int(f.min, 100000), buy: '', get: '', from: int(f.from, 4e12), to: int(f.to, 4e12), lim: int(f.lim, 1e6), pp: int(f.pp, 1000),
+      ch: t === 'ship' ? 'on' : ['on', 'ctr', 'both'].includes(f.ch) ? f.ch : 'both', svc: (Array.isArray(f.svc) ? f.svc : []).filter((s) => ['dine', 'take', 'deliver'].includes(s)),
+      first: f.first === true, pub: f.pub === true, on: f.on !== false };
+    if (t === 'pct') { c.v = int(f.v, 100); c.cap = int(f.cap, 100000); if (c.v < 1) throw new Error('Enter a percentage between 1 and 100'); }
+    if (t === 'flat') { c.v = int(f.v, 100000); if (c.v < 1) throw new Error('Enter the amount off in rupees'); }
+    if (t === 'bxgy') {
+      const part = (id, q) => (ITEMS.has(id) ? `${id}:${Math.min(25, Math.max(1, Math.floor(Number(q)) || 1))}` : '');
+      c.buy = part(f.buyId, f.buyQ); c.get = part(f.getId, f.getQ);
+      if (!c.buy || !c.get) throw new Error('Choose the item to buy and the free item');
+    }
+    if (t === 'ship') c.svc = ['deliver'];
+    if (c.from && c.to && c.to < c.from) throw new Error('The end date is before the start date');
+    c.lbl = clean(f.lbl, 120) || couponLabel(c);
+    return { code, c };
+  }
+  async function relayJson(path, body, asAdmin) {
+    const url = pushCfg().url;
+    if (!url) return { ok: false, reason: 'Not connected to the relay' };
+    try {
+      const user = asAdmin ? await adminUser() : await ensureUser();
+      if (!user) return { ok: false, reason: 'Not signed in' };
+      const res = await fetch(`${url}${path}`, { method: 'POST', headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const data = await res.json().catch(() => ({}));
+      return { ...data, ok: res.ok && data.ok !== false, status: res.status, reason: data.reason || data.error || (res.ok ? '' : `Could not reach the coupon service (${res.status})`) };
+    } catch (e) { return { ok: false, reason: 'No connection. Coupons need the internet.' }; }
+  }
+  const withDeadline = (p, ms = 15000) => Promise.race([p, new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('Timed out. Check the connection and try again.'), { code: 'deadline-exceeded' })), ms))]);
+  const denied = (e) => (e && e.code === 'permission-denied' ? new Error('Only the owner account can change coupons.') : e);
+  async function listCoupons() {
+    if (!(await adminUser())) throw new Error('Console is locked');
+    const FB = window.LH_FB;
+    const snap = await withDeadline(FB.getDocs(FB.collection(firebase().db, 'coupons')));
+    return snap.docs.map((d) => ({ ...d.data(), code: d.id })).sort((a, b) => (b.u || 0) - (a.u || 0));
+  }
+  async function saveCoupon(f) {
+    const admin = await adminUser();
+    if (!admin) throw new Error('Console is locked');
+    const { code, c } = cleanCoupon(f);
+    const FB = window.LH_FB;
+    const { db } = firebase();
+    const doc = { ...c, by: admin.uid, u: now() };
+    const batch = FB.writeBatch(db);
+    batch.set(FB.doc(db, 'coupons', code), doc, { merge: true });
+    const pub = FB.doc(db, 'couponsPublic', code);
+    if (c.pub && c.on && c.ch !== 'ctr') batch.set(pub, { lbl: c.lbl, to: c.to, from: c.from, min: c.min, on: true, ch: c.ch, u: doc.u });
+    else batch.delete(pub);
+    try { await withDeadline(batch.commit()); } catch (e) { throw denied(e); }
+    return { code, ...doc };
+  }
+  async function deleteCoupon(code) {
+    if (!(await adminUser())) throw new Error('Console is locked');
+    const FB = window.LH_FB;
+    const { db } = firebase();
+    const batch = FB.writeBatch(db);
+    batch.delete(FB.doc(db, 'coupons', code)); batch.delete(FB.doc(db, 'couponsPublic', code));
+    try { await withDeadline(batch.commit()); } catch (e) { throw denied(e); }
+  }
+  // Counter: what a code gives on this bill (nothing is reserved), then the reservation made while charging.
+  const couponCheck = (d) => relayJson('/coupon/check', { cp: d.cp, it: d.it, svc: d.svc, p: d.p, ch: 'ctr' }, true);
+  const couponClaim = (d) => relayJson('/coupon/claim', { cp: d.cp, id: d.id, it: d.it, svc: d.svc, p: d.p }, true);
+  const couponRelease = (id) => relayJson('/coupon/release', { id }, true);
+
   window.LH = {
     UPI, MENU, ITEMS, HIDDEN, GONE_CATS, menuAfter, STATUS, NEXT, nextFor, statusLabel, CANCEL, cancelLeft, cancelOrder, priceAt, unit, applyMenu, getMenuDoc: () => menuDoc, validMove, moveEvent,
     SHOP, DELIVERY_KM, FREE_KM, MID_KM, RATE_MID, RATE_FAR, deliveryFee, deliveryStats, distKm, fromShopKm, inRange, validPoint, etaMin,
@@ -1655,6 +1754,7 @@
     pushSupported, pushPermission, pushAllow, pushEnable, pushDisable, pushTest, pushCheck, pushLastSeen, pushWhy: () => relayWhy,
     publishOrder, publishCounterOrder, publishBiz, publishFeedback, publishEvent, publishParking, publishKids, publishAdmin, admin: adminAuth,
     PAY_MODES, counterTotals, fyOf, billNo, getBiz: () => biz,
+    COUPON_TYPES, couponLabel, cleanCoupon, listCoupons, saveCoupon, deleteCoupon, couponCheck, couponClaim, couponRelease,
     getCfg: () => cfg,
     getEvCfg: () => evCfg,
     getPerksCfg: () => perksCfg,

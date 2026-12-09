@@ -1,0 +1,4 @@
+#!/bin/sh
+# Last gate before code leaves the machine.
+command -v node >/dev/null 2>&1 || { echo "pre-push: node not found, secret scan skipped" >&2; exit 0; }
+node tests/security/secret-scan.mjs || { echo "pre-push: secret scan failed; push blocked" >&2; exit 1; }
