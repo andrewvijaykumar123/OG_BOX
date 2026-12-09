@@ -255,13 +255,19 @@
     LH.connect('events');
     LH.connect('tokens');
     setInterval(() => { if (!document.hidden) renderBoard(); }, 30000);
-    // A new order that nobody has accepted keeps chiming once a minute (for up to 30 minutes) so it is never missed.
+    // An online order that nobody has accepted or rejected sounds a high-pitched alert every 5 seconds (for up to 24 hours) so it is never missed.
+    let nagTick = 0;
     setInterval(() => {
-      const waiting = [...orders.values()].filter((o) => statusOf(o.id) === 'pending' && Date.now() - o.ts > 60000 && Date.now() - o.ts < 30 * 60000).length;
-      if (!waiting) return;
+      const waiting = [...orders.values()].filter((o) => o.src !== 'counter' && statusOf(o.id) === 'pending' && Date.now() - o.ts < 24 * 3600000).length;
+      if (!waiting) { nagTick = 0; return; }
+      const msg = `${waiting} order${waiting === 1 ? ' is' : 's are'} waiting to be accepted`;
       chime();
-      toast(`${waiting} order${waiting === 1 ? ' is' : 's are'} still waiting to be accepted`, 'bad');
-    }, 60000);
+      if (nagTick++ % 6 === 0) toast(msg, 'bad');
+      if (document.hidden) {
+        document.title = `(${waiting}) ${baseTitle}`;
+        if ('Notification' in window && Notification.permission === 'granted') { try { new Notification('OG Box', { body: msg, tag: 'pending-orders', renotify: true }); } catch (e) { /* ignore */ } }
+      }
+    }, 5000);
   }
 
   // Sold-out marks for products no longer on the menu are dropped, so the count matches what customers see.
@@ -396,16 +402,18 @@
 
   /* ---------- Alerts ---------- */
   let audio = null;
+  // High-pitched, piercing triple beep (2.4-3.1 kHz square wave) that carries over kitchen noise.
   function chime() {
     if (!soundOn) return;
     try {
       audio = audio || new (window.AudioContext || window.webkitAudioContext)();
-      [[880, 0], [1175, 0.16], [1568, 0.32]].forEach(([f, t]) => {
+      if (audio.state === 'suspended') audio.resume();
+      [[2400, 0], [3100, 0.14], [2400, 0.28], [3100, 0.42]].forEach(([f, t]) => {
         const o = audio.createOscillator(); const g = audio.createGain();
-        o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(audio.destination);
+        o.type = 'square'; o.frequency.value = f; o.connect(g); g.connect(audio.destination);
         const at = audio.currentTime + t;
-        g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.25, at + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.28);
-        o.start(at); o.stop(at + 0.3);
+        g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(0.3, at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, at + 0.12);
+        o.start(at); o.stop(at + 0.13);
       });
     } catch (e) { /* audio unavailable */ }
   }
