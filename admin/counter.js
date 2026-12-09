@@ -44,7 +44,7 @@
   </div>
   <aside class="ct-cart panel">
     <div class="seg" id="ctSvc"><button type="button" data-v="dine" class="on">Dine-in</button><button type="button" data-v="take">Takeaway</button></div>
-    <div class="ct-row" id="ctTblRow"><label>Table<input class="pr-in" id="ctTbl" maxlength="8" placeholder="No."></label></div>
+    <div class="ct-row" id="ctTblRow"><label>Table<select class="pr-in" id="ctTbl"><option value="">Select</option><optgroup label="Ground floor">${[1, 2, 3, 4, 5].map((n) => `<option value="G${n}">G${n}</option>`).join('')}</optgroup><optgroup label="First floor">${Array.from({ length: 15 }, (_, i) => `<option value="F${i + 1}">F${i + 1}</option>`).join('')}</optgroup></select></label></div>
     <div class="ct-lines" id="ctLines"></div>
     <details class="ct-more"><summary>Customer, note and discount</summary>
       <div class="ct-form">
@@ -209,7 +209,7 @@
   function park() {
     if (!lines().length) return;
     const parked = LH.store.get('parked', []).slice(0, 9);
-    parked.unshift({ label: `${S.svc === 'dine' ? (S.tbl ? `T${S.tbl}` : 'Dine-in') : 'Takeaway'} · ${LH.fmt(totals().total)}`, cart: { it: [...S.cart.entries()], svc: S.svc, tbl: S.tbl, n: S.n, p: S.p, em: S.em, nt: S.nt, disc: S.disc, pm: S.pm } });
+    parked.unshift({ label: `${S.svc === 'dine' ? (S.tbl || 'Dine-in') : 'Takeaway'} · ${LH.fmt(totals().total)}`, cart: { it: [...S.cart.entries()], svc: S.svc, tbl: S.tbl, n: S.n, p: S.p, em: S.em, nt: S.nt, disc: S.disc, pm: S.pm } });
     LH.store.set('parked', parked);
     resetCart(); renderForm(); renderGrid(); renderCart(); renderRecent();
     api.toast('Bill parked. Resume it below.', 'ok');
@@ -267,7 +267,7 @@
     const items = LH.MENU.flatMap((c) => c.items).slice(0, 3);
     if (!items.length) return null;
     const g = gstOf();
-    return LH.validateOrder({ id: 'OG-SAMPLE234', ts: Date.now(), src: 'counter', bn: 'OGC/2627/000001', pm: 'cash', tn: 500, tbl: '4', svc: 'dine', ...g, it: [[items[0].id, 2], [items[1].id, 1], [items[2].id, 3]] });
+    return LH.validateOrder({ id: 'OG-SAMPLE234', ts: Date.now(), src: 'counter', bn: 'OGC/2627/000001', pm: 'cash', tn: 500, tbl: 'G4', svc: 'dine', ...g, it: [[items[0].id, 2], [items[1].id, 1], [items[2].id, 3]] });
   }
   function renderPreview() {
     const el = $('#prPreview');

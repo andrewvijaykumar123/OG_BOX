@@ -19,6 +19,7 @@
 .ct-row label,.ct-form label,.ct-cash label,.pr-f{display:grid;gap:.25rem;font-size:.78rem;color:var(--muted);font-weight:700}
 .pr-in{width:100%;padding:.625rem .75rem;border-radius:var(--r-xs);border:1px solid var(--line);background:var(--card2);color:var(--text);font:inherit;outline:0}
 .pr-in:focus{border-color:var(--accent)}
+select.pr-in option,select.pr-in optgroup{background:var(--card2);color:var(--text)}
 .ct-lines{display:grid;gap:.375rem;max-height:18rem;overflow-y:auto}
 .ct-line{display:grid;grid-template-columns:1fr auto auto;gap:.5rem;align-items:center;font-size:.88rem}
 .ct-qty{display:inline-flex;align-items:center;gap:.25rem}

@@ -69,7 +69,7 @@ async function until(fn, ms = 8000, step = 60) {
     await p.fill('#coPhone', o.phone ?? '9876543210');
     await p.fill('#coEmail', o.em ?? '');
     await p.click(`#svcSeg [data-v="${o.svc || 'take'}"]`);
-    if (o.tbl) await p.fill('#coTable', /^\d+$/.test(o.tbl) ? `G${o.tbl}` : o.tbl);
+    if (o.tbl) await p.selectOption('#coTable', /^\d+$/.test(o.tbl) ? `G${o.tbl}` : o.tbl);
     if (o.svc === 'deliver') {
       await p.fill('#coAddr', o.addr ?? '12 Lake View Road, near the temple');
       await p.waitForSelector('#geoBox.ok, #geoBox.bad, #geoBox.warn', { timeout: 8000 });
