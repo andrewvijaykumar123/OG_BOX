@@ -13,9 +13,14 @@ export async function runMaintenance(p) {
     retention: 0,
     alerts: 0,
   };
-  const tenants = (await p.db.all("SELECT DISTINCT tenant_id FROM entities WHERE kind = 'outlet'")).map(
+  let tenants = (await p.db.all("SELECT id AS tenant_id FROM tenants WHERE status = 'active'")).map(
     (r) => r.tenant_id,
   );
+  if (!tenants.length) {
+    tenants = (await p.db.all("SELECT DISTINCT tenant_id FROM entities WHERE kind = 'outlet'")).map(
+      (r) => r.tenant_id,
+    );
+  }
   for (const tenantId of tenants) {
     const ctx = systemCtx(tenantId, p.now);
     const w = await p.webhooks.deliverDue(ctx);

@@ -14,7 +14,7 @@ migrations_dir = "migrations"
 
 # Outbox drain, webhook retries, hold expiry, retention (see src/worker/maintenance.js)
 [triggers]
-crons = ["* * * * *"]
+crons = ["*/15 * * * *"]
 
 [vars]
 FIREBASE_PROJECT_ID = "ogbox-d0c4d"
