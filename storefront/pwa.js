@@ -1,3 +1,62 @@
-if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+﻿if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
   window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {}); });
 }
+
+// Install suggestion: shown only when the app is not already installed on this device.
+(() => {
+  const APP = 'OG Box', KEY = 'og.pwa.store', SNOOZE = 7 * 864e5, ls = window.localStorage;
+  const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const snoozed = () => Date.now() - Number(ls.getItem(KEY + '.snooze') || 0) < SNOOZE;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
+  let deferred = null, bar = null;
+
+  const hide = (snooze) => { if (snooze) ls.setItem(KEY + '.snooze', Date.now()); if (bar) { bar.remove(); bar = null; } };
+
+  const show = (msg, action) => {
+    if (bar || standalone() || ls.getItem(KEY + '.installed') || snoozed()) return;
+    bar = document.createElement('div');
+    bar.setAttribute('role', 'dialog');
+    bar.setAttribute('aria-label', 'Install ' + APP);
+    bar.style.cssText = 'position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));max-width:440px;margin:0 auto;z-index:2147483000;display:flex;gap:10px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--card2,#1a1a28);color:var(--text,#fff);border:1px solid var(--accent,#ff6a3d);box-shadow:0 8px 28px rgba(0,0,0,.45);font:14px/1.35 system-ui,sans-serif';
+    const text = document.createElement('span');
+    text.style.flex = '1';
+    text.textContent = msg;
+    const btn = (label, primary, fn) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.style.cssText = 'border:0;border-radius:10px;padding:8px 12px;font:inherit;font-weight:600;cursor:pointer;' + (primary ? 'background:var(--accent,#ff6a3d);color:var(--on-gold,#1a0c08)' : 'background:transparent;color:inherit');
+      b.onclick = fn;
+      return b;
+    };
+    bar.append(text);
+    if (action) bar.append(btn('Install', true, action));
+    bar.append(btn(action ? 'Not now' : 'Got it', false, () => hide(true)));
+    document.body.append(bar);
+  };
+
+  const installed = async () => {
+    if (standalone() || ls.getItem(KEY + '.installed')) return true;
+    try { return !!(navigator.getInstalledRelatedApps && (await navigator.getInstalledRelatedApps()).length); } catch (e) { return false; }
+  };
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferred = e;
+    installed().then((done) => {
+      if (done) return;
+      show('Install ' + APP + ' on this device for faster access.', async () => {
+        const p = deferred; deferred = null; hide(false);
+        if (!p) return;
+        p.prompt();
+        const { outcome } = await p.userChoice;
+        if (outcome === 'dismissed') ls.setItem(KEY + '.snooze', Date.now());
+      });
+    });
+  });
+
+  window.addEventListener('appinstalled', () => { ls.setItem(KEY + '.installed', '1'); hide(false); });
+
+  // iOS Safari has no install prompt, so explain the manual steps instead.
+  if (ios) window.addEventListener('load', () => setTimeout(() => show('Install ' + APP + ': tap Share, then "Add to Home Screen".'), 3000));
+})();
