@@ -473,21 +473,59 @@
   }
 
   const EMAIL_RE = /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/;
+
+  /* ---------- Counter billing: payment modes, GST maths, financial-year bill numbers ---------- */
+  const PAY_MODES = ['cash', 'upi', 'card'];
+  const r2 = (n) => Math.round(n * 100) / 100;
+  // sub = items total, disc = flat rupee discount, gr = GST % (0 = none), gx = GST added on top (true) or already inside the prices (false).
+  // CGST and SGST are always equal halves; tax is rounded to the paisa (exclusive: to the rupee, so the total stays whole rupees).
+  function counterTotals(sub, disc, gr, gx) {
+    const d = Math.min(Math.max(0, Math.floor(Number(disc)) || 0), Math.max(0, sub - 1));
+    const taxable = sub - d;
+    const rate = Math.min(28, Math.max(0, Number(gr) || 0));
+    if (!rate) return { sub, disc: d, base: taxable, rate: 0, cgst: 0, sgst: 0, tax: 0, total: taxable };
+    if (gx) {
+      const tax = Math.round((taxable * rate) / 100);
+      return { sub, disc: d, base: taxable, rate, cgst: tax / 2, sgst: tax / 2, tax, total: taxable + tax };
+    }
+    const half = Math.floor(((taxable * rate) / (100 + rate)) * 50) / 100;
+    return { sub, disc: d, base: r2(taxable - half * 2), rate, cgst: half, sgst: half, tax: r2(half * 2), total: taxable };
+  }
+  // Indian financial year (April to March) of a timestamp, as '2627'.
+  function fyOf(ts) {
+    const d = new Date(ts + 330 * 60000);
+    const y = d.getUTCMonth() >= 3 ? d.getUTCFullYear() : d.getUTCFullYear() - 1;
+    return `${String(y % 100).padStart(2, '0')}${String((y + 1) % 100).padStart(2, '0')}`;
+  }
+  const billNo = (k) => `OGC/${String(Math.floor(k / 1e6))}/${String(k % 1e6).padStart(6, '0')}`;
+
   function validateOrder(o) {
     if (!o || !validId(o.id)) return null;
     let ts = Number(o.ts);
     if (!Number.isFinite(ts) || ts > now() + 86400000) ts = now();
     const { it, total } = priceLines(o.it, ts);
     if (!it.length) return null;
-    const name = clean(o.n, 40);
     const phone = String(o.p ?? '').replace(/[^\d+]/g, '').slice(0, 15);
-    const svc = o.svc === 'take' ? 'take' : o.svc === 'deliver' ? 'deliver' : 'dine';
-    if (!name || phone.replace(/\D/g, '').length < (svc === 'deliver' ? 10 : 7)) return null;
+    const counter = o.src === 'counter';
+    const svc = o.svc === 'take' ? 'take' : o.svc === 'deliver' && !counter ? 'deliver' : 'dine';
+    const name = clean(o.n, 40) || (counter ? 'Walk-in' : '');
+    const digits = phone.replace(/\D/g, '').length;
+    if (!name || (counter ? digits > 0 && digits < 7 : digits < (svc === 'deliver' ? 10 : 7))) return null;
     const em = clean(o.em, 80).toLowerCase();
     const out = {
       id: o.id, ts, n: name, p: phone, em: EMAIL_RE.test(em) ? em : '', nt: clean(o.nt, 140), it, total,
       pay: o.pay === 'counter' ? 'counter' : 'upi', svc, tbl: svc === 'dine' ? clean(o.tbl, 8) : ''
     };
+    if (counter) {
+      const pm = PAY_MODES.includes(o.pm) ? o.pm : 'cash';
+      const gr = Math.round(Math.min(28, Math.max(0, Number(o.gr) || 0)) * 100) / 100;
+      const t = counterTotals(total, o.disc, gr, !!o.gx);
+      const tn = Math.floor(Number(o.tn));
+      Object.assign(out, { src: 'counter', bn: clean(o.bn, 20), pm, pay: pm === 'upi' ? 'upi' : 'counter', disc: t.disc, total: t.total });
+      if (gr) Object.assign(out, { gr, gx: !!o.gx, gs: clean(o.gs, 15).toUpperCase() });
+      if (pm === 'cash' && tn >= t.total && tn <= 1000000) out.tn = tn;
+      return out;
+    }
     if (svc === 'deliver') {
       const addr = clean(o.addr, 200);
       if (addr.length < 8 || !inRange(o.lat, o.lng)) return null;
@@ -703,10 +741,11 @@
     return Promise.race([done, new Promise((resolve) => setTimeout(resolve, 8000))]);
   }
 
-  const toDoc = (o) => ({ id: o.id, n: o.n, p: o.p, ...(o.em ? { em: o.em } : {}), nt: o.nt, it: o.it.map(([id, q]) => `${id}:${q}`), total: o.total, pay: o.pay, svc: o.svc, tbl: o.tbl, ...(o.svc === 'deliver' ? { addr: o.addr, lat: o.lat, lng: o.lng, fee: o.fee, ...(o.otp ? { otp: o.otp } : {}) } : {}) });
+  const toDoc = (o) => ({ id: o.id, n: o.n, p: o.p, ...(o.em ? { em: o.em } : {}), nt: o.nt, it: o.it.map(([id, q]) => `${id}:${q}`), total: o.total, pay: o.pay, svc: o.svc, tbl: o.tbl, ...(o.svc === 'deliver' ? { addr: o.addr, lat: o.lat, lng: o.lng, fee: o.fee, ...(o.otp ? { otp: o.otp } : {}) } : {}),
+    ...(o.src === 'counter' ? { src: 'counter', bn: o.bn, pm: o.pm, disc: o.disc, ...(o.gr ? { gr: o.gr, gx: o.gx, gs: o.gs } : {}), ...(o.tn ? { tn: o.tn } : {}) } : {}) });
   const fromDoc = (d) => validateOrder({
     id: d.id, ts: d.at && d.at.toMillis ? d.at.toMillis() : now(), n: d.n, p: d.p, em: d.em, nt: d.nt, pay: d.pay, svc: d.svc, tbl: d.tbl,
-    addr: d.addr, lat: d.lat, lng: d.lng, otp: d.otp,
+    addr: d.addr, lat: d.lat, lng: d.lng, otp: d.otp, src: d.src, bn: d.bn, pm: d.pm, disc: d.disc, gr: d.gr, gx: d.gx, gs: d.gs, tn: d.tn,
     it: (Array.isArray(d.it) ? d.it : []).map((s) => { const i = String(s).lastIndexOf(':'); return [String(s).slice(0, i), Number(String(s).slice(i + 1))]; })
   });
 
@@ -839,6 +878,71 @@
     order.pending = !acknowledged;
     pushReport('order', order.id);
     return order;
+  }
+
+  /* Counter bills: the console writes the order itself (admin sign-in, works even when online ordering is closed), already accepted and paid.
+     The bill number is a create-only claim in counters/{fy}{seq}: a second device racing for the same number is refused by the rules and takes the next one. */
+  async function claimBill(admin) {
+    const FB = window.LH_FB;
+    const { db } = firebase();
+    const base = Number(fyOf(now())) * 1e6;
+    const snap = await FB.getDocs(FB.query(FB.collection(db, 'counters'), FB.orderBy('k', 'desc'), FB.limit(1)));
+    let k = base + 1;
+    snap.docs.forEach((d) => { const last = Number(d.data().k); if (last >= base && last < base + 1e6) k = last + 1; });
+    for (let i = 0; i < 6; i++, k++) {
+      const sent = FB.setDoc(FB.doc(db, 'counters', String(k)), { k, at: FB.serverTimestamp(), by: admin.uid });
+      sent.catch(() => {});
+      try {
+        await Promise.race([sent, new Promise((_, reject) => setTimeout(() => reject(Object.assign(new Error('Timed out'), { code: 'deadline-exceeded' })), 8000))]);
+        return billNo(k);
+      } catch (e) {
+        if (!e || e.code !== 'permission-denied') throw new Error('Billing needs an internet connection to number the bill. Try again when online.');
+      }
+    }
+    throw new Error('Could not get a bill number. Publish the latest Firestore rules (counters).');
+  }
+
+  async function publishCounterOrder(draft) {
+    const admin = await adminUser();
+    if (!admin) throw new Error('Console is locked');
+    if (!validateOrder({ ...draft, src: 'counter', id: 'OG-CHECK2' })) throw new Error('Invalid order');
+    const bn = await claimBill(admin);
+    const order = validateOrder({ ...draft, src: 'counter', bn, id: newOrderId(), ts: now() });
+    const FB = window.LH_FB;
+    const { db } = firebase();
+    const ts = now();
+    const batch = FB.writeBatch(db);
+    batch.set(FB.doc(db, 'orders', order.id), { ...toDoc(order), uid: admin.uid, at: FB.serverTimestamp() });
+    batch.set(FB.doc(db, 'status', order.id), { s: 'accepted', r: '', ts, u: ts, v: true, pts: ts });
+    await write(batch.commit());
+    return order;
+  }
+
+  /* Business details printed on bills and the GST set-up, shared by every console device (config/biz is public like the other config docs). */
+  const BIZ_DEFAULT = { name: 'OG Box', ph: '9876543210', addr: 'OG BOX Cafe', gstin: '', fssai: '', ft: 'Thank you! Visit again.', upi: '', gon: false, gr: 5, gx: false, ts: 0 };
+  let biz = { ...BIZ_DEFAULT, ...store.get('biz', {}) };
+  function cleanBiz(d) {
+    const rate = Math.round(Math.min(28, Math.max(0, Number(d.gr) || 0)) * 100) / 100;
+    return {
+      name: clean(d.name, 40) || BIZ_DEFAULT.name, ph: clean(d.ph, 20), addr: clean(d.addr, 120), gstin: clean(d.gstin, 15).toUpperCase(), fssai: clean(d.fssai, 14),
+      ft: clean(d.ft, 80), upi: clean(d.upi, 60), gon: d.gon === true && rate > 0, gr: rate, gx: d.gx === true, ts: Number(d.ts) || 0
+    };
+  }
+  function applyBizDoc(d) {
+    const next = cleanBiz(d || {});
+    if (next.ts < biz.ts) return;
+    biz = next;
+    store.set('biz', biz);
+    emit('biz', biz);
+  }
+
+  async function publishBiz(f) {
+    if (!(await adminUser())) throw new Error('Console is locked');
+    const FB = window.LH_FB;
+    const next = { ...cleanBiz(f), ts: now() };
+    await write(FB.setDoc(FB.doc(firebase().db, 'config', 'biz'), next));
+    applyBizDoc(next);
+    return next;
   }
 
   // Writes the cancelled status for the caller's own order. Unlike other writes this waits for the server, so a refusal (window closed) is reported.
@@ -1352,6 +1456,9 @@
             synced('cfg', snap);
             if (snap.exists()) applyCfgDoc(snap.data());
           }, (e) => retry('cfg', e)));
+          offs.push(FB.onSnapshot(FB.doc(firebase().db, 'config', 'biz'), MD, (snap) => {
+            if (snap.exists()) applyBizDoc(snap.data());
+          }, () => {}));
           offs.push(FB.onSnapshot(FB.doc(firebase().db, 'config', 'events'), MD, (snap) => {
             synced('ev', snap);
             if (snap.exists()) applyEvDoc(snap.data());
@@ -1546,7 +1653,8 @@
     newKidsId, validKidsId, validateKids, playMs, durStr,
     store, now, on, emit, init, connect, watch, watchEv, watchPk, watchKd, flush,
     pushSupported, pushPermission, pushAllow, pushEnable, pushDisable, pushTest, pushCheck, pushLastSeen, pushWhy: () => relayWhy,
-    publishOrder, publishFeedback, publishEvent, publishParking, publishKids, publishAdmin, admin: adminAuth,
+    publishOrder, publishCounterOrder, publishBiz, publishFeedback, publishEvent, publishParking, publishKids, publishAdmin, admin: adminAuth,
+    PAY_MODES, counterTotals, fyOf, billNo, getBiz: () => biz,
     getCfg: () => cfg,
     getEvCfg: () => evCfg,
     getPerksCfg: () => perksCfg,

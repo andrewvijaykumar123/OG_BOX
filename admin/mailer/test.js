@@ -253,6 +253,7 @@ const send = async (m) => { outbox.push(m); };
 
   // invoice: cafe details, no GST, arithmetic, words, escaping
   const tpl = require('../mailtpl');
+  const P = require('../print');
   assert.strictEqual(tpl.rupeesInWords(0), 'Zero Rupees Only');
   assert.strictEqual(tpl.rupeesInWords(45), 'Forty Five Rupees Only');
   assert.strictEqual(tpl.rupeesInWords(1250), 'One Thousand Two Hundred Fifty Rupees Only');
@@ -275,6 +276,57 @@ const send = async (m) => { outbox.push(m); };
   const dinv = { ...inv, svc: 'deliver', addr: '12 Lake View Road, near the temple', fee: 30, total: inv.total + 30 };
   const dh = tpl.invoiceHtml(LH, dinv, { paid: false });
   assert.ok(dh.includes('Delivery charge') && dh.includes('12 Lake View Road'), 'delivery invoice lists the charge and address');
+
+  // Counter billing: GST maths, validation, bill numbers, invoice, ESC/POS receipt
+  const cT = LH.counterTotals;
+  assert.deepStrictEqual([cT(200, 0, 0, false).total, cT(200, 20, 0, false).total, cT(200, 999, 0, false).total], [200, 180, 1], 'discount is capped below the subtotal');
+  const gi = cT(210, 0, 5, false);
+  assert.ok(gi.total === 210 && gi.cgst === gi.sgst && Math.abs(gi.base + gi.cgst + gi.sgst - 210) < 0.011 && gi.cgst === 5, `inclusive GST ${JSON.stringify(gi)}`);
+  const ge = cT(200, 0, 5, true);
+  assert.ok(ge.total === 210 && ge.cgst === 5 && ge.sgst === 5 && ge.base === 200, 'exclusive GST adds on top');
+  const ge2 = cT(333, 0, 18, true);
+  assert.ok(Number.isInteger(ge2.total) && ge2.cgst === ge2.sgst, 'exclusive total is whole rupees with equal CGST and SGST');
+  assert.strictEqual(LH.fyOf(Date.parse('2026-12-09T00:00:00Z')), '2627');
+  assert.strictEqual(LH.fyOf(Date.parse('2027-03-31T18:30:00Z')), '2728', '1 April IST starts the next financial year');
+  assert.strictEqual(LH.billNo(2627000012), 'OGC/2627/000012');
+  const cd = { id: 'OG-CNTR234AB', ts: T0, src: 'counter', bn: 'OGC/2627/000001', n: '', p: '', pm: 'card', disc: 10, gr: 5, gx: false, gs: 'ab12', it: [['lemon-tea', 2], ['veg-momos', 1]] };
+  const co = LH.validateOrder(cd);
+  assert.ok(co && co.n === 'Walk-in' && co.p === '' && co.pay === 'counter' && co.pm === 'card' && co.src === 'counter' && co.gs === 'AB12', 'walk-in counter bill is valid without name or phone');
+  const csub = co.it.reduce((s, [id, q]) => s + LH.unit(co, id) * q, 0);
+  assert.strictEqual(co.total, csub - 10, 'inclusive GST keeps the total; discount applied');
+  assert.strictEqual(LH.validateOrder({ ...cd, p: '123' }), null, 'a short phone is still rejected');
+  assert.strictEqual(LH.validateOrder({ ...cd, svc: 'deliver', addr: 'x'.repeat(20), lat: 12.89, lng: 80.17 }).svc, 'dine', 'counter bills are never deliveries');
+  assert.strictEqual(LH.validateOrder({ ...cd, pm: 'bitcoin' }).pm, 'cash');
+  assert.strictEqual(LH.validateOrder({ ...cd, pm: 'upi' }).pay, 'upi');
+  assert.ok(LH.validateOrder({ ...cd, pm: 'cash', tn: 5000 }).tn === 5000 && !LH.validateOrder({ ...cd, pm: 'cash', tn: 5 }).tn, 'cash tendered must cover the bill');
+  assert.strictEqual(LH.validateOrder({ ...cd, src: undefined, n: '', p: '' }), null, 'online orders still need name and phone');
+  const cinv = tpl.invoiceHtml(LH, { ...co, tn: undefined }, { paid: true, biz: { name: 'OG Box', ph: '111', addr: 'Main Rd', gstin: '33ABCDE1234F1Z5', fssai: '12345678901234' } });
+  for (const s of ['TAX INVOICE', 'OGC/2627/000001', 'CGST @ 2.5%', 'SGST @ 2.5%', 'Discount', '33ABCDE1234F1Z5', 'GST is included', 'Card']) assert.ok(cinv.includes(s), `counter invoice has ${s}`);
+  assert.ok(/CGST 2\.5%/.test(P.toText(P.receiptOps(LH, co, { biz: { name: 'OG Box' }, cfg: { paper: 80 } }))), 'thermal bill shows the GST split');
+
+  // Thermal layouts: every line fits the column count of each paper/font/layout
+  for (const paper of [58, 80]) for (const font of ['a', 'b']) for (const layout of ['compact', 'standard', 'detailed']) {
+    const cfg = { paper, font, layout, cut: 'partial' };
+    const cols = P.colsOf(P.normCfg(cfg));
+    assert.strictEqual(cols, P.PAPER[paper][font]);
+    const long = { ...co, nt: 'Less sugar, no ice, pack separately please', it: [['lemon-tea', 2], [LH.MENU[1].items[0].id, 3]] };
+    for (const x of P.receiptOps(LH, long, { cfg, kind: 'escpos', biz: { name: 'OG Box Cafe & Kitchen', addr: 'Plot 12, Some Long Street Name, Chennai 600001', ph: '9876543210', gstin: '33ABCDE1234F1Z5', ft: 'Thank you! Visit again.' } })) {
+      if (x.k === 't') assert.ok(x.s.length <= (x.z === 2 ? Math.floor(cols / 2) : cols), `${paper}mm ${font} ${layout}: "${x.s}" exceeds ${cols}`);
+    }
+  }
+  assert.strictEqual(P.colsOf(P.normCfg({ paper: 58, cols: 30 })), 30, 'manual column override');
+  assert.deepStrictEqual(P.wrap('Peri Peri French Fries', 10), ['Peri Peri', 'French', 'Fries']);
+  assert.strictEqual(P.wrap('Supercalifragilistic', 8).join('|'), 'Supercal|ifragili|stic');
+  const bytes = await P.toEscPos([{ k: 't', s: 'Total \u20B9 \u00E9\u0BA4', a: 'c', b: true, z: 2 }, { k: 'qr', d: 'upi://pay?pa=a@b' }, { k: 'feed', n: 3 }, { k: 'cut', full: false }, { k: 'drawer' }], { paper: 58, font: 'b', codepage: 'pc437' });
+  const hex = Buffer.from(bytes).toString('hex');
+  assert.ok(hex.startsWith('1b40' + '1b7400' + '1b4d01'), 'init, codepage, font B');
+  assert.ok(hex.includes('1b6101') && hex.includes('1b4501') && hex.includes('1d2111'), 'centre, bold, double size');
+  assert.ok(Buffer.from(bytes).includes(Buffer.from('Total Rs. e?')), 'rupee folded to Rs., accents folded, unsupported glyph becomes ?');
+  assert.ok(hex.includes('1d286b0300314351' ) || hex.includes('1d286b030031430'), 'QR module size command');
+  assert.ok(hex.includes('1b6403') && hex.includes('1d564200') && hex.endsWith('1b7000' + '19fa'), 'feed, partial cut, drawer pulse');
+  assert.ok(P.toHtml(P.receiptOps(LH, co, { cfg: { paper: 80 }, biz: { name: 'A<b>' } }), { paper: 80 }).includes('A&lt;b&gt;'), 'html receipt escapes text');
+  const kt = P.toText(P.kitchenOps(LH, co, { cfg: { paper: 58 } }));
+  assert.ok(/KITCHEN ORDER/.test(kt) && /2 x Lemon Tea/i.test(kt) && !/Rs\./.test(kt), 'kitchen ticket has items and no prices');
 
   // Customer feedback: ratings are clamped to whole 1-5 stars, unknown items and duplicates are dropped, comments are cleaned.
   const item0 = LH.MENU[0].items[0].id, item1 = LH.MENU[0].items[1].id;

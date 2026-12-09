@@ -22,7 +22,7 @@ function loadCore() {
 /* ---------- Orders ---------- */
 function toOrder(LH, id, d, tsMs) {
   const it = (Array.isArray(d.it) ? d.it : []).map((s) => { const i = String(s).lastIndexOf(':'); return [String(s).slice(0, i), Number(String(s).slice(i + 1))]; });
-  const o = LH.validateOrder({ id, ts: tsMs, n: d.n, p: d.p, em: d.em, nt: d.nt, pay: d.pay, svc: d.svc, tbl: d.tbl, addr: d.addr, lat: d.lat, lng: d.lng, otp: d.otp, it });
+  const o = LH.validateOrder({ id, ts: tsMs, n: d.n, p: d.p, em: d.em, nt: d.nt, pay: d.pay, svc: d.svc, tbl: d.tbl, addr: d.addr, lat: d.lat, lng: d.lng, otp: d.otp, src: d.src, bn: d.bn, pm: d.pm, disc: d.disc, gr: d.gr, gx: d.gx, gs: d.gs, tn: d.tn, it });
   return o;
 }
 
@@ -98,6 +98,9 @@ function buildReport(LH, rows) {
   r.upiUnverified = upi.filter((x) => !x.v);
   const ctr = valid.filter((x) => x.o.pay === 'counter');
   r.counterN = ctr.length; r.counterAmt = sum(ctr);
+  const pos = valid.filter((x) => x.o.src === 'counter');
+  r.posN = pos.length; r.posAmt = sum(pos);
+  r.pos = ['cash', 'upi', 'card'].map((m) => { const a = pos.filter((x) => x.o.pm === m); return [m[0].toUpperCase() + m.slice(1), a.length, sum(a)]; });
   r.dine = valid.filter((x) => x.o.svc === 'dine').length;
   r.deliver = valid.filter((x) => x.o.svc === 'deliver').length;
   r.take = valid.length - r.dine - r.deliver;
@@ -114,7 +117,7 @@ function buildReport(LH, rows) {
   const peak = Math.max(...r.hours); r.peak = peak ? r.hours.indexOf(peak) : -1;
   const reasons = {}; rows.filter((x) => x.s === 'rejected').forEach((x) => { const k = x.r || 'No reason given'; reasons[k] = (reasons[k] || 0) + 1; });
   r.reasons = Object.entries(reasons).sort((a, b) => b[1] - a[1]);
-  const phones = {}; valid.forEach(({ o }) => { const k = o.p.replace(/\D/g, '').slice(-10); phones[k] = (phones[k] || 0) + 1; });
+  const phones = {}; valid.forEach(({ o }) => { const k = o.p.replace(/\D/g, '').slice(-10); if (k) phones[k] = (phones[k] || 0) + 1; });
   r.customers = Object.keys(phones).length; r.repeat = Object.values(phones).filter((n) => n > 1).length;
   r.del = LH.deliveryStats(rows);
   return r;
@@ -141,7 +144,7 @@ function reportEmail(LH, day, rows, prev, { summary = false } = {}) {
   if (prev && prev.sales > 0) { const p = Math.round((r.sales - prev.sales) / prev.sales * 100); delta = ` (${p >= 0 ? '+' : ''}${p}% vs previous day)`; }
 
   const inner = `<table role="presentation" width="100%" cellpadding="6" cellspacing="6"><tr>${card('Sales', f(r.sales), `${r.validCount} orders${delta}`)}${card('Avg ticket', f(r.avg), 'per order')}</tr><tr>${card('Completed', r.completed, `of ${r.placed} placed`)}${card('Rejected', r.rejected, 'not served')}</tr></table>
-${h('Payments')}${table([['UPI verified', `${r.upiPaidN} orders`, f(r.upiPaid)], ['UPI not yet verified', `${r.upiUnverified.length} orders`, f(r.upiUnverified.reduce((t, x) => t + x.o.total, 0))], ['Pay at counter', `${r.counterN} orders`, f(r.counterAmt)]], ['l', 'r', 'r'])}
+${h('Payments')}${table([['UPI verified', `${r.upiPaidN} orders`, f(r.upiPaid)], ['UPI not yet verified', `${r.upiUnverified.length} orders`, f(r.upiUnverified.reduce((t, x) => t + x.o.total, 0))], ['Pay at counter', `${r.counterN} orders`, f(r.counterAmt)]], ['l', 'r', 'r'])}${r.posN ? `${h('Counter billing')}${table(r.pos.map(([m, n, a]) => [m, `${n} bills`, f(a)]), ['l', 'r', 'r'])}` : ''}
 ${r.upiUnverified.length ? `${h('UPI payments to verify')}${table(r.upiUnverified.map((x) => (summary ? [x.o.id, f(x.o.total)] : [x.o.id, x.o.n, x.o.p, f(x.o.total)])), summary ? ['l', 'r'] : ['l', 'l', 'l', 'r'])}` : ''}
 ${h('Service')}${table([['Dine-in', `${r.dine} orders`], ['Takeaway', `${r.take} orders`], ['Delivery', `${r.deliver} orders`]], ['l', 'r'])}
 ${h('Home delivery')}${r.del.placed ? table([['Orders', `${r.del.n} orders`, f(r.del.sales)], ['Food sales', '', f(r.del.food)], ['Delivery fees', '', f(r.del.fees)], ['Average ticket', '', f(r.del.avg)], ['Average distance', '', `${r.del.avgKm.toFixed(1)} km`], [`Free zone, up to ${LH.FREE_KM} km`, `${r.del.bands.free.n} orders`, f(r.del.bands.free.sales)], [`${LH.FREE_KM} to ${LH.MID_KM} km`, `${r.del.bands.mid.n} orders`, f(r.del.bands.mid.fees)], [`${LH.MID_KM} to ${LH.DELIVERY_KM} km`, `${r.del.bands.far.n} orders`, f(r.del.bands.far.fees)], ['Delivered', `${r.del.completed} of ${r.del.n}`, ''], ['UPI / cash on delivery', `${r.del.upi} / ${r.del.cod}`, ''], ['Rejected', `${r.del.rejected}`, '']], ['l', 'r', 'r']) + `<p style="margin:6px 0 0;font-size:11px;color:#6b7280">Fee rows show delivery fees collected; the free zone row shows order value.</p>` : '<p style="margin:0;font-size:13px;color:#6b7280">No home deliveries</p>'}

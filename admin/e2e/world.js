@@ -41,6 +41,21 @@ class Db {
     return true;
   }
 
+  // Mirrors validCounterOrder() in firestore.rules, written independently of core.js.
+  validCounterOrder(d, id, uid) {
+    const allow = ['id', 'n', 'p', 'em', 'nt', 'it', 'total', 'pay', 'svc', 'tbl', 'uid', 'at', 'src', 'bn', 'pm', 'disc', 'gr', 'gx', 'gs', 'tn'];
+    const need = ['id', 'n', 'p', 'it', 'total', 'pay', 'svc', 'uid', 'at', 'src', 'bn', 'pm', 'disc'];
+    if (!Object.keys(d).every((k) => allow.includes(k)) || !need.every((k) => k in d)) return false;
+    return d.id === id && d.uid === uid && !!d.at && !!d.at.__serverTs && d.src === 'counter'
+      && typeof d.n === 'string' && d.n.length > 0 && d.n.length <= 40 && typeof d.p === 'string' && /^[+0-9]{0,16}$/.test(d.p)
+      && Array.isArray(d.it) && d.it.length >= 1 && d.it.length <= 60
+      && Number.isInteger(d.total) && d.total > 0 && d.total <= 100000 && ['dine', 'take'].includes(d.svc) && ['cash', 'upi', 'card'].includes(d.pm)
+      && d.pay === (d.pm === 'upi' ? 'upi' : 'counter') && typeof d.bn === 'string' && d.bn.length >= 1 && d.bn.length <= 20
+      && Number.isInteger(d.disc) && d.disc >= 0 && d.disc <= 100000
+      && (!('gr' in d) || (typeof d.gr === 'number' && d.gr > 0 && d.gr <= 28 && typeof d.gx === 'boolean' && typeof d.gs === 'string' && d.gs.length <= 15))
+      && (!('tn' in d) || (Number.isInteger(d.tn) && d.tn >= d.total && d.tn <= 1000000));
+  }
+
   // Mirrors validFeedback() in firestore.rules: the caller's own, completed order; one rating 1-5; optional short comment.
   validFeedback(d, id, uid) {
     const order = this.docs.get(`orders/${id}`);
@@ -129,9 +144,11 @@ class Db {
       return admin;
     }
     if (col === 'orders') {
-      if (op === 'create') return signedIn && this.cfg().open !== false && /^(?:OG|LH)-[A-Z0-9]{6,10}$/.test(id) && this.validOrder(data, id, uid);
+      if (op === 'create') return signedIn && /^(?:OG|LH)-[A-Z0-9]{6,10}$/.test(id) && ((this.cfg().open !== false && this.validOrder(data, id, uid)) || (admin && this.validCounterOrder(data, id, uid)));
       return admin || (op === 'get' && signedIn && (this.docs.get(p) || {}).uid === uid);
     }
+    // Create-only bill-number claims, admin only (mirrors match /counters/{id}).
+    if (col === 'counters') return op === 'create' ? admin && /^[0-9]{10}$/.test(id) && Object.keys(data).every((k) => ['k', 'at', 'by'].includes(k)) && Number.isInteger(data.k) && String(data.k) === id : (op === 'get' || op === 'list') && admin;
     if (col === 'status') return op === 'get' ? signedIn : admin || ((op === 'create' || op === 'update') && this.validCancel(op, id, uid, data));
     if (col === 'config') return op === 'get' || op === 'list' ? true : admin;
     if (col === 'mail') return admin;

@@ -84,13 +84,47 @@ service cloud.firestore {
         && (d.svc == 'deliver' ? validDelivery(d) : !(('addr' in d) || ('lat' in d) || ('lng' in d) || ('fee' in d) || ('otp' in d)));
     }
 
+    // Counter bills are written by the signed-in admin (also while online ordering is closed). They carry a bill number, payment mode and optional discount/GST snapshot.
+    function validCounterOrder(d, id) {
+      return isAdmin()
+        && d.keys().hasOnly(['id', 'n', 'p', 'em', 'nt', 'it', 'total', 'pay', 'svc', 'tbl', 'uid', 'at', 'src', 'bn', 'pm', 'disc', 'gr', 'gx', 'gs', 'tn'])
+        && d.keys().hasAll(['id', 'n', 'p', 'it', 'total', 'pay', 'svc', 'uid', 'at', 'src', 'bn', 'pm', 'disc'])
+        && d.id == id
+        && d.uid == request.auth.uid
+        && d.at == request.time
+        && d.src == 'counter'
+        && d.n is string && d.n.size() > 0 && d.n.size() <= 40 && d.n.matches('[^<>]*')
+        && d.p is string && d.p.matches('^[+0-9]{0,16}$')
+        && (!('em' in d) || (d.em is string && d.em.size() <= 80 && d.em.matches('^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$')))
+        && (!('nt' in d) || (d.nt is string && d.nt.size() <= 140 && d.nt.matches('[^<>]*')))
+        && (!('tbl' in d) || (d.tbl is string && d.tbl.size() <= 8 && d.tbl.matches('[^<>]*')))
+        && d.it is list && d.it.size() >= 1 && d.it.size() <= 60
+        && d.total is int && d.total > 0 && d.total <= 100000
+        && d.svc in ['dine', 'take']
+        && d.pm in ['cash', 'upi', 'card']
+        && d.pay == (d.pm == 'upi' ? 'upi' : 'counter')
+        && d.bn is string && d.bn.size() >= 1 && d.bn.size() <= 20 && d.bn.matches('[^<>]*')
+        && d.disc is int && d.disc >= 0 && d.disc <= 100000
+        && (!('gr' in d) || (d.gr is number && d.gr > 0 && d.gr <= 28 && d.gx is bool && d.gs is string && d.gs.size() <= 15 && d.gs.matches('[^<>]*')))
+        && (!('tn' in d) || (d.tn is int && d.tn >= d.total && d.tn <= 1000000));
+    }
+
     // Private: only the admin can list or read everyone's orders. Customers can create orders (only while the store is open), and read back only their own by id.
     match /orders/{id} {
       // A customer can read the order they placed: the push relay uses that, with the customer's own token, to check a new-order report is genuine.
       allow get: if signedIn() && resource.data.uid == request.auth.uid;
       allow read: if isAdmin();
-      allow create: if signedIn() && storeOpen() && id.matches('(OG|LH)-[A-Z0-9]{6,10}') && validOrder(request.resource.data, id);
+      allow create: if signedIn() && id.matches('(OG|LH)-[A-Z0-9]{6,10}')
+        && ((storeOpen() && validOrder(request.resource.data, id)) || validCounterOrder(request.resource.data, id));
       allow update, delete: if isAdmin();
+    }
+
+    // Counter bill numbers: create-only claims (id = financial year + 6-digit sequence), so two devices can never share a number.
+    match /counters/{id} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() && id.matches('[0-9]{10}') && request.resource.data.keys().hasOnly(['k', 'at', 'by'])
+        && request.resource.data.k is int && string(request.resource.data.k) == id && request.resource.data.at == request.time;
+      allow update, delete: if false;
     }
 
     // Customer feedback: one per order, created once by the customer who placed it after it is completed (no edits). Only the admin reads it.

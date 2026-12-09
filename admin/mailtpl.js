@@ -65,46 +65,72 @@ ${preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">
     const h = d.getUTCHours();
     return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${String(h % 12 || 12).padStart(2, '0')}:${String(d.getUTCMinutes()).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'} IST`;
   }
-  const payMethod = (o) => (o.pay === 'upi' ? 'UPI' : o.svc === 'deliver' ? 'Cash on delivery' : 'Cash at counter');
+  const payMethod = (o) => (o.src === 'counter' ? { cash: 'Cash', upi: 'UPI', card: 'Card' }[o.pm] || 'Cash' : o.pay === 'upi' ? 'UPI' : o.svc === 'deliver' ? 'Cash on delivery' : 'Cash at counter');
 
-  /* ctx.paid: the bill is settled. */
+  /* Totals block shared by the HTML and text invoice: [label, value, strong]. Counter bills add discount and a GST split. */
+  function summary(LH, o) {
+    const fee = o.svc === 'deliver' ? (o.fee || 0) : 0;
+    if (o.src !== 'counter') {
+      return [['Subtotal', LH.fmt(o.total - fee)], ...(o.svc === 'deliver' ? [['Delivery charge', o.fee ? LH.fmt(o.fee) : 'Free']] : []), ['GST', TAX_NOTE], ['Total', LH.fmt(o.total), true]];
+    }
+    const sub = o.it.reduce((s, [id, q]) => s + LH.unit(o, id) * q, 0);
+    const t = LH.counterTotals(sub, o.disc, o.gr, o.gx);
+    const m = (n) => `₹${Number.isInteger(n) ? n.toLocaleString('en-IN') : n.toFixed(2)}`;
+    const rows = [['Subtotal', LH.fmt(sub)]];
+    if (t.disc) rows.push(['Discount', `-${LH.fmt(t.disc)}`]);
+    if (t.rate) {
+      if (o.gx) rows.push(['Taxable value', m(t.base)]);
+      else rows.push(['Taxable value (excl. GST)', m(t.base)]);
+      rows.push([`CGST @ ${t.rate / 2}%`, m(t.cgst)], [`SGST @ ${t.rate / 2}%`, m(t.sgst)]);
+    } else rows.push(['GST', TAX_NOTE]);
+    rows.push(['Total', LH.fmt(o.total), true]);
+    return rows;
+  }
+
+  /* ctx.paid: the bill is settled. ctx.biz: business details (name, phone, address, GSTIN, FSSAI) for counter bills. */
   function invoiceHtml(LH, o, ctx = {}) {
     const e = LH.esc; const f = (n) => e(LH.fmt(n));
+    const counter = o.src === 'counter';
+    const B = ctx.biz || {};
+    const cafe = { ...CAFE, name: B.name || CAFE.name, phone: B.ph || CAFE.phone, place: B.addr || CAFE.place };
     const del = o.svc === 'deliver';
-    const fee = del ? (o.fee || 0) : 0;
     const th = 'padding:8px 6px;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#6b7280;border-bottom:2px solid #1f2937';
     const td = 'padding:9px 6px;border-bottom:1px solid #e5e7eb;font-size:13px';
     const rows = o.it.map(([id, q], i) => {
       const it = LH.ITEMS.get(id);
       return `<tr><td style="${td};color:#6b7280">${i + 1}</td><td style="${td}">${e(it.name)}</td><td align="center" style="${td}">${q}</td><td align="right" style="${td}">${f(LH.unit(o, id))}</td><td align="right" style="${td}">${f(LH.unit(o, id) * q)}</td></tr>`;
     }).join('');
-    const sum = (label, val, strong) => `<tr><td style="padding:5px 6px;font-size:${strong ? 15 : 13}px;${strong ? 'font-weight:700;border-top:2px solid #1f2937;' : 'color:#4b5563;'}">${label}</td><td align="right" style="padding:5px 6px;font-size:${strong ? 15 : 13}px;${strong ? 'font-weight:700;border-top:2px solid #1f2937;' : ''}">${val}</td></tr>`;
+    const sum = (label, val, strong) => `<tr><td style="padding:5px 6px;font-size:${strong ? 15 : 13}px;${strong ? 'font-weight:700;border-top:2px solid #1f2937;' : 'color:#4b5563;'}">${e(label)}</td><td align="right" style="padding:5px 6px;font-size:${strong ? 15 : 13}px;${strong ? 'font-weight:700;border-top:2px solid #1f2937;' : ''}">${e(val)}</td></tr>`;
     const serve = o.svc === 'take' ? 'Takeaway' : del ? 'Home delivery' : `Dine-in${o.tbl ? `, table ${o.tbl}` : ''}`;
     const status = ctx.paid ? ['PAID', '#15803d'] : o.pay === 'upi' ? ['UPI PAYMENT PENDING', '#ff6a3d'] : ['PAYMENT DUE', '#ff6a3d'];
     const lbl = 'font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:#6b7280;padding-bottom:3px';
+    const gst = counter && o.gr;
+    const regs = counter ? [B.gstin ? `GSTIN: ${B.gstin}` : '', B.fssai ? `FSSAI: ${B.fssai}` : ''].filter(Boolean).join(' &middot; ') : '';
+    const billed = counter && !o.p && !o.em && o.n === 'Walk-in' ? '<b>Walk-in customer</b>' : `<b>${e(o.n)}</b>${o.p ? `<br>${e(o.p)}` : ''}${o.em ? `<br>${e(o.em)}` : ''}`;
     return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-family:Segoe UI,Arial,sans-serif;color:#1f2937;border-collapse:collapse">
 <tr><td style="padding:0 0 14px;border-bottom:3px solid ${BRAND}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td valign="top"><div style="font-size:22px;font-weight:800;color:${BRAND}">${e(CAFE.name)}</div>
-<div style="font-size:12px;color:#4b5563;line-height:1.6;margin-top:4px">Phone: ${e(CAFE.phone)}<br>Location: ${e(CAFE.place)}<br>Google Maps: <a href="${e(CAFE.map)}" style="color:#4b5563">${e(CAFE.mapLabel)}</a></div></td>
-<td valign="top" align="right"><div style="font-size:24px;font-weight:800;letter-spacing:.08em;color:#1f2937">INVOICE</div>
+<td valign="top"><div style="font-size:22px;font-weight:800;color:${BRAND}">${e(cafe.name)}</div>
+<div style="font-size:12px;color:#4b5563;line-height:1.6;margin-top:4px">Phone: ${e(cafe.phone)}<br>Location: ${e(cafe.place)}${regs ? `<br>${regs}` : ''}<br>Google Maps: <a href="${e(CAFE.map)}" style="color:#4b5563">${e(CAFE.mapLabel)}</a></div></td>
+<td valign="top" align="right"><div style="font-size:24px;font-weight:800;letter-spacing:.08em;color:#1f2937">${gst ? 'TAX INVOICE' : 'INVOICE'}</div>
 <div style="display:inline-block;margin-top:6px;padding:3px 10px;border:1.5px solid ${status[1]};border-radius:4px;font-size:11px;font-weight:700;letter-spacing:.06em;color:${status[1]}">${status[0]}</div></td></tr></table></td></tr>
 <tr><td style="padding:14px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
-<td valign="top" width="50%" style="font-size:13px;line-height:1.55"><div style="${lbl}">Billed to</div><b>${e(o.n)}</b><br>${e(o.p)}${o.em ? `<br>${e(o.em)}` : ''}${del ? `<br>${e(o.addr)}` : ''}</td>
-<td valign="top" width="50%" align="right" style="font-size:13px;line-height:1.55"><div style="${lbl}">Invoice details</div>Invoice no: <b>${e(o.id)}</b><br>Date: ${e(invoiceDate(o.ts))}<br>Service: ${e(serve)}<br>Payment: ${e(payMethod(o))}</td></tr></table></td></tr>
+<td valign="top" width="50%" style="font-size:13px;line-height:1.55"><div style="${lbl}">Billed to</div>${billed}${del ? `<br>${e(o.addr)}` : ''}</td>
+<td valign="top" width="50%" align="right" style="font-size:13px;line-height:1.55"><div style="${lbl}">Invoice details</div>Invoice no: <b>${e(o.bn || o.id)}</b><br>Date: ${e(invoiceDate(o.ts))}<br>Service: ${e(serve)}<br>Payment: ${e(payMethod(o))}${counter ? `<br>Order: ${e(o.id)}` : ''}</td></tr></table></td></tr>
 <tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">
 <tr><th align="left" style="${th}">#</th><th align="left" style="${th}">Item</th><th align="center" style="${th}">Qty</th><th align="right" style="${th}">Rate</th><th align="right" style="${th}">Amount</th></tr>${rows}</table></td></tr>
-<tr><td align="right" style="padding-top:10px"><table role="presentation" cellpadding="0" cellspacing="0" style="min-width:240px;border-collapse:collapse">${sum('Subtotal', f(o.total - fee))}${del ? sum('Delivery charge', o.fee ? f(o.fee) : 'Free') : ''}${sum('GST', e(TAX_NOTE))}${sum('Total', f(o.total), true)}</table></td></tr>
-<tr><td style="padding-top:10px;font-size:12px;color:#4b5563"><b>Amount in words:</b> ${e(rupeesInWords(o.total))}${o.nt ? `<br><b>Note:</b> ${e(o.nt)}` : ''}</td></tr>
-<tr><td style="padding-top:18px;border-top:1px solid #e5e7eb;margin-top:14px;font-size:12px;color:#6b7280;text-align:center;line-height:1.6"><div style="padding-top:12px"><b style="color:#1f2937">Thank you for dining with ${e(CAFE.name)}. We look forward to serving you again.</b><br>This is a computer-generated invoice and does not need a signature.<br>${e(CAFE.phone)} &middot; <a href="${e(CAFE.map)}" style="color:#6b7280">${e(CAFE.mapLabel)}</a></div></td></tr></table>`;
+<tr><td align="right" style="padding-top:10px"><table role="presentation" cellpadding="0" cellspacing="0" style="min-width:240px;border-collapse:collapse">${summary(LH, o).map((r) => sum(r[0], r[1], r[2])).join('')}</table></td></tr>
+<tr><td style="padding-top:10px;font-size:12px;color:#4b5563"><b>Amount in words:</b> ${e(rupeesInWords(o.total))}${gst && !o.gx ? '<br>GST is included in the item prices.' : ''}${o.nt ? `<br><b>Note:</b> ${e(o.nt)}` : ''}</td></tr>
+<tr><td style="padding-top:18px;border-top:1px solid #e5e7eb;margin-top:14px;font-size:12px;color:#6b7280;text-align:center;line-height:1.6"><div style="padding-top:12px"><b style="color:#1f2937">${counter && B.ft ? e(B.ft) : `Thank you for dining with ${e(cafe.name)}. We look forward to serving you again.`}</b><br>This is a computer-generated invoice and does not need a signature.<br>${e(cafe.phone)} &middot; <a href="${e(CAFE.map)}" style="color:#6b7280">${e(CAFE.mapLabel)}</a></div></td></tr></table>`;
   }
 
   function invoiceText(LH, o, ctx = {}) {
     const del = o.svc === 'deliver';
-    const fee = del ? (o.fee || 0) : 0;
+    const B = ctx.biz || {};
+    const name = B.name || CAFE.name;
     const lines = o.it.map(([id, q], i) => `${i + 1}. ${LH.ITEMS.get(id).name}  ${q} x ${LH.fmt(LH.unit(o, id))} = ${LH.fmt(LH.unit(o, id) * q)}`);
-    return [`INVOICE - ${CAFE.name}`, `Phone: ${CAFE.phone}`, `Location: ${CAFE.place}`, `Google Maps: ${CAFE.map}`, '',
-      `Invoice no: ${o.id}`, `Date: ${invoiceDate(o.ts)}`, `Billed to: ${o.n}, ${o.p}`, del ? `Delivery address: ${o.addr}` : where(o), `Payment: ${payMethod(o)} (${ctx.paid ? 'paid' : 'payment due'})`, '',
-      ...lines, '', `Subtotal  ${LH.fmt(o.total - fee)}`, ...(del ? [`Delivery charge  ${o.fee ? LH.fmt(o.fee) : 'Free'}`] : []), `GST: ${TAX_NOTE}`, `TOTAL  ${LH.fmt(o.total)}`, rupeesInWords(o.total), ''].join('\n');
+    return [`${o.src === 'counter' && o.gr ? 'TAX INVOICE' : 'INVOICE'} - ${name}`, `Phone: ${B.ph || CAFE.phone}`, `Location: ${B.addr || CAFE.place}`, ...(o.src === 'counter' && B.gstin ? [`GSTIN: ${B.gstin}`] : []), `Google Maps: ${CAFE.map}`, '',
+      `Invoice no: ${o.bn || o.id}`, `Date: ${invoiceDate(o.ts)}`, `Billed to: ${[o.n, o.p].filter(Boolean).join(', ')}`, del ? `Delivery address: ${o.addr}` : where(o), `Payment: ${payMethod(o)} (${ctx.paid ? 'paid' : 'payment due'})`, '',
+      ...lines, '', ...summary(LH, o).map((r) => (r[2] ? `TOTAL  ${r[1]}` : r[0] === 'GST' ? `GST: ${r[1]}` : `${r[0]}  ${r[1]}`)), rupeesInWords(o.total), ''].join('\n');
   }
 
   function confirmEmail(LH, o, ctx = {}) {

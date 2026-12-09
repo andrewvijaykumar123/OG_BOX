@@ -28,7 +28,7 @@ function buildDay(LH, day, rows, seenBefore) {
     ch.o++;
     ch.n += total;
     bump(r.byHour, HOUR_OF(o.ts));
-    bump(r.byMethod, o.pay === 'counter' ? 'counter' : 'upi_qr', total);
+    bump(r.byMethod, o.src === 'counter' ? (o.pm === 'upi' ? 'upi_qr' : o.pm) : o.pay === 'counter' ? 'counter' : 'upi_qr', total);
     for (const [id, qty] of o.it) {
       const price = paise(LH.priceAt(id, o.ts));
       const t = (r.topItems[id] ||= [0, 0, ((LH.ITEMS.get && LH.ITEMS.get(id)) || {}).name || id]);

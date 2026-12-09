@@ -37,6 +37,25 @@ The rider's location is stored on the order's `status/{id}` document, which anyo
 
 Every order that was not rejected has a professional invoice for OG Box (phone and Google Maps link, invoice number = order id (`OG-XXXXXXXXXX`; older `LH-…` ids still print), itemised bill, delivery charge, amount in words; no GST). Staff print it with the receipt button on an order card, the Deliveries panel or Order history; customers print or save it as PDF from **My orders**, and it is included in the delivered/complete email. The layout lives in `mailtpl.js` (`invoiceHtml`); the cafe details and GST note are the `CAFE` and `TAX_NOTE` constants at the top. `mailtpl.js` must be identical in both repos.
 
+## Counter billing and printing
+
+**Publish `firestore.rules` first** (counter bills and bill numbers are refused until you do). Then open **Counter** in the console:
+
+1. Tap items (search with F2, categories on top, sold-out items are disabled), choose Dine-in/Takeaway, optionally add customer name/phone/email, a note and a flat ₹ discount. Pick **Cash** (enter cash given for the change), **UPI** (shows `PaymentQR/OG Box QR.jpeg` and waits for you to confirm receipt) or **Card**, then **Charge & print** (F9). Bills can be parked and resumed.
+2. The bill is written by the signed-in admin as an order with `src: 'counter'`, already **Accepted** and paid, so it shows on the Live orders board (no new-order alert) and in Order history, CSV, the nightly report ("Counter billing" by Cash/UPI/Card) and the Ayini sync (`cash`, `card`, `upi_qr`). Walk-ins need no name or phone. Void a bill with **Void** (the usual reject flow).
+3. Bill numbers are `OGC/<financial year>/<6 digits>` (for example `OGC/2627/000001`), consecutive per April-March year and claimed through create-only `counters/{yyssssss}` documents, so two devices never share a number. Billing needs an internet connection for this; offline it stops with a message instead of risking a duplicate.
+
+**GST** is off by default: Settings, **Business & GST** (name, phone, address, GSTIN, FSSAI, footer, UPI ID, GST on/off, rate, included in prices or added on top). Bills snapshot the rate and GSTIN, print as **TAX INVOICE** with an equal CGST/SGST split and a rupee-rounded total. Online orders are never taxed by the console.
+
+**Thermal printing** (`print.js`, saved per device in Settings, **Printing**). Pick a preset, then tune it: 58 mm (32 columns, or 42 with font B) for mobile printers, 80 mm (48 / 64 columns) for desk printers such as the RETSOL RTP-81; compact, standard or detailed item layouts; `Rs.` or `₹` (most printers lack the ₹ glyph, so `Rs.` is the default), code page, paper cut, feed, line spacing, copies, cash drawer pulse, logo, UPI pay QR on unpaid bills, amount in words, an optional kitchen ticket, and a live preview. **Print test page** shows a column ruler to pick the width and font. Output goes to:
+
+- **Bluetooth** (Web Bluetooth, Chrome/Edge on Android or desktop, HTTPS): pair once in Settings; BLE printers only. Classic-Bluetooth-only printers need **RawBT**.
+- **USB** (WebUSB): on Windows the printer needs the WinUSB driver (for example via Zadig); otherwise use the print dialog.
+- **RawBT** (Android app, `rawbt:` link) for classic-Bluetooth printers.
+- **Browser print dialog**, always the fallback: sets `@page` to the paper width. Ethernet printers (RTP-81 over LAN) print this way through the OS printer driver, because browsers cannot open a raw TCP connection.
+
+Indian-script text (for example Tamil notes) is drawn as a bitmap on ESC/POS printers. Recent counter bills, Live orders cards and Order history offer **Bill** (thermal), **Invoice** (A4, or Save as PDF in the print dialog), **⬇** (self-contained HTML invoice file) and, on the Counter tab, WhatsApp share.
+
 ## Customer feedback
 
 Once an order is completed, the customer sees **Rate your order** in My orders on the storefront: 1 to 5 stars for the service, optional stars for each product they ordered, and an optional comment (300 characters). The **Feedback** tab shows the average service and product ratings, how the service ratings are spread, every product ranked by average stars, and each response with the order, customer, comment and product ratings. Filter by rating, service type or comments, or search by order ID, name, phone or comment. Ratings of 1 or 2 stars are flagged as needing attention, and new feedback shows a badge and a toast.

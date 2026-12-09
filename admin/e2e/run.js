@@ -561,7 +561,7 @@ async function until(fn, ms = 8000, step = 60) {
     check('open order invoice is marked due', html.includes('PAYMENT DUE'));
     check('print area switches to the invoice layout', (await A.page.evaluate(() => document.querySelector('#printArea').className)) === 'inv');
     await card(A, o.id).locator('[data-act="print"]').click();
-    check('kitchen ticket still prints in ticket layout', (await A.page.evaluate(() => document.querySelector('#printArea').className)) === '');
+    check('kitchen ticket prints on the receipt layout with no prices', !!(await until(async () => (await A.page.evaluate(() => document.querySelector('#printArea').className)) === 'rcpt' && /KITCHEN ORDER/.test(await A.page.evaluate(() => document.querySelector('#printArea').textContent)), 5000)));
     for (const to of ['accepted', 'cooking']) await act(A, o.id, to);
     await act(A, o.id, 'ready');
     check('no ready email: only the confirmation so far', (await sleep(2500), emailsTo(em).length === 1 && /confirmed/.test(emailsTo(em)[0].subject)));
@@ -1090,6 +1090,70 @@ async function until(fn, ms = 8000, step = 60) {
     await A.page.click('#lockBtn2');
     await A.page.waitForSelector('#lock:not([hidden])');
     check('lock returns to the sign-in form', await A.page.isVisible('#lock'));
+  });
+
+  /* ---------------- Counter billing ---------------- */
+  await scenario('counter: take an order, bill it, print the thermal bill, download the invoice', async () => {
+    const ad = await newAdmin();
+    await ad.page.evaluate(() => { window.__pr = []; window.print = () => { const a = document.querySelector('#printArea'); window.__pr.push({ cls: a.className, text: a.textContent, html: a.innerHTML }); }; });
+    await ad.page.click('#nav [data-tab="counter"]');
+    await ad.page.waitForSelector('#ctGrid .ct-tile');
+    const tiles = ad.page.locator('#ctGrid .ct-tile:not([disabled])');
+    await tiles.nth(0).click(); await tiles.nth(0).click(); await tiles.nth(1).click();
+    const expected = 2 * items[0].price + items[1].price;
+    check('cart total matches the tapped items', (await ad.page.textContent('#ctTotals .ct-grand')).includes(LH.fmt(expected)));
+    await ad.page.click('.ct-more summary');
+    await ad.page.fill('#ctDisc', '10');
+    check('discount reduces the total', (await ad.page.textContent('#ctTotals .ct-grand')).includes(LH.fmt(expected - 10)));
+    await ad.page.click('#ctPm [data-v="cash"]');
+    await ad.page.fill('#ctTn', '500');
+    check('change to return is shown', /Change to return/.test(await ad.page.textContent('#ctChange')));
+    await ad.page.click('#ctCharge');
+    const bill = await until(() => [...db.docs].find(([p, d]) => p.startsWith('orders/') && d.src === 'counter'), 8000);
+    check('counter bill is written by the admin as a counter order', !!bill && bill[1].bn === `OGC/${LH.fyOf(Date.now())}/000001` && bill[1].pm === 'cash' && bill[1].total === expected - 10 && bill[1].tn === 500 && bill[1].n === 'Walk-in');
+    const id = bill[0].slice(7);
+    const st = await until(() => db.docs.get(`status/${id}`));
+    check('counter bill is accepted and paid straight away', !!st && st.s === 'accepted' && st.v === true);
+    check('bill numbers are claimed in counters', db.docs.has(`counters/${LH.fyOf(Date.now())}000001`));
+    const pr = await until(() => ad.page.evaluate(() => window.__pr.slice()).then((a) => (a.length ? a : null)), 8000);
+    check('thermal bill and kitchen ticket are sent to print', !!pr && pr[0].cls === 'rcpt' && /BILL/.test(pr[0].text) && /OGC\//.test(pr[0].text) && /KITCHEN ORDER/.test(pr[0].text), JSON.stringify(pr && pr[0].cls));
+    check('no new-order alert for a counter bill', (await ad.page.locator(`.ocard.fresh[data-id="${id}"]`).count()) === 0);
+    await ad.page.click('#ctGrid .ct-tile:not([disabled])');
+    await ad.page.click('#ctPm [data-v="card"]');
+    await ad.page.click('#ctCharge');
+    check('second bill gets the next number', !!(await until(() => [...db.docs].find(([p, d]) => p.startsWith('orders/') && d.bn === `OGC/${LH.fyOf(Date.now())}/000002` && d.pay === 'counter' && d.pm === 'card'), 8000)));
+    await until(() => ad.page.locator('#ctRecent [data-dl]').count().then((n) => n >= 2), 8000);
+    const [dl] = await Promise.all([ad.page.waitForEvent('download'), ad.page.locator('#ctRecent [data-dl]').first().click()]);
+    check('invoice downloads as a file', /^Invoice-OGC-\d{4}-00000\d\.html$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+    // GST on: the invoice is a tax invoice with the CGST/SGST split
+    await ad.page.evaluate(() => window.LH.publishBiz({ name: 'OG Box', ph: '9876543210', addr: 'OG BOX Cafe', gstin: '33ABCDE1234F1Z5', fssai: '', ft: 'Thanks', upi: '', gon: true, gr: 5, gx: false }));
+    await ad.page.click('#ctGrid .ct-tile:not([disabled])');
+    await ad.page.click('#ctPm [data-v="upi"]');
+    await ad.page.click('#ctCharge');
+    await ad.page.waitForSelector('#modalCard [data-ok]');
+    await ad.page.click('#modalCard [data-ok]');
+    const g = await until(() => [...db.docs].find(([p, d]) => p.startsWith('orders/') && d.bn && d.bn.endsWith('000003')), 8000);
+    check('GST bill stores the rate and GSTIN, pay mode UPI', !!g && g[1].gr === 5 && g[1].gx === false && g[1].gs === '33ABCDE1234F1Z5' && g[1].pay === 'upi');
+    await ad.page.waitForSelector(`#ctRecent [data-inv="${g[0].slice(7)}"]`);
+    await ad.page.click(`#ctRecent [data-inv="${g[0].slice(7)}"]`);
+    const inv = await ad.page.evaluate(() => window.__pr[window.__pr.length - 1]);
+    check('GST invoice shows tax invoice, GSTIN and the CGST/SGST split', inv.cls === 'inv' && ['TAX INVOICE', '33ABCDE1234F1Z5', 'CGST @ 2.5%', 'SGST @ 2.5%'].every((x) => inv.html.includes(x)));
+    // printing settings: 58 mm preset changes the layout
+    await ad.page.click('#nav [data-tab="settings"]');
+    await ad.page.selectOption('#prPreset', 'mobile58');
+    check('58 mm preset sets 32 columns', /58 mm paper · 32 characters/.test(await ad.page.textContent('#prInfo')));
+    await ad.page.click('#prTest');
+    const tp = await until(() => ad.page.evaluate(() => window.__pr.length).then((n) => (n >= 4 ? n : null)), 5000);
+    check('test page prints', !!tp);
+    // rules: the public cannot forge a counter order
+    const s = await newShop();
+    const forged = await s.page.evaluate(async (oid) => {
+      const FB = window.LH_FB;
+      const u = (await FB.signInAnonymously(FB.getAuth())).user;
+      try { await FB.setDoc(FB.doc(FB.getFirestore(), 'orders', oid), { id: oid, n: 'x', p: '', it: ['x:1'], total: 10, pay: 'counter', svc: 'dine', src: 'counter', bn: 'OGC/1/1', pm: 'cash', disc: 0, uid: u.uid, at: FB.serverTimestamp() }); return 'allowed'; } catch (e) { return e.code || 'error'; }
+    }, 'OG-FORGE2345');
+    check('a customer cannot forge a counter order', forged !== 'allowed' && !db.docs.has('orders/OG-FORGE2345'), forged);
+    await ad.ctx.close().catch(() => {}); world.pages.splice(world.pages.indexOf(ad), 1);
   });
 
   /* ---------------- Clear all storefront data ---------------- */

@@ -243,6 +243,7 @@
 
     buildMenuAdmin();
     wireUI();
+    window.LHCounter.mount({ toast, openModal, closeModal, getOrders: () => orders, statusOf, paid: isPaid, printInvoice, askReject });
     renderAll();
     ensureWatch();
     renderRide();
@@ -272,7 +273,7 @@
     orders.set(o.id, o);
     saveOrders();
     const live = Date.now() - o.ts < 3 * 60 * 1000;
-    if (live) { fresh.add(o.id); announce(o); }
+    if (live && o.src !== 'counter') { fresh.add(o.id); announce(o); }
     if (Date.now() - o.ts < MAIL_FRESH_MS) mailOrder(o.id);
     scheduleRender();
   });
@@ -649,21 +650,26 @@
   }
 
   function printTicket(o) {
-    $('#printArea').className = '';
-    const lines = o.it.map(([id, q]) => `${q} x ${esc(ITEMS.get(id).name)}  ${fmt(LH.unit(o, id) * q)}`).join('<br>');
-    $('#printArea').innerHTML = `<h3>OG Box</h3><p>${esc(o.id)} · ${new Date(o.ts).toLocaleString()}</p><hr>${lines}<hr><b>TOTAL ${fmt(o.total)}</b><p>${esc(o.n)} · ${esc(o.p)}<br>${o.svc === 'take' ? 'TAKEAWAY' : o.svc === 'deliver' ? `DELIVERY<br>${esc(o.addr)}<br>${LH.fromShopKm(o.lat, o.lng).toFixed(1)} km` : `DINE-IN ${esc(o.tbl)}`}<br>${o.pay === 'upi' ? 'UPI' : o.svc === 'deliver' ? 'CASH ON DELIVERY' : 'PAY AT COUNTER'}${o.nt ? `<br>NOTE: ${esc(o.nt)}` : ''}</p>`;
-    window.print();
+    if (!o) return;
+    window.LHPrint.printKitchen(LH, o).then((r) => { if (r.note) toast(r.note, 'bad'); });
   }
 
-  /* Full invoice (no GST) for any order that was not rejected. */
+  /* Thermal bill (58 or 80 mm, whichever this device is set to) for any order. */
+  function printBill(o) {
+    if (!o || statusOf(o.id) === 'rejected') return;
+    window.LHPrint.printBill(LH, o, { biz: LH.getBiz(), paid: isPaid(o) }).then((r) => { if (r.note) toast(r.note, 'bad'); });
+  }
+  const isPaid = (o) => !!(meta[o.id] || {}).v || statusOf(o.id) === 'completed';
+  const payTxt = (o, m) => (o.src === 'counter' ? `Counter · ${{ cash: 'Cash', upi: 'UPI', card: 'Card' }[o.pm] || 'Cash'}` : o.pay === 'upi' ? (m.v ? 'UPI paid' : 'UPI unverified') : o.svc === 'deliver' ? 'Cash on delivery' : 'Pay at counter');
+
+  /* Full A4 invoice for any order that was not rejected (also the way to save it as a PDF). */
   function printInvoice(o) {
     if (!o || !window.LHMail || statusOf(o.id) === 'rejected') return;
-    const paid = !!(meta[o.id] || {}).v || statusOf(o.id) === 'completed';
     const area = $('#printArea');
     area.className = 'inv';
-    area.innerHTML = window.LHMail.invoiceHtml(LH, o, { paid });
+    area.innerHTML = window.LHMail.invoiceHtml(LH, o, { paid: isPaid(o), biz: LH.getBiz() });
     const prev = document.title;
-    document.title = `Invoice ${o.id}`;
+    document.title = `Invoice ${o.bn || o.id}`;
     window.print();
     document.title = prev;
   }
@@ -901,14 +907,14 @@
     const ring = `<svg class="oring" viewBox="0 0 24 24" aria-hidden="true"><circle class="oring-t" cx="12" cy="12" r="9"/><circle class="oring-b" cx="12" cy="12" r="9" stroke-dasharray="${ringC.toFixed(1)}" stroke-dashoffset="${(ringC * (1 - ringP)).toFixed(1)}"/></svg>`;
     return `<article class="ocard ${fresh.has(o.id) ? 'fresh' : ''}" draggable="${LH.nextFor(o, s).length ? 'true' : 'false'}" data-id="${esc(o.id)}" style="--c:${STATUS[s].color}">
       <div class="oc-top"><span class="oid">${esc(o.id)}</span>${ring}<span class="age ${late ? 'late' : ''}">${ago(o.ts)}</span></div>
-      <div class="oc-cust"><b>${esc(o.n)}</b><a href="tel:${esc(o.p)}">${esc(o.p)}</a></div>
+      <div class="oc-cust"><b>${esc(o.n)}</b>${o.p ? `<a href="tel:${esc(o.p)}">${esc(o.p)}</a>` : ''}</div>
       <div class="chips"><span class="chip ${del ? 'del' : ''}">${svcChip}</span>
-        <span class="chip ${o.pay === 'upi' ? (m.v ? 'ok' : 'warn') : ''}">${o.pay === 'upi' ? (m.v ? 'UPI paid' : 'UPI unverified') : del ? 'Cash on delivery' : 'Pay at counter'}</span>${o.em ? '<span class="chip ok" title="Customer gets email updates">✉ Email</span>' : ''}${codeChip(o, s)}${closedChip(o, s)}</div>
+        <span class="chip ${o.pay === 'upi' ? (m.v || o.src === 'counter' ? 'ok' : 'warn') : ''}">${payTxt(o, m)}</span>${o.src === 'counter' ? `<span class="chip" title="Billed at the counter">🧾 ${esc(o.bn)}</span>` : ''}${o.em ? '<span class="chip ok" title="Customer gets email updates">✉ Email</span>' : ''}${codeChip(o, s)}${closedChip(o, s)}</div>
       ${where}
       <ul class="oc-items">${o.it.map(([id, q]) => `<li><b>${q}×</b>${esc(ITEMS.get(id).name)}</li>`).join('')}</ul>
       ${o.nt ? `<div class="note">📝 ${esc(o.nt)}</div>` : ''}
-      <div class="oc-foot"><strong>${fmt(o.total)}</strong><div class="acts">${actionsFor(o, s).map(([to, label, cls]) => `<button class="act ${cls}" data-act="${to}">${label}</button>`).join('')}<button class="act sec" data-act="print" title="Print kitchen ticket">🖨</button>${s === 'rejected' ? '' : '<button class="act sec" data-act="invoice" title="Print invoice">🧾</button>'}</div></div>
-      ${o.pay === 'upi' && !['rejected'].includes(s) ? `<button class="pay-btn" data-act="pay">${m.v ? 'Undo payment verified' : 'Mark payment verified'}</button>` : ''}
+      <div class="oc-foot"><strong>${fmt(o.total)}</strong><div class="acts">${actionsFor(o, s).map(([to, label, cls]) => `<button class="act ${cls}" data-act="${to}">${label}</button>`).join('')}      <button class="act sec" data-act="print" title="Print kitchen ticket">🖨</button>${s === 'rejected' ? '' : '<button class="act sec" data-act="bill" title="Print thermal bill">Bill</button><button class="act sec" data-act="invoice" title="Print invoice">🧾</button>'}</div></div>
+            ${o.pay === 'upi' && o.src !== 'counter' && !['rejected'].includes(s) ? `<button class="pay-btn" data-act="pay">${m.v ? 'Undo payment verified' : 'Mark payment verified'}</button>` : ''}
     </article>`;
   }
 
@@ -943,6 +949,7 @@
     if (act === 'reject') askReject(id);
     else if (act === 'print') printTicket(orders.get(id));
     else if (act === 'invoice') printInvoice(orders.get(id));
+    else if (act === 'bill') printBill(orders.get(id));
     else if (act === 'pay') togglePay(id);
     else if (act === 'map') { dv.id = id; dv.moved = false; showTab('deliveries'); }
     else if (act === 'manual') askDeliveryClose(id, true);
@@ -1097,21 +1104,21 @@
     const st = $('#histStatus').value;
     const sv = $('#histSvc').value;
     const rows = [...orders.values()].sort((a, b) => b.ts - a.ts)
-      .filter((o) => (!st || statusOf(o.id) === st) && (!sv || o.svc === sv) && (!q || `${o.id} ${o.n} ${o.p} ${o.em} ${o.addr || ''}`.toLowerCase().includes(q))).slice(0, 300);
+      .filter((o) => (!st || statusOf(o.id) === st) && (!sv || o.svc === sv) && (!q || `${o.id} ${o.bn || ''} ${o.n} ${o.p} ${o.em} ${o.addr || ''}`.toLowerCase().includes(q))).slice(0, 300);
     $('#histBody').innerHTML = rows.length ? rows.map((o) => {
       const s = statusOf(o.id); const m = meta[o.id] || {};
-      return `<tr><td class="oid">${esc(o.id)}${s === 'rejected' ? '' : `<br><button class="btn ghost sm" data-inv="${esc(o.id)}" title="Print invoice">🧾 Invoice</button>`}</td><td>${new Date(o.ts).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
+      return `<tr><td class="oid">${esc(o.bn || o.id)}${s === 'rejected' ? '' : `<br><button class="btn ghost sm" data-inv="${esc(o.id)}" title="Print invoice">🧾 Invoice</button><button class="btn ghost sm" data-bill="${esc(o.id)}" title="Print thermal bill">Bill</button><button class="btn ghost sm" data-dl="${esc(o.id)}" title="Download invoice file">⬇</button>`}</td><td>${new Date(o.ts).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</td>
         <td>${esc(o.n)}<br><span class="muted">${esc(o.p)}${o.em ? ` · ${esc(o.em)}` : ''}</span>${o.svc === 'deliver' ? `<br><span class="muted">🛵 ${esc(o.addr)}</span>` : ''}</td>
         <td>${o.it.map(([id, n]) => `${n}× ${esc(ITEMS.get(id).name)}`).join(', ')}${o.nt ? `<br><span class="muted">📝 ${esc(o.nt)}</span>` : ''}</td>
-        <td><b>${fmt(o.total)}</b>${o.svc === 'deliver' ? `<br><span class="muted">incl. ${o.fee ? fmt(o.fee) : 'free'} delivery · ${LH.fromShopKm(o.lat, o.lng).toFixed(1)} km</span>` : ''}</td><td>${o.pay === 'upi' ? (m.v ? 'UPI · verified' : 'UPI · pending') : o.svc === 'deliver' ? 'Cash on delivery' : 'Counter'}</td>
+        <td><b>${fmt(o.total)}</b>${o.svc === 'deliver' ? `<br><span class="muted">incl. ${o.fee ? fmt(o.fee) : 'free'} delivery · ${LH.fromShopKm(o.lat, o.lng).toFixed(1)} km</span>` : ''}${o.disc ? `<br><span class="muted">discount ${fmt(o.disc)}</span>` : ''}</td><td>${o.src === 'counter' ? payTxt(o, m) : o.pay === 'upi' ? (m.v ? 'UPI · verified' : 'UPI · pending') : o.svc === 'deliver' ? 'Cash on delivery' : 'Counter'}</td>
         <td><div class="st-wrap"><span class="badge" style="background:${STATUS[s].color}">${esc(LH.statusLabel(o, s, m.r))}</span>${closedChip(o, s)}</div>${m.r ? `<div class="st-reason muted">${esc(m.r)}</div>` : ''}</td></tr>`;
     }).join('') : '<tr><td colspan="7" class="muted" style="padding:30px;text-align:center">No orders found.</td></tr>';
   }
 
   const csvCell = (v) => { let s = String(v ?? ''); if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; return `"${s.replace(/"/g, '""')}"`; };
   function exportCsv() {
-    const head = ['Order', 'Time', 'Name', 'Phone', 'Email', 'Service', 'Table', 'Items', 'Total', 'Payment', 'Payment verified', 'Status', 'Note', 'Address', 'Latitude', 'Longitude', 'Delivery fee', 'Delivery closed by'];
-    const rows = [...orders.values()].sort((a, b) => a.ts - b.ts).map((o) => [o.id, new Date(o.ts).toISOString(), o.n, o.p, o.em, o.svc, o.tbl, o.it.map(([id, q]) => `${q}x ${ITEMS.get(id).name}`).join('; '), o.total, o.pay, (meta[o.id] || {}).v ? 'yes' : 'no', statusOf(o.id), o.nt, o.addr || '', o.lat ?? '', o.lng ?? '', o.fee ?? '', o.svc === 'deliver' && statusOf(o.id) === 'completed' ? ((meta[o.id] || {}).how === 'otp' ? 'code' : (meta[o.id] || {}).how === 'manual' ? 'manual' : 'unknown') : '']);
+    const head = ['Order', 'Time', 'Name', 'Phone', 'Email', 'Service', 'Table', 'Items', 'Total', 'Payment', 'Payment verified', 'Status', 'Note', 'Address', 'Latitude', 'Longitude', 'Delivery fee',     'Delivery closed by', 'Bill no', 'Payment mode', 'Discount', 'GST rate'];
+        const rows = [...orders.values()].sort((a, b) => a.ts - b.ts).map((o) => [o.id, new Date(o.ts).toISOString(), o.n, o.p, o.em, o.svc, o.tbl, o.it.map(([id, q]) => `${q}x ${ITEMS.get(id).name}`).join('; '), o.total, o.pay, (meta[o.id] || {}).v ? 'yes' : 'no', statusOf(o.id), o.nt, o.addr || '', o.lat ?? '', o.lng ?? '', o.fee ?? '', o.svc === 'deliver' && statusOf(o.id) === 'completed' ? ((meta[o.id] || {}).how === 'otp' ? 'code' : (meta[o.id] || {}).how === 'manual' ? 'manual' : 'unknown') : '', o.bn || '', o.pm || '', o.disc ?? '', o.gr ? `${o.gr}${o.gx ? ' extra' : ' incl'}` : '']);
     const blob = new Blob([[head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = `ogbox-orders-${new Date().toISOString().slice(0, 10)}.csv`;
@@ -1636,10 +1643,10 @@
     $('#connInfo').innerHTML = row('Orders channel', i.orders ? '🟢 connected' : '🟠 reconnecting') + row('Status channel', i.ops ? '🟢 connected' : '🟠 reconnecting') + row('Queued messages', i.queued || 0) + row('Orders stored', orders.size);
   }
 
-  function renderAll() { renderKpis(); renderFbBadge(); renderEvBadge(); renderTkBadge(); renderBoard(); renderConfig(); renderConn(); if ($('#tab-analytics').classList.contains('on')) renderAnalytics(); if ($('#tab-history').classList.contains('on')) renderHistory(); if ($('#tab-deliveries').classList.contains('on')) renderDeliveries(); if ($('#tab-events').classList.contains('on')) renderEvents(); if ($('#tab-perks').classList.contains('on')) renderPerks(); if ($('#tab-feedback').classList.contains('on')) { renderFeedback(); markFbSeen(); renderFbBadge(); } }
+  function renderAll() { renderKpis(); renderFbBadge(); renderEvBadge(); renderTkBadge(); renderBoard(); renderConfig(); renderConn(); if ($('#tab-analytics').classList.contains('on')) renderAnalytics(); if ($('#tab-history').classList.contains('on')) renderHistory(); if ($('#tab-counter').classList.contains('on')) window.LHCounter.refresh(); if ($('#tab-deliveries').classList.contains('on')) renderDeliveries(); if ($('#tab-events').classList.contains('on')) renderEvents(); if ($('#tab-perks').classList.contains('on')) renderPerks(); if ($('#tab-feedback').classList.contains('on')) { renderFeedback(); markFbSeen(); renderFbBadge(); } }
 
   /* ---------- UI wiring ---------- */
-  const TABS = { orders: ['Live orders', 'Real-time kitchen board'], deliveries: ['Deliveries', 'Customer locations and live rider tracking'], events: ['Event bookings', 'Parties, celebrations and meetups at the cafe'], perks: ['Perks & tokens', 'Free parking and the kids play area'], analytics: ['Analytics', 'Sales and performance insights'], menu: ['Menu & stock', 'Control availability on the storefront instantly'], history: ['Order history', 'Search, filter and export'], feedback: ['Customer feedback', 'Star ratings and comments about orders, products and service'], settings: ['Settings', 'Alerts, connection and data'] };
+  const TABS = { orders: ['Live orders', 'Real-time kitchen board'], counter: ['Counter', 'Take an order, bill it and print it'], deliveries: ['Deliveries', 'Customer locations and live rider tracking'], events: ['Event bookings', 'Parties, celebrations and meetups at the cafe'], perks: ['Perks & tokens', 'Free parking and the kids play area'], analytics: ['Analytics', 'Sales and performance insights'], menu: ['Menu & stock', 'Control availability on the storefront instantly'], history: ['Order history', 'Search, filter and export'], feedback: ['Customer feedback', 'Star ratings and comments about orders, products and service'], settings: ['Settings', 'Alerts, connection and data'] };
   function showTab(name) {
     if (!TABS[name]) name = 'orders';
     const was = $('.tab.on');
@@ -1650,6 +1657,7 @@
       $('#tabTitle').textContent = TABS[name][0]; $('#tabSub').textContent = TABS[name][1];
       if (name === 'analytics') renderAnalytics();
       if (name === 'history') renderHistory();
+      if (name === 'counter') window.LHCounter.show();
       if (name === 'deliveries') renderDeliveries();
       if (name === 'events') renderEvents();
       if (name === 'perks') renderPerks();
@@ -1757,7 +1765,13 @@
     showTab(location.hash.slice(1));
     $('#histStatus').insertAdjacentHTML('beforeend', Object.entries(STATUS).map(([k, v]) => `<option value="${k}">${v.label}</option>`).join(''));
     $('#histSearch').addEventListener('input', renderHistory);
-    $('#histBody').addEventListener('click', (e) => { const b = e.target.closest('[data-inv]'); if (b) printInvoice(orders.get(b.dataset.inv)); });
+    $('#histBody').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-inv],[data-bill],[data-dl]');
+      if (!b) return;
+      if (b.dataset.inv) printInvoice(orders.get(b.dataset.inv));
+      else if (b.dataset.bill) printBill(orders.get(b.dataset.bill));
+      else if (orders.get(b.dataset.dl)) window.LHCounter.download(orders.get(b.dataset.dl));
+    });
     $('#histStatus').addEventListener('change', renderHistory);
     $('#histSvc').addEventListener('change', renderHistory);
     ['fbRating', 'fbSvc', 'fbShow'].forEach((id) => $(`#${id}`).addEventListener('change', renderFeedback));

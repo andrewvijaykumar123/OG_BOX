@@ -23,6 +23,7 @@
   <link rel="stylesheet" href="editorial.css?v=20261211a">
   <link rel="stylesheet" href="components.css?v=20261213a">
   <link rel="stylesheet" href="brand.css?v=20261211a">
+<link rel="stylesheet" href="counter.css?v=20261209a">
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
@@ -73,6 +74,7 @@
       <div class="logo"><span><svg class="ic"><use href="#i-box"/></svg></span><b>Box</b><small>Admin</small></div>
       <nav id="nav">
         <button data-tab="orders" class="on"><i><svg class="ic"><use href="#i-list"/></svg></i><span>Live orders</span><em id="navCount" hidden>0</em></button>
+        <button data-tab="counter"><i><svg class="ic"><use href="#i-ticket"/></svg></i><span>Counter</span></button>
         <button data-tab="deliveries" id="navDelBtn"><i><svg class="ic"><use href="#i-pin"/></svg></i><span>Deliveries</span><em id="navDel" hidden>0</em></button>
         <button data-tab="events"><i><svg class="ic"><use href="#i-spark"/></svg></i><span>Events</span><em id="navEv" hidden>0</em></button>
         <button data-tab="perks"><i><svg class="ic"><use href="#i-ticket"/></svg></i><span>Perks</span><em id="navKd" hidden>0</em></button>
@@ -104,6 +106,8 @@
         <div class="seg" id="boardSvc" role="group" aria-label="Filter orders"><button type="button" data-v="all" class="on">All orders</button><button type="button" data-v="deliver">Home delivery</button><button type="button" data-v="instore">Dine-in &amp; takeaway</button></div>
         <div class="board" id="board"></div>
       </section>
+
+      <section class="tab" id="tab-counter"></section>
 
       <section class="tab" id="tab-deliveries">
         <div class="dv-grid">
@@ -219,6 +223,7 @@
             <button class="btn danger sm" id="clearBoard">Clear board for everyone</button>
             <button class="btn danger sm" id="wipeStore">Clear all old storefront data</button></div></div>
           <div class="panel"><h3>Security</h3><ul class="list"><li>Orders are readable only by the signed-in admin account (Firestore security rules).</li><li>Customers can create orders but never read other customers' orders.</li><li>Session auto-locks after 90 minutes of inactivity.</li><li>Change the password in Firebase Console, Authentication.</li></ul></div>
+          <div id="printSettings" class="print-settings"></div>
         </div>
       </section>
     </div>
@@ -232,10 +237,12 @@
   <script src="fb.js"></script>
   <script src="core.js?v=20261212a"></script>
   <script src="map.js?v=20261101b"></script>
-  <script src="mailtpl.js?v=20261208a"></script>
+  <script src="mailtpl.js?v=20261209a"></script>
+  <script src="print.js?v=20261209a"></script>
   <script src="motion.js?v=20261214a"></script>
   <script src="box.js?v=20261211a"></script>
-  <script src="app.js?v=20261214b"></script>
+  <script src="counter.js?v=20261209a"></script>
+  <script src="app.js?v=20261214c"></script>
   <script src="pwa.js"></script>
 </body>
 </html>
