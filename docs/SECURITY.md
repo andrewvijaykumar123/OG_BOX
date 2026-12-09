@@ -59,7 +59,7 @@ These settings live in vendor consoles, not in the repo. Tick each one after you
 | `CONSOLE_ADMIN` | on staff change / 90 days | `deploy-ayini.ps1` with a new `$env:AYINI_PASSWORD` |
 | `TRUSTED_IP_SECRET` | every 90 days | See below; update both sides together |
 | `FIREBASE_SERVICE_ACCOUNT` | every 90 days | Create a new key in Google Cloud IAM, update the GitHub secret, delete the old key |
-| `FB_SA_JSON` (relay Worker, coupons) | every 90 days | **Currently the Firebase Admin SDK key (broad access): replace it with a dedicated service account that has only the Cloud Datastore User role** (Google Cloud, IAM, Service accounts, Keys), then `npx wrangler secret put FB_SA_JSON` in `admin/` and delete the old key. Never commit it. |
+| `FB_SA_JSON` (relay Worker, coupons) | every 90 days | Dedicated service account `ogbox-relay@ogbox-d0c4d.iam.gserviceaccount.com` with only **Cloud Datastore User** (done). To rotate: create a new key for it in Google Cloud IAM, `npx wrangler secret put FB_SA_JSON` in `admin/` (pipe the JSON, never save it), then delete the old key. Never commit it. |
 | `CLOUDFLARE_API_TOKEN` | every 90 days | Roll the token; update the GitHub environment secret |
 
 ## TRUSTED_IP_SECRET (Ayini proxy <-> platform)
