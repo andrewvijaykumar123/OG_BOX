@@ -1,7 +1,7 @@
 ﻿// Offline support: the app shell is cached; live data stays with Firebase and its own offline cache.
-const CACHE = 'lh-shell-v24';
+const CACHE = 'lh-shell-v25';
 const SHELL = [
-  './', '404.html', 'index.html', 'tokens.css', 'fonts.css', 'styles.css', 'luxe.css', 'editorial.css', 'brand.css', 'components.css', 'counter.css', 'fb-config.js', 'fb.js', 'core.js', 'map.js', 'map.css', 'mailtpl.js', 'print.js', 'motion.js', 'box.js', 'counter.js', 'app.js', 'pwa.js',
+  './', '404.html', 'index.html', 'tokens.css', 'fonts.css', 'styles.css', 'luxe.css', 'editorial.css', 'brand.css', 'components.css', 'counter.css', 'compat.js', 'fb-config.js', 'fb.js', 'core.js', 'map.js', 'map.css', 'mailtpl.js', 'print.js', 'motion.js', 'box.js', 'counter.js', 'app.js', 'pwa.js',
   'manifest.webmanifest', 'assets/icon-192.png', 'assets/icon-512.png', 'assets/apple-touch-icon.png', 'PaymentQR/OG Box QR.jpeg',
   'assets/fonts/bricolage-normal-400-800.woff2', 'assets/fonts/grotesk-normal-300-700.woff2', 'assets/fonts/sora-normal-100-800.woff2',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',

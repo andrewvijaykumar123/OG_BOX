@@ -24,6 +24,7 @@ h1 em{background-image:var(--gold-text);-webkit-background-clip:text;background-
 .ogbox3d .f{position:absolute;inset:0;border:1.5px solid rgba(255,138,88,.62);border-radius:10%;background:linear-gradient(145deg,rgba(255,138,88,.22) 0%,rgba(255,106,61,.08) 48%,rgba(47,212,101,.11) 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 0 42px rgba(255,106,61,.18);backface-visibility:visible}
 .ogbox3d .f::before{content:"";position:absolute;inset:12%;border:1px solid rgba(255,255,255,.16);border-radius:8%;pointer-events:none}
 .ogbox3d .f::after{content:"";position:absolute;inset:0;border-radius:inherit;background:linear-gradient(125deg,rgba(255,255,255,.26) 0%,transparent 38%,transparent 72%,rgba(47,212,101,.14) 100%);pointer-events:none}
+.ogbox3d,.ogbox3d *{pointer-events:none}
 .ogbox3d .f1{transform:translateZ(calc(var(--s,128px)/2))}
 .ogbox3d .f2{transform:rotateY(180deg) translateZ(calc(var(--s,128px)/2))}
 .ogbox3d .f3{transform:rotateY(90deg) translateZ(calc(var(--s,128px)/2))}

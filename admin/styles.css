@@ -2,7 +2,7 @@
 *{box-sizing:border-box;margin:0;padding:0}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scrollbar-gutter:stable}
 @media (min-width:1600px){html{font-size:112.5%}}
-@media (min-width:1920px){html{font-size:125%}}
+@media (min-width:1920px){html{font-size:142%}}
 @media (min-width:2560px){html{font-size:150%}}
 @media (min-width:3200px){html{font-size:200%}}
 body{font-family:var(--font);background:var(--bg);color:var(--text);line-height:1.5;-webkit-font-smoothing:antialiased;min-height:100vh;min-height:100dvh;overflow-x:hidden}

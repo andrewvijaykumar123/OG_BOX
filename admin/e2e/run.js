@@ -1040,8 +1040,8 @@ async function until(fn, ms = 8000, step = 60) {
 
   /* ---------------- Layout and accessibility ---------------- */
   await scenario('layout, accessibility and console cleanliness', async () => {
-    for (const vp of [{ width: 360, height: 740 }, { width: 768, height: 1024 }, { width: 1440, height: 900 }]) {
-      const s = await newShop({ viewport: vp, mobile: vp.width < 700 });
+    for (const vp of [{ width: 320, height: 640 }, { width: 360, height: 740 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1440, height: 900 }, { width: 1920, height: 1080 }, { width: 3840, height: 2160 }]) {
+      const s = await newShop({ viewport: vp, mobile: vp.width < 1000 });
       check(`storefront has no horizontal overflow at ${vp.width}px`, (await overflow(s)) <= 1, String(await overflow(s)));
       const unnamed = await s.page.evaluate(() => [...document.querySelectorAll('button, a[href], input, textarea, select')].filter((e) => !e.hidden && !(e.getAttribute('aria-label') || e.textContent.trim() || e.getAttribute('placeholder') || e.labels?.length || e.getAttribute('title'))).map((e) => e.outerHTML.slice(0, 80)));
       check(`storefront controls are named at ${vp.width}px`, unnamed.length === 0, unnamed.join(' ; '));
@@ -1049,10 +1049,11 @@ async function until(fn, ms = 8000, step = 60) {
       check('images have alt text', noAlt === 0);
       await s.ctx.close(); world.pages.splice(world.pages.indexOf(s), 1);
     }
-    for (const vp of [{ width: 390, height: 800, mobile: true }, { width: 1024, height: 768 }]) {
+    const ADMIN_VPS = [{ width: 320, height: 640, mobile: true }, { width: 390, height: 800, mobile: true }, { width: 844, height: 390, mobile: true }, { width: 820, height: 1180, mobile: true }, { width: 1024, height: 768 }, { width: 1366, height: 768 }, { width: 1920, height: 1080 }, { width: 3840, height: 2160 }];
+    for (const vp of ADMIN_VPS) {
       const h = await world.open('admin', { viewport: { width: vp.width, height: vp.height }, mobile: vp.mobile, geo: geoAt(1) });
       await world.login(h);
-      for (const tab of ['orders', 'deliveries', 'events', 'analytics', 'menu', 'history', 'feedback', 'settings']) {
+      for (const tab of ['orders', 'counter', 'deliveries', 'events', 'analytics', 'menu', 'history', 'feedback', 'perks', 'coupons', 'settings']) {
         await h.page.evaluate((t) => document.querySelector(`#nav [data-tab="${t}"]`).click(), tab);
         await sleep(150);
         const ov = await overflow(h);

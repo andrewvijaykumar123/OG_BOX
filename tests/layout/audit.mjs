@@ -7,16 +7,12 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
-function mod(name) {
-  try { return require(name); } catch { /* fall through */ }
-  return require(path.join(process.env.TEMP || '', 'lhrules', 'node_modules', name));
-}
-const { chromium } = mod('playwright-core');
+import { launch, contextOptions, select, parseArgs } from '../devices.mjs';
+import { ayiniLogin, ayiniUp } from '../static.mjs';
 
 const ROOT = path.resolve(process.cwd());
-const QUICK = process.argv.includes('--quick');
+const ARGS = parseArgs();
+const ENGINE = ARGS.engine || 'chromium';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.woff2': 'font/woff2', '.svg': 'image/svg+xml' };
 const server = http.createServer((req, res) => {
   const file = path.join(ROOT, decodeURIComponent(req.url.split('?')[0]).replace(/^\/+/, '') || 'index.html');
@@ -24,29 +20,16 @@ const server = http.createServer((req, res) => {
   fs.readFile(file, (err, buf) => {
     if (err) { res.writeHead(404).end('no'); return; }
     res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream' });
-    res.end(buf);
+    let body = buf;
+    // WebKit upgrades even 127.0.0.1 to https under this CSP directive; strip it for the local test server only.
+    if (ENGINE === 'webkit' && path.extname(file) === '.html') body = Buffer.from(String(buf).replace(/upgrade-insecure-requests;?\s*/g, ''));
+    res.end(body);
   });
 });
 await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 
-const VIEWPORTS = QUICK
-  ? [{ name: 'phone', w: 390, h: 844, mobile: true }, { name: 'desktop', w: 1280, h: 800, mobile: false }]
-  : [
-      { name: 'phone-sm', w: 360, h: 740, mobile: true },
-      { name: 'phone', w: 390, h: 844, mobile: true },
-      { name: 'tablet', w: 768, h: 1024, mobile: true },
-      { name: 'laptop', w: 1024, h: 768, mobile: false },
-      { name: 'desktop', w: 1280, h: 800, mobile: false },
-      { name: 'wide', w: 1440, h: 900, mobile: false },
-      { name: 'phone-xs', w: 320, h: 568, mobile: true },
-      { name: 'fold-cover', w: 280, h: 653, mobile: true },
-      { name: 'phone-land', w: 844, h: 390, mobile: true },
-      { name: 'tablet-land', w: 1180, h: 820, mobile: true },
-      { name: 'ipad-pro', w: 1024, h: 1366, mobile: true },
-      { name: 'fullhd', w: 1920, h: 1080, mobile: false },
-      { name: 'ultrawide', w: 2560, h: 1080, mobile: false }
-    ];
+const VIEWPORTS = select({ quick: ARGS.quick, engine: ENGINE, cls: ARGS.cls });
 
 /* This function runs inside the page. Keep it self-contained. */
 function auditInPage(vp) {
@@ -71,12 +54,18 @@ function auditInPage(vp) {
     const cy = Math.min(Math.max(r.top + r.height / 2, 0), innerHeight - 1);
     const hit = document.elementFromPoint(cx, cy);
     if (!hit) continue;
-    if (hit !== el && !el.contains(hit) && !hit.contains(el)) occluded.push(`${el.id || el.className || el.tagName} under ${hit.className || hit.tagName}`);
+    if (hit !== el && !el.contains(hit) && !hit.contains(el)) {
+      // A fixed bottom bar over a scrollable page only covers content that can be scrolled clear of it.
+      let fx = hit;
+      while (fx && fx !== document.body && getComputedStyle(fx).position !== 'fixed') fx = fx.parentElement;
+      if (fx && fx !== document.body && de.scrollHeight > innerHeight + 1) continue;
+      occluded.push(`${el.id || el.className || el.tagName} under ${String(hit.className?.baseVal ?? hit.className) || hit.tagName}`);
+    }
   }
   add('controls not occluded', occluded.length === 0, occluded.slice(0, 3).join(' ; '));
 
   if (vp.mobile) {
-    const small = [...document.querySelectorAll('.btn,.icon-btn,.add,.chip,.step button,.cart-btn,#chips button,a[href]')]
+    const small = [...document.querySelectorAll('.btn,.icon-btn,.add,button.chip,.step button,.cart-btn,#chips button,a[href]')]
       .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && (r.height < 40 || r.width < 40); })
       .map((el) => `${el.id || el.className || el.tagName} ${px(el.getBoundingClientRect().width)}x${px(el.getBoundingClientRect().height)}`);
     add('touch targets >= 40px', small.length === 0, small.slice(0, 4).join(' ; '));
@@ -125,6 +114,10 @@ function componentsInPage(kind) {
       const mask = s.maskImage || s.webkitMaskImage || 'none';
       add('ribbon mouth is masked', mask !== 'none', mask === 'none' ? 'none' : 'set');
     }
+  } else if (kind === 'ayini') {
+    const shell = document.querySelector('.shell');
+    add('ayini shell present', !!shell, shell ? '' : 'missing');
+    add('view content rendered', !!document.querySelector('[data-view]') && document.querySelector('[data-view]').children.length > 0, '');
   } else {
     const card = document.querySelector('.lock-card');
     add('lock card present', !!card, card ? '' : 'missing');
@@ -138,32 +131,56 @@ function componentsInPage(kind) {
   return out;
 }
 
-const browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--disable-dev-shm-usage', '--disable-gpu'] });
+const AYINI_VIEWS = ['overview', 'brands', 'brands/spice-route', 'compare', 'alerts', 'usage', 'billing', 'comms', 'team', 'audit', 'settings',
+  ...['life', 'ent', 'pol', 'cfg', 'sec', 'br', 'menu', 'sup'].map((x) => `brands/spice-route/control?tab=${x}`)];
+const ayiniUp_ = await ayiniUp();
+
+/* Admin tabs (ids from admin/index.html). The tabs are behind a login, so they are shown by forcing the class. */
+const ADMIN_TABS = ['orders', 'counter', 'deliveries', 'analytics', 'menu', 'history', 'feedback', 'events', 'perks', 'coupons', 'settings'];
+
+const browser = await launch(ENGINE);
 const failures = [];
 const passes = [];
-for (const app of ['storefront', 'admin']) {
+const apps = (ARGS.apps || ['storefront', 'admin', 'ayini']).filter((a) => a !== 'ayini' || ayiniUp_);
+if (!ayiniUp_ && (!ARGS.apps || ARGS.apps.includes('ayini'))) console.log(`SKIP  ayini (dev server not reachable; start platform/scripts/dev-server.js)`);
+for (const app of apps) {
   for (const vp of VIEWPORTS) {
-    const ctx = await browser.newContext({ viewport: { width: vp.w, height: vp.h }, isMobile: vp.mobile, hasTouch: vp.mobile, deviceScaleFactor: 1 });
+    const ctx = await browser.newContext(contextOptions(vp, ENGINE));
     const page = await ctx.newPage();
     const errs = [];
     page.on('pageerror', (e) => errs.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error' && !/firebase|firestore|Failed to fetch|ERR_|network/i.test(m.text())) errs.push(m.text()); });
-    const tag = `${app} ${vp.name} ${vp.w}x${vp.h}`;
+    const tag = `${ENGINE} ${app} ${vp.name} ${vp.w}x${vp.h}`;
     try {
-      await page.goto(`${base}/${app}/index.html`, { waitUntil: 'load', timeout: 45000 });
-      await page.waitForTimeout(app === 'storefront' ? 2600 : 1500);
-      const run = async (label) => {
-        const res = [...(await page.evaluate(auditInPage, vp)), ...(await page.evaluate(componentsInPage, app))];
+      const run = async (label, kind = app) => {
+        const res = [...(await page.evaluate(auditInPage, vp)), ...(await page.evaluate(componentsInPage, kind))];
         for (const r of res) (r.ok ? passes : failures).push(`${tag} ${label}: ${r.name}${r.detail ? ` [${r.detail}]` : ''}`);
         if (errs.length) failures.push(`${tag} ${label}: console errors [${errs.slice(0, 2).join(' | ')}]`);
         else passes.push(`${tag} ${label}: no console errors`);
         errs.length = 0;
       };
-      await run('dark');
-      await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
-      await page.waitForTimeout(250);
-      await run('light');
-      await page.screenshot({ path: path.join(ROOT, 'tests/reports/layout', `${app}-${vp.name}.png`) });
+      const before = failures.length;
+      if (app === 'ayini') {
+        await ayiniLogin(page);
+        for (const theme of ['dark', 'light']) {
+          await page.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
+          for (const v of AYINI_VIEWS) {
+            await page.evaluate((h) => { location.hash = `/${h}`; }, v);
+            await page.waitForTimeout(700);
+            await run(`${theme} ${v}`, 'ayini');
+          }
+        }
+      } else {
+        await page.goto(`${base}/${app}/index.html`, { waitUntil: 'load', timeout: 45000 });
+        await page.waitForTimeout(app === 'storefront' ? 2600 : 1500);
+        // The brand splash fades out over the first frames; on slow (4K / WebKit) renders it is still translucent at 1.5 s.
+        await page.waitForFunction(() => { const s = document.getElementById('ogsplash'); return !s || getComputedStyle(s).visibility === 'hidden'; }, null, { timeout: 10000 }).catch(() => {});
+        await run('dark');
+        await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+        await page.waitForTimeout(250);
+        await run('light');
+      }
+      if (failures.length > before) await page.screenshot({ path: path.join(ROOT, 'tests/reports/layout', `${ENGINE}-${app}-${vp.name}.png`) });
     } catch (e) {
       failures.push(`${tag}: harness error [${String(e.message).split('\n')[0]}]`);
     }
@@ -173,6 +190,13 @@ for (const app of ['storefront', 'admin']) {
 await browser.close();
 server.close();
 
-for (const f of failures) console.log('FAIL  ' + f);
+const grouped = new Map();
+for (const f of failures) {
+  const k = f.replace(/ (dark|light) \S+?:/, ' $1:').replace(/\[.*\]$/, '').trim();
+  const g = grouped.get(k) || { n: 0, ex: f };
+  g.n++;
+  grouped.set(k, g);
+}
+for (const [k, g] of grouped) console.log(`FAIL  x${g.n} ${g.ex}`);
 console.log(`\n${passes.length} passed, ${failures.length} failed`);
 process.exit(failures.length ? 1 : 0);

@@ -146,7 +146,7 @@ a{color:inherit;text-decoration:none}
 .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--mute)}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 .legend i{width:10px;height:10px;border-radius:3px}
-.heat{display:grid;grid-template-columns:34px repeat(24,1fr);gap:3px;font-size:10px;color:var(--dim)}
+.heat{display:grid;grid-template-columns:34px repeat(24,minmax(0,1fr));gap:3px;font-size:10px;color:var(--dim)}
 .heat div{aspect-ratio:1;border-radius:4px;min-height:12px;transition:transform .2s var(--spring),box-shadow .2s}
 .heat div.c:hover{transform:scale(1.5);z-index:2;box-shadow:0 0 0 1px var(--a2)}
 .heat .h{aspect-ratio:auto;text-align:center;align-self:end}
@@ -168,7 +168,8 @@ a{color:inherit;text-decoration:none}
 .alert.critical .ic{background:rgba(251,113,133,.15);color:var(--bad)}
 .alert.warning .ic{background:rgba(251,191,36,.15);color:var(--warn)}
 .alert.info .ic{background:rgba(34,211,238,.15);color:var(--a2)}
-.alert p{flex:1;font-size:13px}
+.alert{flex-wrap:wrap}
+.alert p{flex:1 1 10rem;min-width:0;overflow-wrap:anywhere;font-size:13px}
 .alert small{color:var(--mute)}
 
 /* overlays */
@@ -219,9 +220,10 @@ a{color:inherit;text-decoration:none}
 @media(max-width:900px){
   .login{grid-template-columns:1fr}.login .hero{padding-bottom:0}.floaters{display:none}
   .shell,.shell.slim{grid-template-columns:1fr}
-  .side{position:fixed;top:auto;bottom:0;left:0;right:0;height:auto;flex-direction:row;padding:8px;border-right:0;border-top:1px solid var(--line);background:var(--bg2)}
+  .side{position:fixed;top:auto;bottom:0;left:0;right:0;height:auto;flex-direction:row;padding:8px max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));border-right:0;border-top:1px solid var(--line);background:var(--bg2)}
   .logo,.side-foot,.nav a span{display:none}.nav{flex-direction:row;flex:1;justify-content:space-around}.nav a{padding:10px}
-  .main{padding-bottom:96px}
+  .main{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px));padding-left:max(clamp(16px,2.4vw,36px),env(safe-area-inset-left));padding-right:max(clamp(16px,2.4vw,36px),env(safe-area-inset-right))}
+  .top{padding-top:max(16px,env(safe-area-inset-top))}
 }
 @media print{
   .side,.top .btn,.top .seg,.toasts,.aurora,.grain{display:none!important}
@@ -236,4 +238,15 @@ a{color:inherit;text-decoration:none}
 textarea.in{min-height:96px;resize:vertical;font:inherit;line-height:1.5}
 select.in{appearance:auto}
 @media(max-width:760px){.rowf{grid-template-columns:1fr}}
-@media print{body>*:not(.scrim){display:none!important}.scrim{position:static!important;background:none!important;backdrop-filter:none!important;padding:0!important;display:block!important}.modal{box-shadow:none!important;border:0!important;width:100%!important;max-width:none!important;background:#fff!important;color:#111!important}.modal .acts,.modal .btn{display:none!important}.modal .mute,.modal td,.modal th{color:#111!important}}
+@media(max-width:900px){.card{overflow-x:auto}}
+@media(pointer:coarse){
+  .btn{min-height:44px}
+  .btn.icon{min-width:44px;min-height:44px;justify-content:center}
+  .crumbs a{padding:13px 0;margin:-13px 0}
+  a.chip{min-height:40px}
+}
+@media(min-width:1280px){.main{padding-right:max(clamp(16px,2.4vw,36px),calc(2.6vw / var(--z,1)))}.side{padding-top:max(18px,calc(2.5vh / var(--z,1)));padding-left:max(14px,calc(2.5vw / var(--z,1)))}.top{padding-top:max(16px,calc(2.5vh / var(--z,1)))}}
+@media(min-width:1920px){html{zoom:1.35;--z:1.35}}
+@media(min-width:2560px){html{zoom:1.75;--z:1.75}}
+@media(min-width:3200px){html{zoom:2.7;--z:2.7}}
+@media(min-width:1600px){:focus-visible{outline-width:3px;outline-offset:3px}}@media print{body>*:not(.scrim){display:none!important}.scrim{position:static!important;background:none!important;backdrop-filter:none!important;padding:0!important;display:block!important}.modal{box-shadow:none!important;border:0!important;width:100%!important;max-width:none!important;background:#fff!important;color:#111!important}.modal .acts,.modal .btn{display:none!important}.modal .mute,.modal td,.modal th{color:#111!important}}

@@ -113,3 +113,20 @@ html[data-motion="off"] .col-empty::after,
 html[data-motion="off"] .card.is-best .tag::after,
 html[data-motion="off"] .lock-ico::after,
 html[data-motion="off"] #ogsplash::before{animation:none!important}
+
+/* Legibility floor: nothing below the caption token (.72rem), so small text stays readable on phones. */
+.btn.sm,.cart-btn,.live-pill,.link,.eyebrow,.stats span,.diet button,#chips .chip,.cat-head p,.tag,.add,
+.field label,.otp-box small,.upi-box small,.seg button,.seg.three button,.back,.badge,.tracker .st,.lock-card p,
+.logo small,#nav button,.switch.big,.kpi span,.ocard .chip,.fb-chip,.act,.tbl th,.bar-col span,.bar-col div em,
+.brand,.brand span:last-child,.sheet-cat,.chip,.chip small,.pbest,.tbl .badge,.tbl .chip,html .leaflet-container .leaflet-control-attribution{font-size:max(.72rem,var(--fs-caption,.72rem))}
+
+/* Ultrawide walls and bars: scale type by screen height, not width, so the first screen still fits. */
+@media (min-aspect-ratio:2/1) and (min-width:2400px){
+  html{font-size:max(100%,calc(100vh * .0148))}
+}
+
+/* Touch devices: 44px minimum hit area. */
+@media (pointer:coarse){
+  .btn,.btn.sm,.stepper button{min-height:2.75rem}
+  .stepper button{min-width:2.75rem}
+}

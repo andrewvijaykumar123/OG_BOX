@@ -58,6 +58,8 @@ h1,h2,h3{font-family:var(--serif);font-weight:500;letter-spacing:.005em}
 
 /* ---------- Header and brand ---------- */
 .topbar{background:var(--glass);border-bottom:0;position:sticky;padding-inline:max(clamp(.875rem,4vw,2.5rem),calc((100% - 77.5rem) / 2 + 1.75rem))}
+@media (min-width:1280px){.topbar{padding-top:max(.75rem,2.5vh)}.pk-nudge{right:max(.75rem,2.5vw)}}
+@media (max-width:640px){.topbar{flex-wrap:wrap}.top-actions{margin-left:auto;flex-wrap:wrap;justify-content:flex-end}}
 .topbar::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;background:linear-gradient(90deg,transparent,var(--line2) 20%,var(--accent) 50%,var(--line2) 80%,transparent);opacity:.7}
 .topbar.scrolled{box-shadow:0 .5rem 1.5rem rgba(0,0,0,.3)}
 [data-theme=light] .topbar.scrolled{box-shadow:0 .5rem 1.5rem rgba(90,64,20,.1)}
@@ -76,7 +78,7 @@ h1,h2,h3{font-family:var(--serif);font-weight:500;letter-spacing:.005em}
 .eyebrow{padding:0;border:0;background:none;border-radius:0;font-family:var(--caps);font-weight:500;font-size:.7rem;letter-spacing:.34em;color:var(--accent-ink)}
 .eyebrow::before,.eyebrow::after{content:"";display:inline-block;width:2.4rem;height:1px;vertical-align:middle;margin:0 1rem;background:linear-gradient(90deg,transparent,var(--accent))}
 .eyebrow::after{background:linear-gradient(270deg,transparent,var(--accent))}
-h1{font-weight:500;font-size:var(--fs-display);line-height:var(--lh-tight);letter-spacing:-.01em;margin:1.6rem 0 1.4rem;text-wrap:balance}
+h1{font-weight:500;font-size:var(--fs-display);line-height:var(--lh-tight);letter-spacing:-.01em;margin:1.6rem 0 1.4rem;text-wrap:balance;overflow-wrap:break-word}
 /* The accent line is italic and painted by a gradient clipped to its text box. Italic glyphs
    lean past that box, so the last letter loses its paint (the "d" in "boxed" was half cut).
    A small padding bleed, cancelled by a matching negative margin, keeps the layout identical
@@ -110,11 +112,12 @@ h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s;p
 }
 
 /* ---------- Storefront menu ---------- */
+.search{min-width:0;max-width:100%}.search input{min-width:0;width:100%}
 .search{border-radius:var(--r-sm);background:transparent;border:0;border-bottom:1px solid var(--line2);padding:0 .25rem;transition:border-color .3s,box-shadow .3s}
 .search:focus-within{border-color:var(--accent);box-shadow:0 1px 0 var(--accent)}
 .search .ic{color:var(--accent);width:1.1rem;height:1.1rem}
 .search input{text-overflow:ellipsis;min-width:0}
-.diet{border-radius:2px;background:transparent;border:1px solid var(--line);padding:.25rem}
+.diet{border-radius:2px;background:transparent;border:1px solid var(--line);padding:.25rem;max-width:100%;overflow-x:auto}
 .diet button{border-radius:2px;font-family:var(--caps);font-weight:600;font-size:.68rem;letter-spacing:.12em;text-transform:uppercase}
 .diet button.on{background:var(--gold);color:var(--on-gold)}
 #chips{border-bottom:1px solid var(--line)}
@@ -125,6 +128,7 @@ h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s;p
 .cat{margin-top:3.25rem}
 .cat-head{padding-bottom:1.1rem;border-bottom:1px solid var(--line)}
 .cat-head h2{font-weight:500;font-size:var(--fs-2xl)}
+.cat-head>div:not(.cat-ico){min-width:0}.cat-head h2,.cat-head p{overflow-wrap:anywhere}.cat-ico{flex:none}
 .cat-head p{font-family:var(--caps);font-size:.62rem;letter-spacing:.2em;text-transform:uppercase;margin-top:.25rem}
 .cat-ico,.emoji{border-radius:50%;background:radial-gradient(circle at 30% 25%,var(--tint),transparent 70%),var(--bg2);border:1px solid var(--line2);box-shadow:inset 0 0 0 .2rem var(--bg2),inset 0 0 0 calc(.2rem + 1px) var(--line)}
 .cat-ico{width:3.75rem;height:3.75rem;font-size:1.7rem}
@@ -580,7 +584,7 @@ html[data-motion="off"] .sheet::backdrop{transition:none}
 @media (prefers-reduced-motion:reduce){.emoji,.cat-ico,.sig-ico,.sheet-ico{transition:none}}
 
 /* ---------- P2: composition ---------- */
-.hero-grid{display:grid;gap:clamp(1.5rem,4vw,3rem);align-items:center}
+.hero-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(1.5rem,4vw,3rem);align-items:center}
 @media (min-width:1080px){
   .hero-grid{grid-template-columns:minmax(0,1.06fr) minmax(0,.94fr)}
   .hero{text-align:left}
@@ -634,6 +638,7 @@ html[data-motion="off"] .sheet::backdrop{transition:none}
 .hero::after{content:"";position:absolute;inset:-12% -6% auto;height:70%;z-index:0;pointer-events:none;background:radial-gradient(45% 60% at 22% 0%,var(--tint),transparent 62%),radial-gradient(40% 55% at 78% 10%,hsl(145 70% 45%/.12),transparent 62%);animation:drift 18s ease-in-out infinite alternate}
 @keyframes drift{to{transform:translate3d(2%,3%,0) scale(1.06)}}
 .hero-inner,.float-layer{position:relative;z-index:1}
+.hero-inner{width:100%;min-width:0}
 .card::before{background:radial-gradient(24rem circle at var(--mx,50%) var(--my,0%),hsl(var(--h,32) 90% 60%/.16),transparent 45%),radial-gradient(12rem circle at var(--mx,50%) var(--my,0%),rgba(255,255,255,.10),transparent 60%)}
 .empty{position:relative;padding-top:6.5rem}
 .empty::before{content:"📦";position:absolute;left:50%;top:1.8rem;transform:translateX(-50%);font-size:2.7rem;opacity:.55}
@@ -766,6 +771,7 @@ html[data-motion="off"] .glider-ink{transition:none!important}
 .sig-track .sig{flex:0 0 min(17rem,78vw)}
 .sig-row:hover .sig-track,.sig-row:focus-within .sig-track{animation-play-state:paused}
 @keyframes sigScroll{to{transform:translateX(calc(-50% - .55rem))}}
+@media (prefers-reduced-motion:reduce){.aurora i,.sig-track,.float-layer>span,.empty-cart .big{animation:none!important}}
 [data-motion=off] .sig-track{animation-duration:var(--sig-dur,30s)!important;animation-iteration-count:infinite!important}
 
 /* Motion v2.3: loops rest in background tabs; hero drifts away as it scrolls out (progressive) */

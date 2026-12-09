@@ -14,7 +14,9 @@ const password = process.env.AYINI_PASSWORD;
 if (!password) { console.error('Set AYINI_PASSWORD'); process.exit(2); }
 
 const browser = await chromium.launch({ channel: 'msedge', headless: true });
-const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+const [vw, vh] = (process.env.FLOW_VP || '1440x900').split('x').map(Number); // e.g. FLOW_VP=390x844; needs a fresh dev server per run (the flow changes state)
+const touch = vw < 1100;
+const page = await (await browser.newContext({ viewport: { width: vw, height: vh }, hasTouch: touch, isMobile: vw < 900 })).newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(`page error ${e.stack ?? e}`));
 // the single 400 is the deliberate maker-checker refusal below

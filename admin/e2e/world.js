@@ -251,7 +251,9 @@ class Db {
 async function createWorld({ shopDir, adminDir, port = 8130, headed = false } = {}) {
   const LH = loadCore();
   const db = new Db(LH);
-  const { chromium } = loadPlaywright();
+  const pwLib = loadPlaywright();
+  const ENGINE = process.env.E2E_ENGINE || 'chromium'; // chromium | webkit | firefox
+  const launchBrowser = () => (ENGINE === 'chromium' ? pwLib.chromium.launch({ channel: 'msedge', headless: !headed }) : pwLib[ENGINE].launch({ headless: !headed }));
   const world = {
     LH, db, port, emails: [], dispatches: [], ownerChecks: [], restCalls: [], errors: [], pages: [], origin: `http://127.0.0.1:${port}`,
     relay: { mode: 'ok', smtpMs: 600 }, // ok | unset (501) | old (400) | down (network error)
@@ -269,10 +271,12 @@ async function createWorld({ shopDir, adminDir, port = 8130, headed = false } = 
     if (!file.startsWith(dirs[m[1]]) && rel !== '/fb.js') { r.writeHead(403); return r.end(); }
     if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) { r.writeHead(404); return r.end(); }
     r.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+    // WebKit upgrades even 127.0.0.1 to https under this CSP directive; strip it for the local test server only.
+    if (ENGINE === 'webkit' && path.extname(file) === '.html') return r.end(fs.readFileSync(file, 'utf8').replace(/upgrade-insecure-requests;?\s*/g, ''));
     fs.createReadStream(file).pipe(r);
   }).listen(port, '127.0.0.1');
 
-  let browser = await chromium.launch({ channel: 'msedge', headless: !headed });
+  let browser = await launchBrowser();
   let pageSeq = 0;
 
   /* The suite closes whole contexts to simulate a device going away. On a loaded machine Edge can
@@ -280,7 +284,7 @@ async function createWorld({ shopDir, adminDir, port = 8130, headed = false } = 
   async function ensureBrowser() {
     if (browser && browser.isConnected()) return browser;
     try { await browser.close(); } catch (e) { /* already gone */ }
-    browser = await chromium.launch({ channel: 'msedge', headless: !headed });
+    browser = await launchBrowser();
     return browser;
   }
 
@@ -350,14 +354,14 @@ async function createWorld({ shopDir, adminDir, port = 8130, headed = false } = 
     let ctx;
     try {
       ctx = await browser.newContext({
-        viewport: opts.viewport || { width: 390, height: 844 }, hasTouch: !!opts.mobile, isMobile: !!opts.mobile,
+        viewport: opts.viewport || { width: 390, height: 844 }, hasTouch: !!opts.mobile, isMobile: !!opts.mobile && ENGINE !== 'firefox',
         geolocation: opts.geo, permissions: opts.geo ? ['geolocation'] : [], serviceWorkers: 'block', acceptDownloads: true
       });
     } catch (e) {
       if (!/Target page, context or browser has been closed|Target closed/i.test(String(e && e.message))) throw e;
-      browser = await chromium.launch({ channel: 'msedge', headless: !headed });
+      browser = await launchBrowser();
       ctx = await browser.newContext({
-        viewport: opts.viewport || { width: 390, height: 844 }, hasTouch: !!opts.mobile, isMobile: !!opts.mobile,
+        viewport: opts.viewport || { width: 390, height: 844 }, hasTouch: !!opts.mobile, isMobile: !!opts.mobile && ENGINE !== 'firefox',
         geolocation: opts.geo, permissions: opts.geo ? ['geolocation'] : [], serviceWorkers: 'block', acceptDownloads: true
       });
     }

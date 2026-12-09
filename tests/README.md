@@ -9,7 +9,11 @@ local code, Cloudflare preview/production (read-only), and the deployed Worker (
 | `security/` | secret/credential scanner for the working tree **and** full git history |
 | `probe/` | read-only production checks: headers, auth gates, CORS, rules, cache, deployed assets |
 | `motion/` | motion runtime, brand design system and **cross-app uniformity** (41 checks) |
-| `layout/` | **layout/visual matrix** — 2 apps × 6 viewports × 2 themes, overflow/occlusion/clipping/touch/breakpoints |
+| `layout/` | **layout/visual matrix** — storefront, admin and Ayini × 19 viewports (phone, tablet, laptop, desktop, TV) × 2 themes × 3 engines (`--engine chromium|webkit|firefox`, `--class phone|tablet|laptop|desktop|tv`, `--apps`, `--quick`) |
+| `tv/` | **smart-TV suite** — 720p/1080p/4K, keyboard-only: readable text, focus ring, no focus trap, 2.5% overscan |
+| `behaviour/` | **device behaviours** — rotate, reduced motion, 200% text, colour scheme, print, safe-area; `find-overflow.mjs` pinpoints an overflowing element |
+| `devices.mjs`, `static.mjs` | shared device matrix / engine launcher and static server + Ayini sign-in helper |
+| `run-devices.ps1` | one command for every cross-device gate (`-Quick` for the inner loop) |
 | `e2e/` | live interaction flows (add to cart, console boot) + the headline screenshot tool |
 | `reports/` | generated JSON + human reports, layout screenshots |
 
@@ -18,7 +22,10 @@ local code, Cloudflare preview/production (read-only), and the deployed Worker (
 ```powershell
 cd admin; node e2e\run.js                                  # functional suite (fake Firebase)
 cd ..; node tests\motion\smoke.mjs                          # motion + design + uniformity
-node tests\layout\audit.mjs                                 # layout matrix (--quick for 2 viewports)
+node tests\layout\audit.mjs                                 # layout matrix (--quick for 2 viewports; --engine webkit|firefox)
+node tests\tv\tv.mjs ; node tests\behaviour\behaviour.mjs   # TV + device behaviours
+powershell tests\run-devices.ps1 -Quick                     # all cross-device gates, Chromium only
+$env:E2E_ENGINE='firefox'; cd admin; node e2e\run.js        # functional suite on another engine (webkit: see Known limits)
 node tests\a11y\axe-audit.mjs https://ogbox.pages.dev/ https://ogbox-admin.pages.dev/
 node tests\probe\prod-probe.mjs
 node admin\mailer\test.js ; node admin\worker\test.js       # units

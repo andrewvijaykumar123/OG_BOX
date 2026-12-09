@@ -45,7 +45,7 @@ select.pr-in option,select.pr-in optgroup{background:var(--card2);color:var(--te
 .pr-chk{display:inline-flex;align-items:center;gap:.4rem;font-size:.86rem}
 .pr-prev{margin-top:1rem;padding:1rem;background:var(--card2);border-radius:var(--r-sm);overflow-x:auto}
 #prPreview{background:#fff;color:#000;margin:.5rem auto 0;padding:.75rem .5rem;width:max-content;max-width:100%;box-shadow:0 .25rem 1rem rgba(0,0,0,.35)}
-@media (max-width:60rem){.ct{grid-template-columns:1fr}.ct-cart{position:static}.ct-grid{max-height:50vh}}
+@media (max-width:60rem){.ct{grid-template-columns:minmax(0,1fr)}.ct-cart{position:static}.ct-grid{max-height:50vh}}
 @media print{#printArea.rcpt{width:auto!important;max-width:none;margin:0;font-family:"Courier New",Courier,monospace}}
 
 /* Coupon field at the counter and the coupon form */
@@ -53,3 +53,8 @@ select.pr-in option,select.pr-in optgroup{background:var(--card2);color:var(--te
 .ct-cpn .pr-in { flex: 0 1 11rem; text-transform: uppercase; letter-spacing: .06em; }
 .ct-cpn .muted { font-size: 12px; flex: 1 1 8rem; }
 .mform [hidden] { display: none !important; }
+@media (pointer:coarse) {
+  .ct-cats button { min-height: 2.75rem; }
+  .ct-qty button { width: 2.75rem; height: 2.75rem; }
+  .ct-more summary { padding-block: .75rem; }
+}
