@@ -1,5 +1,7 @@
+import { createClient } from '@libsql/client/web';
+
 /**
- * Database port. Two adapters exist: node:sqlite (tests, local) and Cloudflare D1 (production).
+ * Database port. Adapters exist for node:sqlite (tests, local), Cloudflare D1, and Turso/libSQL.
  * All business code talks only to this interface.
  *
  * @typedef {{ sql: string, params?: unknown[] }} Stmt
@@ -47,5 +49,39 @@ export class D1Db {
   async batch(stmts) {
     if (!stmts.length) return;
     await this.d1.batch(stmts.map((s) => this.d1.prepare(s.sql).bind(...(s.params ?? []))));
+  }
+}
+
+const normParams = (params = []) => /** @type {any[]} */ (params.map((p) => (p === undefined ? null : p)));
+
+/** Adapter over a Turso / libSQL database via HTTP (`@libsql/client/web`). */
+export class TursoDb {
+  /** @param {{ url: string, authToken?: string }} opts */
+  constructor(opts) {
+    this.client = createClient(opts);
+  }
+
+  async all(sql, params = []) {
+    const r = await this.client.execute({ sql, args: normParams(params) });
+    return r.rows.map((row) => ({ ...row }));
+  }
+
+  async first(sql, params = []) {
+    const r = await this.client.execute({ sql, args: normParams(params) });
+    return r.rows[0] ? { ...r.rows[0] } : null;
+  }
+
+  async run(sql, params = []) {
+    const r = await this.client.execute({ sql, args: normParams(params) });
+    return { changes: Number(r.rowsAffected ?? 0) };
+  }
+
+  /** @param {Stmt[]} stmts */
+  async batch(stmts) {
+    if (!stmts.length) return;
+    await this.client.batch(
+      stmts.map((s) => ({ sql: s.sql, args: normParams(s.params) })),
+      'write',
+    );
   }
 }

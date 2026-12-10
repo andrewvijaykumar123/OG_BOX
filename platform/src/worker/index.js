@@ -1,4 +1,4 @@
-import { D1Db } from '../kernel/db.js';
+import { D1Db, TursoDb } from '../kernel/db.js';
 import { createPlatform } from '../platform.js';
 import { createApi } from '../api/router.js';
 import { createConsoleApi } from '../console/api.js';
@@ -28,8 +28,11 @@ export function build(env, extra = /** @type {any} */ ({})) {
   const providers = jsonEnv(env, 'PROVIDER_CONFIG'); // { "<tenant>": { "razorpay": {...}, "cashfree": {...} } }
   const wa = jsonEnv(env, 'WHATSAPP_CONFIG'); // { "<tenant>": {phoneNumberId, wabaId, token, appSecret, verifyToken} }
   const bridge = jsonEnv(env, 'PRINT_BRIDGE_CONFIG'); // { "url": "...", "token": "..." }
+  const db = env.TURSO_DATABASE_URL
+    ? new TursoDb({ url: env.TURSO_DATABASE_URL, authToken: env.TURSO_AUTH_TOKEN })
+    : new D1Db(need(env, 'DB'));
   const platform = createPlatform({
-    db: new D1Db(need(env, 'DB')),
+    db,
     qrSecret: need(env, 'QR_SECRET'),
     publicBase: need(env, 'PUBLIC_BASE'),
     piiKey: need(env, 'PII_KEY'),
