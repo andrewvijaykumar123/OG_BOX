@@ -1760,14 +1760,14 @@
       $$('.tab').forEach((t) => t.classList.toggle('on', t.id === `tab-${name}`));
       moveInk();
       $('#tabTitle').textContent = TABS[name][0]; $('#tabSub').textContent = TABS[name][1];
-      if (name === 'analytics') renderAnalytics();
-      if (name === 'history') renderHistory();
+      if (name === 'analytics') { LH.loadHistory && LH.loadHistory('orders'); renderAnalytics(); }
+      if (name === 'history') { LH.loadHistory && LH.loadHistory('orders'); renderHistory(); }
       if (name === 'counter') window.LHCounter.show();
       if (name === 'deliveries') renderDeliveries();
-      if (name === 'events') renderEvents();
-      if (name === 'perks') renderPerks();
+      if (name === 'events') { LH.loadHistory && LH.loadHistory('events'); renderEvents(); }
+      if (name === 'perks') { LH.loadHistory && LH.loadHistory('tokens'); renderPerks(); }
       if (name === 'coupons') { couponLoaded = false; renderCoupons(); }
-      if (name === 'feedback') { fbNewSince = fbSeen; renderFeedback(); markFbSeen(); renderFbBadge(); }
+      if (name === 'feedback') { LH.loadHistory && LH.loadHistory('feedback'); fbNewSince = fbSeen; renderFeedback(); markFbSeen(); renderFbBadge(); }
       history.replaceState(null, '', `#${name}`);
       if (started) scrollTo({ top: 0, behavior: 'auto' });
     };

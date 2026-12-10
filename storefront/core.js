@@ -748,14 +748,26 @@
   // What a code gives on this cart (nothing is reserved yet).
   const couponCheck = (d) => relayJson('/coupon/check', { cp: d.cp, it: d.it, svc: d.svc, p: d.p, ...(d.svc === 'deliver' ? { lat: d.lat, lng: d.lng } : {}) });
   // Coupons the owner chose to show customers (label and conditions only; the limits stay private on the server).
+  let pubCouponCache = null;
   async function listPublicCoupons() {
     try {
+      const t = now();
+      if (pubCouponCache && t - pubCouponCache.ts < 300000) return pubCouponCache.list;
+      try {
+        const raw = sessionStorage.getItem('lh_pub_coupons');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && t - parsed.ts < 300000 && Array.isArray(parsed.list)) { pubCouponCache = parsed; return parsed.list; }
+        }
+      } catch (e) {}
       await ensureUser();
       const FB = window.LH_FB;
       const snap = await FB.getDocs(FB.collection(firebase().db, 'couponsPublic'));
-      const t = now();
-      return snap.docs.map((d) => ({ ...d.data(), code: d.id })).filter((c) => c.on === true && c.ch !== 'ctr' && /^[A-Z0-9]{4,16}$/.test(c.code) && (!c.from || c.from <= t) && (!c.to || c.to >= t))
+      const list = snap.docs.map((d) => ({ ...d.data(), code: d.id })).filter((c) => c.on === true && c.ch !== 'ctr' && /^[A-Z0-9]{4,16}$/.test(c.code) && (!c.from || c.from <= t) && (!c.to || c.to >= t))
         .map((c) => ({ code: c.code, lbl: clean(c.lbl, 120), min: Number(c.min) || 0 })).slice(0, 12);
+      pubCouponCache = { ts: t, list };
+      try { sessionStorage.setItem('lh_pub_coupons', JSON.stringify(pubCouponCache)); } catch (e) {}
+      return list;
     } catch (e) { return []; }
   }
   // A coupon order is written by the Worker (it prices the cart and checks the rules); sending the same id again is safe.

@@ -1402,6 +1402,15 @@
   const streams = {};
   const wakers = [];
   let menuResolve;
+  const historyLoaders = new Map();
+  function loadHistory(group = 'all') {
+    const groups = group === 'all' ? [...historyLoaders.keys()] : [group];
+    groups.forEach((g) => {
+      const m = historyLoaders.get(g);
+      if (!m) return;
+      m.forEach((entry, key) => entry.once(key, entry.fn));
+    });
+  }
   const menuReady = new Promise((r) => { menuResolve = r; });
   function connect(name) {
     if (streams[name]) return;
@@ -1421,6 +1430,10 @@
       if (backfilled.has(key)) return;
       backfilled.add(key);
       Promise.resolve().then(fn).catch((e) => console.warn(`LH ${key} backfill`, e && e.code ? e.code : e));
+    };
+    const queueHistory = (group, key, fn) => {
+      if (!historyLoaders.has(group)) historyLoaders.set(group, new Map());
+      if (!historyLoaders.get(group).has(key)) historyLoaders.get(group).set(key, { once, fn });
     };
     const reattach = () => { timer = null; offs.splice(0).forEach((f) => { try { f(); } catch (x) { /* already closed */ } }); attach(); };
     // Listener errors (rules, network, sign-in not ready) are retried with backoff instead of staying down until a reload.
@@ -1497,7 +1510,7 @@
           if (!(await adminUser())) throw new Error('Console is locked');
           const { db } = firebase();
           mark('events', false); mark('evs', false);
-          offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'events'), FB.orderBy('at', 'desc'), FB.limit(500)), MD, (snap) => {
+          offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'events'), FB.orderBy('at', 'desc'), FB.limit(60)), MD, (snap) => {
             synced('events', snap);
             if (!snap.metadata.fromCache) emit('evsync', { ok: true });
             snap.docChanges().forEach((ch) => {
@@ -1505,15 +1518,15 @@
               const e = fromEventDoc({ ...ch.doc.data({ serverTimestamps: 'estimate' }), id: ch.doc.id });
               if (e) emit('event', e);
             });
-            if (snap.size) once('events', () => backfillOlder('events', 'at', snap.docs[snap.docs.length - 1], (doc) => {
+            if (snap.size) queueHistory('events', 'events', () => backfillOlder('events', 'at', snap.docs[snap.docs.length - 1], (doc) => {
               const e = fromEventDoc({ ...doc.data({ serverTimestamps: 'estimate' }), id: doc.id });
               if (e) emit('event', e);
             }));
           }, (e) => retry('events', e)));
-          offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'evstatus'), FB.orderBy('u', 'desc'), FB.limit(500)), MD, (snap) => {
+          offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'evstatus'), FB.orderBy('u', 'desc'), FB.limit(60)), MD, (snap) => {
             synced('evs', snap);
             snap.docChanges().forEach((ch) => { if (ch.type !== 'removed') emitEvStatus(ch.doc.id, ch.doc.data()); });
-            if (snap.size) once('evstatus', () => backfillOlder('evstatus', 'u', snap.docs[snap.docs.length - 1], (doc) => emitEvStatus(doc.id, doc.data())));
+            if (snap.size) queueHistory('events', 'evstatus', () => backfillOlder('evstatus', 'u', snap.docs[snap.docs.length - 1], (doc) => emitEvStatus(doc.id, doc.data())));
           }, (e) => retry('evs', e)));
           return;
         }
@@ -1521,7 +1534,7 @@
           if (!(await adminUser())) throw new Error('Console is locked');
           const { db } = firebase();
           mark('parking', false); mark('pstatus', false); mark('kids', false); mark('kstatus', false);
-          offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'parking'), FB.orderBy('at', 'desc'), FB.limit(500)), MD, (snap) => {
+          offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'parking'), FB.orderBy('at', 'desc'), FB.limit(60)), MD, (snap) => {
             synced('parking', snap);
             if (!snap.metadata.fromCache) emit('tksync', { ok: true });
             snap.docChanges().forEach((ch) => {
@@ -1529,17 +1542,17 @@
               const p = fromParkingDoc({ ...ch.doc.data({ serverTimestamps: 'estimate' }), id: ch.doc.id });
               if (p) emit('parking', p);
             });
-            if (snap.size) once('parking', () => backfillOlder('parking', 'at', snap.docs[snap.docs.length - 1], (doc) => {
+            if (snap.size) queueHistory('tokens', 'parking', () => backfillOlder('parking', 'at', snap.docs[snap.docs.length - 1], (doc) => {
               const p = fromParkingDoc({ ...doc.data({ serverTimestamps: 'estimate' }), id: doc.id });
               if (p) emit('parking', p);
             }));
           }, (e) => retry('parking', e)));
-          offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'pstatus'), FB.orderBy('u', 'desc'), FB.limit(500)), MD, (snap) => {
+          offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'pstatus'), FB.orderBy('u', 'desc'), FB.limit(60)), MD, (snap) => {
             synced('pstatus', snap);
             snap.docChanges().forEach((ch) => { if (ch.type !== 'removed') emitPkStatus(ch.doc.id, ch.doc.data()); });
-            if (snap.size) once('pstatus', () => backfillOlder('pstatus', 'u', snap.docs[snap.docs.length - 1], (doc) => emitPkStatus(doc.id, doc.data())));
+            if (snap.size) queueHistory('tokens', 'pstatus', () => backfillOlder('pstatus', 'u', snap.docs[snap.docs.length - 1], (doc) => emitPkStatus(doc.id, doc.data())));
           }, (e) => retry('pstatus', e)));
-          offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'kids'), FB.orderBy('at', 'desc'), FB.limit(500)), MD, (snap) => {
+          offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'kids'), FB.orderBy('at', 'desc'), FB.limit(60)), MD, (snap) => {
             synced('kids', snap);
             if (!snap.metadata.fromCache) emit('tksync', { ok: true });
             snap.docChanges().forEach((ch) => {
@@ -1547,22 +1560,22 @@
               const k = fromKidsDoc({ ...ch.doc.data({ serverTimestamps: 'estimate' }), id: ch.doc.id });
               if (k) emit('kids', k);
             });
-            if (snap.size) once('kids', () => backfillOlder('kids', 'at', snap.docs[snap.docs.length - 1], (doc) => {
+            if (snap.size) queueHistory('tokens', 'kids', () => backfillOlder('kids', 'at', snap.docs[snap.docs.length - 1], (doc) => {
               const k = fromKidsDoc({ ...doc.data({ serverTimestamps: 'estimate' }), id: doc.id });
               if (k) emit('kids', k);
             }));
           }, (e) => retry('kids', e)));
-          offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'kstatus'), FB.orderBy('u', 'desc'), FB.limit(500)), MD, (snap) => {
+          offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'kstatus'), FB.orderBy('u', 'desc'), FB.limit(60)), MD, (snap) => {
             synced('kstatus', snap);
             snap.docChanges().forEach((ch) => { if (ch.type !== 'removed') emitKdStatus(ch.doc.id, ch.doc.data()); });
-            if (snap.size) once('kstatus', () => backfillOlder('kstatus', 'u', snap.docs[snap.docs.length - 1], (doc) => emitKdStatus(doc.id, doc.data())));
+            if (snap.size) queueHistory('tokens', 'kstatus', () => backfillOlder('kstatus', 'u', snap.docs[snap.docs.length - 1], (doc) => emitKdStatus(doc.id, doc.data())));
           }, (e) => retry('kstatus', e)));
           return;
         }
         if (name === 'feedback') {
           if (!(await adminUser())) throw new Error('Console is locked');
           mark('fb', false);
-          offs.push(FB.onSnapshot(FB.query(FB.collection(firebase().db, 'feedback'), FB.orderBy('at', 'desc'), FB.limit(500)), MD, (snap) => {
+          offs.push(FB.onSnapshot(FB.query(FB.collection(firebase().db, 'feedback'), FB.orderBy('at', 'desc'), FB.limit(60)), MD, (snap) => {
             synced('fb', snap);
             if (!snap.metadata.fromCache) emit('fbsync', { ok: true });
             snap.docChanges().forEach((ch) => {
@@ -1570,7 +1583,7 @@
               const f = fromFeedbackDoc({ ...ch.doc.data({ serverTimestamps: 'estimate' }), id: ch.doc.id });
               if (f) emit('feedback', f);
             });
-            if (snap.size) once('feedback', () => backfillOlder('feedback', 'at', snap.docs[snap.docs.length - 1], (doc) => {
+            if (snap.size) queueHistory('feedback', 'feedback', () => backfillOlder('feedback', 'at', snap.docs[snap.docs.length - 1], (doc) => {
               const f = fromFeedbackDoc({ ...doc.data({ serverTimestamps: 'estimate' }), id: doc.id });
               if (f) emit('feedback', f);
             }));
@@ -1580,14 +1593,14 @@
         if (!(await adminUser())) throw new Error('Console is locked');
         const { db } = firebase();
         mark('orders', false); mark('status', false);
-        offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'orders'), FB.orderBy('at', 'desc'), FB.limit(500)), MD, (snap) => {
+        offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'orders'), FB.orderBy('at', 'desc'), FB.limit(150)), MD, (snap) => {
           synced('orders', snap);
           snap.docChanges().forEach((ch) => {
             if (ch.type !== 'added') return;
             const o = fromDoc({ ...ch.doc.data({ serverTimestamps: 'estimate' }), id: ch.doc.id });
             if (o) emit('order', o);
           });
-          if (snap.size) once('orders', () => backfillOlder('orders', 'at', snap.docs[snap.docs.length - 1], (doc) => {
+          if (snap.size) queueHistory('orders', 'orders', () => backfillOlder('orders', 'at', snap.docs[snap.docs.length - 1], (doc) => {
             const o = fromDoc({ ...doc.data({ serverTimestamps: 'estimate' }), id: doc.id });
             if (o) emit('order', o);
           }));
@@ -1595,7 +1608,7 @@
         offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'status'), FB.where('u', '>', now() - 3 * 86400000)), MD, (snap) => {
           synced('status', snap);
           snap.docChanges().forEach((ch) => { if (ch.type !== 'removed') emitStatus(ch.doc.id, ch.doc.data()); });
-          once('statuses', () => backfillWhere('status', 'u', '<=', now() - 3 * 86400000, (doc) => emitStatus(doc.id, doc.data())));
+          queueHistory('orders', 'statuses', () => backfillWhere('status', 'u', '<=', now() - 3 * 86400000, (doc) => emitStatus(doc.id, doc.data())));
         }, (e) => retry('status', e)));
       } catch (e) { retry(name === 'ops' ? 'cfg' : name === 'feedback' ? 'fb' : name === 'events' ? 'events' : 'orders', e); }
     }
@@ -1754,7 +1767,7 @@
     dateKey, parseDateKey, validDateKey, clock, eventRange, slotStr, parseSlot, slotsClash,
     PARK_STATUS, PARK_NEXT, KIDS_STATUS, KIDS_NEXT, KIDS_MAX, newParkingId, validParkingId, validateParking,
     newKidsId, validKidsId, validateKids, playMs, durStr,
-    store, now, on, emit, init, connect, watch, watchEv, watchPk, watchKd, flush,
+    store, now, on, emit, init, connect, loadHistory, watch, watchEv, watchPk, watchKd, flush,
     pushSupported, pushPermission, pushAllow, pushEnable, pushDisable, pushTest, pushCheck, pushLastSeen, pushWhy: () => relayWhy,
     publishOrder, publishCounterOrder, publishBiz, publishFeedback, publishEvent, publishParking, publishKids, publishAdmin, admin: adminAuth,
     PAY_MODES, counterTotals, fyOf, billNo, getBiz: () => biz,
