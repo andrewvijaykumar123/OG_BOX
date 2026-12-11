@@ -683,7 +683,30 @@
   };
 
   /* ---------- Config shared by the admin (store open, sold-out items, prep time) ---------- */
-  let cfg = { open: true, oos: [], prep: 12, note: '', del: true, ts: 0 };
+  const THEMES = [
+    { id: 'ember', name: 'OG Ember', mode: 'dark', desc: 'Signature obsidian with ember orange & leaf green', swatches: ['#07070c', '#ff6a3d', '#2fd465'] },
+    { id: 'ivory', name: 'Warm Ivory', mode: 'light', desc: 'Editorial alabaster with burnt coral & botanical green', swatches: ['#faf8f4', '#e0502a', '#12a83f'] },
+    { id: 'obsidian', name: 'Obsidian Gold', mode: 'dark', desc: 'Luxury noir with champagne gold & emerald', swatches: ['#09090b', '#d9a84e', '#4ade80'] },
+    { id: 'midnight', name: 'Midnight Cobalt', mode: 'dark', desc: 'Deep slate navy with electric cobalt & cyan', swatches: ['#060b16', '#4f8cff', '#2dd4bf'] },
+    { id: 'matcha', name: 'Matcha Zen', mode: 'dark', desc: 'Botanical forest dark with matcha & warm yuzu', swatches: ['#07100c', '#34d399', '#fbbf24'] },
+    { id: 'velvet', name: 'Velvet Berry', mode: 'dark', desc: 'Rich plum noir with rose magenta & peach', swatches: ['#0e0711', '#f43f8e', '#fb923c'] },
+    { id: 'sage', name: 'Botanical Daylight', mode: 'light', desc: 'Organic sage cream with emerald & terracotta', swatches: ['#f4f7f4', '#16805c', '#d96b27'] },
+    { id: 'nordic', name: 'Nordic Frost', mode: 'light', desc: 'Clean porcelain light with cobalt blue & teal', swatches: ['#f5f7fb', '#2563eb', '#0d9488'] }
+  ];
+  const THEME_MAP = new Map(THEMES.map((t) => [t.id, t]));
+  const validTheme = (id) => (typeof id === 'string' && THEME_MAP.has(id) ? id : 'ember');
+  function applyTheme(id) {
+    const t = THEME_MAP.get(validTheme(id));
+    const root = document.documentElement;
+    root.dataset.theme = t.mode;
+    if (t.id === 'ember' || t.id === 'ivory') delete root.dataset.skin;
+    else root.dataset.skin = t.id;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', t.swatches[0]);
+    return t;
+  }
+
+  let cfg = { open: true, oos: [], prep: 12, note: '', del: true, theme: 'ember', ts: 0 };
   let lastClr = 0;
   let lastWipe = 0;
   // Event bookings: the admin switches them on and publishes the time slots already taken (busy[date] = [[from, to], ...]).
@@ -1098,7 +1121,7 @@
     if (f.k === 'cfg') {
       return write(FB.setDoc(FB.doc(db, 'config', 'store'), {
         open: !!f.open, oos: (Array.isArray(f.oos) ? f.oos : []).filter(menuId).slice(0, 200),
-        prep: Math.min(180, Math.max(1, Math.floor(Number(f.prep)) || 12)), note: clean(f.note, 120), del: f.del === true, ts
+        prep: Math.min(180, Math.max(1, Math.floor(Number(f.prep)) || 12)), note: clean(f.note, 120), del: f.del === true, theme: validTheme(f.theme), ts
       }, { merge: true }));
     }
     /* Instant emails. mailq/{id}_{key} is a create-only claim (the rules refuse updates), so when several admin devices are open
@@ -1338,7 +1361,7 @@
     if (d.open === undefined || ts < cfg.ts) return;
     cfg = {
       open: !!d.open, oos: (Array.isArray(d.oos) ? d.oos : []).filter(menuId).slice(0, 200),
-      prep: Math.min(180, Math.max(1, Math.floor(Number(d.prep)) || 12)), note: clean(d.note, 120), del: d.del === true, ts
+      prep: Math.min(180, Math.max(1, Math.floor(Number(d.prep)) || 12)), note: clean(d.note, 120), del: d.del === true, theme: validTheme(d.theme), ts
     };
     store.set('cfg', cfg);
     emit('cfg', cfg);
@@ -1772,6 +1795,7 @@
     publishOrder, publishCounterOrder, publishBiz, publishFeedback, publishEvent, publishParking, publishKids, publishAdmin, admin: adminAuth,
     PAY_MODES, counterTotals, fyOf, billNo, getBiz: () => biz,
     COUPON_TYPES, couponLabel, cleanCoupon, listCoupons, saveCoupon, deleteCoupon, couponCheck, couponClaim, couponRelease,
+    THEMES, validTheme, applyTheme,
     getCfg: () => cfg,
     getEvCfg: () => evCfg,
     getPerksCfg: () => perksCfg,

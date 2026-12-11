@@ -400,3 +400,17 @@ div.oc-links>a:hover,div.oc-links>button:hover{border-color:var(--accent);backgr
 /* The theme toggle keeps owning the root wipe; the pane must not cross-fade under it. */
 html.vt-theme .main{view-transition-name:none}
 @media (prefers-reduced-motion:reduce){.main{view-transition-name:none}}
+
+/* ---------- Admin Theme Selector ---------- */
+.theme-panel{grid-column:1/-1}
+.theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(13.5rem,1fr));gap:.75rem;margin-top:.85rem}
+.theme-card{position:relative;display:flex;flex-direction:column;gap:.45rem;padding:.85rem .95rem;border:1px solid var(--line);border-radius:var(--r-sm,10px);background:var(--bg2);color:var(--text);font:inherit;text-align:left;cursor:pointer;transition:border-color .2s,transform .2s,box-shadow .2s}
+.theme-card:hover{border-color:var(--line2);transform:translateY(-1px)}
+.theme-card.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--tint)}
+.theme-card-top{display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.theme-swatches{display:inline-flex;align-items:center;gap:.3rem}
+.theme-swatches i{display:block;width:1rem;height:1rem;border-radius:50%;border:1px solid rgba(128,128,128,.35);box-shadow:inset 0 1px 0 rgba(255,255,255,.25)}
+.theme-badge{font-size:.66rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;padding:.15rem .45rem;border-radius:999px;background:var(--tint);color:var(--accent-ink,var(--accent))}
+.theme-card b{font-size:.92rem;font-weight:600}
+.theme-card small{font-size:.76rem;color:var(--muted);line-height:1.35}
+.theme-modal .theme-grid{grid-template-columns:repeat(auto-fill,minmax(12rem,1fr));max-height:60vh;overflow:auto;padding:2px}

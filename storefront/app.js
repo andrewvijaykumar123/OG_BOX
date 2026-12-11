@@ -70,25 +70,18 @@
   window.addEventListener('error', reportError);
   window.addEventListener('unhandledrejection', (e) => { if (!noisyReason(e && e.reason)) reportError(); });
 
-  /* ---------- Theme ---------- */
-  const setTheme = (t) => {
-    document.documentElement.dataset.theme = t;
-    store.set('theme', t);
-    const btn = $('#themeBtn');
-    if (btn) btn.setAttribute('aria-label', `Switch to ${t === 'dark' ? 'light' : 'dark'} theme`);
+  /* ---------- Theme (managed exclusively from the Admin Console via config/store) ---------- */
+  let activeTheme = '';
+  const applyAppTheme = (id, animate = false) => {
+    const nextId = LH.validTheme(id);
+    if (nextId === activeTheme) return;
+    const prev = activeTheme;
+    activeTheme = nextId;
+    const run = () => LH.applyTheme(nextId);
+    if (!animate || !prev || !document.startViewTransition || reduceMotion || document.visibilityState !== 'visible') { run(); return; }
+    document.startViewTransition(run).ready.catch(() => {});
   };
-  setTheme(store.get('theme', matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'));
-  // The new theme grows out of the button as a circle where the browser supports view transitions.
-  $('#themeBtn').addEventListener('click', (e) => {
-    const next = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
-    if (!document.startViewTransition || reduceMotion || document.visibilityState !== 'visible') { next(); return; }
-    const r = e.currentTarget.getBoundingClientRect();
-    const x = r.left + r.width / 2;
-    const y = r.top + r.height / 2;
-    const end = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-    const t = document.startViewTransition(next);
-    t.ready.then(() => document.documentElement.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${end}px at ${x}px ${y}px)`] }, { duration: 700, easing: 'cubic-bezier(.22,.8,.24,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
-  });
+  applyAppTheme(LH.getCfg().theme, false);
 
   /* ---------- Box Hours: the room and the greeting follow the time of day ---------- */
   const GREETING = { dawn: 'Good morning', day: 'Good afternoon', dusk: 'Golden hour', night: 'Good evening' };
@@ -1812,6 +1805,7 @@
 
   function applyCfg() {
     const cfg = LH.getCfg();
+    applyAppTheme(cfg.theme, true);
     const banner = $('#banner');
     if (!cfg.open) showBanner(banner, "We're closed for orders right now. Browse the menu and come back soon!", 'banner');
     else if (cfg.note) showBanner(banner, cfg.note, 'banner info');

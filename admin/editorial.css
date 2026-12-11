@@ -59,17 +59,17 @@ h1 em{background-image:var(--gold-text);-webkit-background-clip:text;background-
 }
 
 /* scroll progress */
-#ogprogress{position:fixed;left:0;top:0;height:3px;width:100%;z-index:200;transform:scaleX(0);transform-origin:0 50%;background:linear-gradient(90deg,var(--accent),var(--accent2));box-shadow:0 0 12px rgba(255,61,119,.6);pointer-events:none;transition:transform .08s linear}
+#ogprogress{position:fixed;left:0;top:0;height:3px;width:100%;z-index:200;transform:scaleX(0);transform-origin:0 50%;background:linear-gradient(90deg,var(--accent),var(--accent2));box-shadow:0 0 12px var(--line2);pointer-events:none;transition:transform .08s linear}
 
 /* buttons — richer sheen */
 .btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent2))}
-.btn.primary:hover{box-shadow:0 1rem 2.4rem rgba(255,61,119,.42),inset 0 1px 0 rgba(255,255,255,.4)}
+.btn.primary:hover{box-shadow:0 1rem 2.4rem var(--tint),inset 0 1px 0 rgba(255,255,255,.4)}
 
 /* breathing live pill is owned by brand.css/styles.css (one pulse) */
 
 /* marquee tick + selection */
 .marquee span::before{color:var(--accent2)}
-::selection{background:rgba(255,61,119,.35);color:#fff}
+::selection{background:var(--accent);color:var(--on-gold)}
 
 /* eyebrow underline sweep */
 .sig-eyebrow{position:relative}

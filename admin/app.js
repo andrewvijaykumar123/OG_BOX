@@ -14,21 +14,68 @@
   const touch = (force) => { const n = Date.now(); if (force || n - lastTouch > 10000) { lastTouch = n; store.set('lastActive', n); } };
   const idleLeft = () => Number(store.get('lastActive', 0)) + IDLE_MS - Date.now();
 
-  /* ---------- Theme ---------- */
-  const setTheme = (t) => { document.documentElement.dataset.theme = t; store.set('theme', t); };
-  setTheme(store.get('theme', 'dark'));
-  $('#themeBtn').addEventListener('click', (e) => {
-    const next = () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
-    if (!document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches || document.visibilityState !== 'visible') { next(); return; }
-    const r = e.currentTarget.getBoundingClientRect();
+  /* ---------- Theme (admin-controlled for both Storefront & Admin Console via config/store) ---------- */
+  let activeTheme = '';
+  const applyAppTheme = (id, originEl = null) => {
+    const nextId = LH.validTheme(id);
+    if (nextId === activeTheme) return;
+    const prev = activeTheme;
+    activeTheme = nextId;
+    const next = () => LH.applyTheme(nextId);
+    if (!originEl || !prev || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches || document.visibilityState !== 'visible') { next(); return; }
+    const r = originEl.getBoundingClientRect();
     const x = r.left + r.width / 2;
     const y = r.top + r.height / 2;
     const end = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
-    // The root wipe owns this transition: keep the content pane out of the snapshot tree.
     document.documentElement.classList.add('vt-theme');
     const t = document.startViewTransition(next);
-    t.ready.then(() => document.documentElement.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${end}px at ${x}px ${y}px)`] }, { duration: 700, easing: 'cubic-bezier(.22,.8,.24,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
+    t.ready.then(() => document.documentElement.animate({ clipPath: [`circle(0 at ${x}px ${y}px)`, `circle(${end}px at ${x}px ${y}px)`] }, { duration: 650, easing: 'cubic-bezier(.22,.8,.24,1)', pseudoElement: '::view-transition-new(root)' })).catch(() => {});
     t.finished.then(() => document.documentElement.classList.remove('vt-theme'), () => document.documentElement.classList.remove('vt-theme'));
+  };
+  applyAppTheme(LH.getCfg().theme);
+
+  const themeCardsHtml = (cur) => LH.THEMES.map((t) => {
+    const on = t.id === cur;
+    return `<button type="button" class="theme-card${on ? ' on' : ''}" data-pick-theme="${t.id}" role="radio" aria-checked="${on}">
+      <div class="theme-card-top">
+        <span class="theme-swatches" aria-hidden="true">${t.swatches.map((c) => `<i style="background:${c}"></i>`).join('')}</span>
+        <span class="theme-badge">${on ? 'Active' : t.mode}</span>
+      </div>
+      <b>${esc(t.name)}</b>
+      <small>${esc(t.desc)}</small>
+    </button>`;
+  }).join('');
+
+  function selectTheme(id, originEl = null) {
+    const nextId = LH.validTheme(id);
+    draft.theme = nextId;
+    applyAppTheme(nextId, originEl);
+    renderThemeGrid();
+    pushConfig(120);
+  }
+
+  function renderThemeGrid() {
+    const grid = $('#themeGrid');
+    if (grid) grid.innerHTML = themeCardsHtml(draft.theme);
+    const mgrid = $('#themeModalGrid');
+    if (mgrid) mgrid.innerHTML = themeCardsHtml(draft.theme);
+  }
+
+  function openThemeModal() {
+    openModal(`<div class="theme-modal"><h3>Application theme</h3>
+      <p class="muted" style="margin:.25rem 0 0">Applies live to both the Storefront and Admin Console.</p>
+      <div class="theme-grid" id="themeModalGrid" role="radiogroup" aria-label="Application theme">${themeCardsHtml(draft.theme)}</div>
+      <div class="modal-actions"><button class="btn primary sm" data-close>Done</button></div></div>`);
+    $('#themeModalGrid').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pick-theme]');
+      if (btn) selectTheme(btn.dataset.pickTheme, btn);
+    });
+  }
+
+  $('#themeBtn').addEventListener('click', () => openThemeModal());
+  $('#themeGrid').addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-pick-theme]');
+    if (btn) selectTheme(btn.dataset.pickTheme, btn);
   });
 
   /* ---------- Toasts and modal ---------- */
@@ -271,7 +318,7 @@
   }
 
   // Sold-out marks for products no longer on the menu are dropped, so the count matches what customers see.
-  const readDraft = () => { const c = LH.getCfg(); return { open: c.open, oos: new Set(c.oos.filter((id) => ITEMS.has(id) && !ITEMS.get(id).gone)), prep: c.prep, note: c.note, del: !!c.del }; };
+  const readDraft = () => { const c = LH.getCfg(); return { open: c.open, oos: new Set(c.oos.filter((id) => ITEMS.has(id) && !ITEMS.get(id).gone)), prep: c.prep, note: c.note, del: !!c.del, theme: LH.validTheme(c.theme) }; };
 
   /* ---------- Realtime events ---------- */
   LH.on('order', (o) => {
@@ -577,7 +624,7 @@
     clearTimeout(draftTimer);
     draftTimer = setTimeout(async () => {
       draftTimer = null;
-      try { await LH.publishAdmin({ k: 'cfg', open: draft.open, oos: [...draft.oos], prep: draft.prep, note: draft.note, del: draft.del }); toast('Storefront updated', 'ok'); }
+      try { await LH.publishAdmin({ k: 'cfg', open: draft.open, oos: [...draft.oos], prep: draft.prep, note: draft.note, del: draft.del, theme: draft.theme }); toast('Storefront updated', 'ok'); }
       catch (e) { toast('Could not publish the change.', 'bad'); }
     }, wait);
   }
@@ -1632,6 +1679,8 @@
     $('#oosCount').textContent = draft.oos.size ? `${draft.oos.size} item(s) sold out` : 'Everything is available';
     $('#soundToggle').checked = soundOn;
     $('#soundBtn').classList.toggle('off', !soundOn);
+    applyAppTheme(draft.theme);
+    renderThemeGrid();
     filterMenuAdmin();
   }
 

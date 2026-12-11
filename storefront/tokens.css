@@ -63,6 +63,87 @@
   color-scheme:light;
 }
 
+/* ---------- Curated Modern Themes (controlled from Admin Console via data-skin + data-theme) ---------- */
+/* ember (default dark) & ivory (light) use :root and [data-theme=light] above. */
+
+[data-skin=obsidian]{
+  --bg:#09090b;--bg2:#111115;--card:#17171d;--card2:#202029;
+  --line:rgba(217,168,78,.18);--line2:rgba(217,168,78,.38);--tint:rgba(217,168,78,.13);
+  --text:#f7f4ec;--muted:#a19d94;
+  --accent:#d9a84e;--accent2:#4ade80;--accent-ink:#e6be6a;--gold-hi:#f3d796;--on-gold:#161106;
+  --og-orange:#d9a84e;--og-ember:#b8862d;--og-leaf:#4ade80;--og-leaf-deep:#16a34a;
+  --og-flow:linear-gradient(100deg,#e6be6a 0%,#4ade80 100%);
+  --gold:linear-gradient(135deg,#f3d796 0%,#d9a84e 50%,#a87924 100%);
+  --gold-text:linear-gradient(100deg,#f3d796 0%,#d9a84e 55%,#f3d796 100%);
+  --glass:rgba(9,9,11,.84);
+  --ogglow:0 0 0 1px rgba(217,168,78,.12),0 20px 55px rgba(0,0,0,.55);
+}
+
+[data-skin=midnight]{
+  --bg:#060b16;--bg2:#0c1324;--card:#111b31;--card2:#182542;
+  --line:rgba(79,140,255,.20);--line2:rgba(79,140,255,.40);--tint:rgba(79,140,255,.14);
+  --text:#eef4ff;--muted:#90a2c2;
+  --accent:#4f8cff;--accent2:#2dd4bf;--accent-ink:#79abff;--gold-hi:#9fc2ff;--on-gold:#051024;
+  --og-orange:#4f8cff;--og-ember:#2563eb;--og-leaf:#2dd4bf;--og-leaf-deep:#0d9488;
+  --og-flow:linear-gradient(100deg,#4f8cff 0%,#2dd4bf 100%);
+  --gold:linear-gradient(135deg,#9fc2ff 0%,#4f8cff 50%,#2563eb 100%);
+  --gold-text:linear-gradient(100deg,#79abff 0%,#2dd4bf 55%,#79abff 100%);
+  --glass:rgba(6,11,22,.84);
+  --ogglow:0 0 0 1px rgba(79,140,255,.12),0 20px 55px rgba(2,6,18,.6);
+}
+
+[data-skin=matcha]{
+  --bg:#07100c;--bg2:#0d1a14;--card:#12241c;--card2:#193126;
+  --line:rgba(52,211,153,.18);--line2:rgba(52,211,153,.38);--tint:rgba(52,211,153,.13);
+  --text:#effaf4;--muted:#8fae9e;
+  --accent:#34d399;--accent2:#fbbf24;--accent-ink:#5eead4;--gold-hi:#a7f3d0;--on-gold:#051a11;
+  --og-orange:#34d399;--og-ember:#10b981;--og-leaf:#fbbf24;--og-leaf-deep:#d97706;
+  --og-flow:linear-gradient(100deg,#34d399 0%,#fbbf24 100%);
+  --gold:linear-gradient(135deg,#a7f3d0 0%,#34d399 50%,#059669 100%);
+  --gold-text:linear-gradient(100deg,#34d399 0%,#fbbf24 55%,#34d399 100%);
+  --glass:rgba(7,16,12,.84);
+  --ogglow:0 0 0 1px rgba(52,211,153,.12),0 20px 55px rgba(0,10,6,.55);
+}
+
+[data-skin=velvet]{
+  --bg:#0e0711;--bg2:#170c1c;--card:#211228;--card2:#2c1836;
+  --line:rgba(244,63,142,.20);--line2:rgba(244,63,142,.40);--tint:rgba(244,63,142,.14);
+  --text:#fcf2f8;--muted:#b298ac;
+  --accent:#f43f8e;--accent2:#fb923c;--accent-ink:#ff72b0;--gold-hi:#fda4cf;--on-gold:#1f0511;
+  --og-orange:#f43f8e;--og-ember:#db2777;--og-leaf:#fb923c;--og-leaf-deep:#ea580c;
+  --og-flow:linear-gradient(100deg,#f43f8e 0%,#fb923c 100%);
+  --gold:linear-gradient(135deg,#fda4cf 0%,#f43f8e 50%,#be185d 100%);
+  --gold-text:linear-gradient(100deg,#f43f8e 0%,#fb923c 55%,#f43f8e 100%);
+  --glass:rgba(14,7,17,.84);
+  --ogglow:0 0 0 1px rgba(244,63,142,.12),0 20px 55px rgba(10,0,14,.58);
+}
+
+[data-skin=sage]{
+  --bg:#f4f7f4;--bg2:#e8efe9;--card:#ffffff;--card2:#edf3ee;
+  --line:rgba(20,52,38,.12);--line2:rgba(20,52,38,.24);--tint:rgba(22,128,92,.10);
+  --text:#12241c;--muted:#52695e;
+  --accent:#16805c;--accent2:#d96b27;--accent-ink:#0f6346;--gold-hi:#22a577;--on-gold:#ffffff;
+  --og-orange:#16805c;--og-ember:#0f6346;--og-leaf:#d96b27;--og-leaf-deep:#b45309;
+  --og-flow:linear-gradient(100deg,#16805c 0%,#d96b27 100%);
+  --gold:linear-gradient(135deg,#34b386 0%,#16805c 50%,#0f5c41 100%);
+  --gold-text:linear-gradient(100deg,#16805c 0%,#d96b27 55%,#16805c 100%);
+  --glass:rgba(244,247,244,.88);
+  --ogglow:0 0 0 1px rgba(20,52,38,.06),0 14px 38px rgba(20,52,38,.10);
+}
+
+[data-skin=nordic]{
+  --bg:#f5f7fb;--bg2:#e9eef7;--card:#ffffff;--card2:#eef2f9;
+  --line:rgba(23,37,68,.11);--line2:rgba(23,37,68,.24);--tint:rgba(37,99,235,.10);
+  --text:#10192d;--muted:#56647d;
+  --accent:#2563eb;--accent2:#0d9488;--accent-ink:#1d4ed8;--gold-hi:#60a5fa;--on-gold:#ffffff;
+  --og-orange:#2563eb;--og-ember:#1d4ed8;--og-leaf:#0d9488;--og-leaf-deep:#0f766e;
+  --og-flow:linear-gradient(100deg,#2563eb 0%,#0d9488 100%);
+  --gold:linear-gradient(135deg,#60a5fa 0%,#2563eb 50%,#1d4ed8 100%);
+  --gold-text:linear-gradient(100deg,#2563eb 0%,#0d9488 55%,#2563eb 100%);
+  --glass:rgba(245,247,251,.88);
+  --ogglow:0 0 0 1px rgba(23,37,68,.06),0 14px 38px rgba(23,37,68,.10);
+}
+
 /* One palette for both apps. `data-app` stays on <html> for structural/role hooks only —
    it must never branch colour, shape or type, or the two surfaces drift apart again. */
 
