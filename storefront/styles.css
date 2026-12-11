@@ -94,7 +94,7 @@ h1 em{font-style:italic;background:linear-gradient(100deg,var(--accent),var(--ac
 .chip.on{background:linear-gradient(135deg,var(--accent),var(--accent2));color:var(--on-gold);border-color:transparent}
 .chip small{opacity:1;font-weight:500}
 
-.cat{margin-top:2.125rem}
+.cat{margin-top:2.125rem;scroll-margin-top:calc(var(--topbar-h,4rem) + 4.25rem)}
 .cat-head{display:flex;align-items:center;gap:1rem;margin-bottom:1.125rem}
 .cat-ico{width:3.625rem;height:3.625rem;border-radius:1.125rem;display:grid;place-items:center;font-size:1.9rem;background:linear-gradient(135deg,hsl(var(--h) 80% 55%/.35),hsl(var(--h) 80% 45%/.12));border:1px solid hsl(var(--h) 80% 60%/.4)}
 .cat-head h2{font-family:var(--serif);font-size:clamp(1.4rem,3.4vw,2rem);line-height:1.1}

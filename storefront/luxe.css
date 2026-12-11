@@ -197,7 +197,7 @@ h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s;p
 .act{padding:.45rem .7rem}
 .badge{border-radius:2px;filter:saturate(.75);font-family:var(--caps);font-weight:600;font-size:.6rem;letter-spacing:.14em;text-transform:uppercase}
 .tracker .st{font-family:var(--caps);font-weight:500;font-size:.54rem;letter-spacing:.1em;text-transform:uppercase;padding-inline:2px;min-width:0;line-height:1.25}
-@media (max-width:520px){.tracker .st{font-size:.5rem;letter-spacing:.04em;padding-inline:1px}}
+@media (max-width:520px){.tracker .st{font-size:.5rem;letter-spacing:.02em;padding-inline:1px}.tracker .st i{width:1.45rem;height:1.45rem;font-size:.72rem}.tracker .st::before{top:.6875rem}}
 .tracker .st.done i{background:var(--accent);border-color:var(--accent);color:var(--on-gold)}
 .tracker .st.now i{background:var(--bg2);border-color:var(--accent);color:var(--accent)}
 /* the "done" connector flow and the status pulse live in brand.css / styles.css (one each) */
@@ -332,6 +332,7 @@ h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s;p
   #nav button i .ic{width:1.3rem;height:1.3rem}
 }
 @media (max-height:520px) and (orientation:landscape){
+  .topbar{position:static}
   .hero{padding-top:2rem}
   h1{font-size:clamp(2rem,11vh,3.2rem);margin:.6rem 0}
   .lead::before{margin-bottom:.8rem}
@@ -434,7 +435,7 @@ p,.lead,.desc{text-wrap:pretty}
    cannot move <main> (this was the last measurable layout shift). */
 @keyframes ogNotice{from{opacity:0;transform:translate(-50%,-10px)}to{opacity:1;transform:translate(-50%,0)}}
 @keyframes ogNoticeUp{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
-.banner{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 4.6rem);transform:translate(-50%,0);z-index:48;width:max-content;max-width:min(92vw,44rem);border-radius:10px;box-shadow:var(--shadow);animation:ogNotice .4s var(--ease) backwards;transition:opacity .22s var(--ease),transform .22s var(--ease),visibility .22s}
+.banner{position:fixed;left:50%;top:calc(var(--topbar-h,4.25rem) + .5rem);transform:translate(-50%,0);z-index:48;width:max-content;max-width:min(92vw,44rem);border-radius:10px;box-shadow:var(--shadow);animation:ogNotice .4s var(--ease) backwards;transition:opacity .22s var(--ease),transform .22s var(--ease),visibility .22s}
 .topbar.scrolled~.banner{opacity:0;transform:translate(-50%,-10px);pointer-events:none;visibility:hidden;animation:none}
 .push-bar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 1rem);transform:translateX(-50%);z-index:45;max-width:min(92vw,36rem);margin:0;border-radius:10px;background:var(--glass);box-shadow:var(--shadow);backdrop-filter:blur(12px);animation:ogNoticeUp .45s var(--ease) both}
 .push-bar[hidden],.banner[hidden]{display:none!important}
@@ -603,6 +604,14 @@ html[data-motion="off"] .sheet::backdrop{transition:none}
 .card .desc{padding:0 1.05rem}
 .card-bot{padding:.85rem 1.05rem 1.05rem}
 .card .add{border-radius:var(--r-sm)}
+@media (max-width:539px){
+  .card{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:.35rem .75rem;padding:.75rem}
+  .card-top{grid-column:1;flex-direction:row;align-items:center;gap:.75rem;min-width:0}
+  .card .emoji{width:3.5rem;height:3.5rem;aspect-ratio:1;flex:none;border-radius:var(--r-sm);border:1px solid hsl(var(--h,32) 82% 60%/.30);font-size:1.7rem}
+  .card-top>div:last-child{padding:0;min-width:0}
+  .card .desc{grid-column:1/-1;padding:0;margin:0}
+  .card-bot{grid-column:2;grid-row:1;padding:0;margin:0;flex-direction:column;align-items:flex-end;gap:.45rem;flex:none}
+}
 @media (min-width:1300px){
   .grid{grid-template-columns:repeat(auto-fill,minmax(15rem,1fr))}
   .card.is-best{grid-column:span 2}
@@ -611,6 +620,7 @@ html[data-motion="off"] .sheet::backdrop{transition:none}
 
 /* wide screens: the chips become a sticky category rail */
 @media (min-width:1280px){
+  .cat{scroll-margin-top:calc(var(--topbar-h,4rem) + 1rem)}
   .menu-wrap{display:grid;grid-template-columns:13.5rem minmax(0,1fr);column-gap:2rem;align-items:start}
   .toolbar{grid-column:1/-1}
   .chips{grid-column:1;grid-row:2;position:sticky;top:calc(var(--topbar-h,4rem) + 1.25rem);flex-direction:column;overflow:visible;height:auto;max-height:calc(100dvh - 9rem);overflow-y:auto;margin:0;padding:0 .35rem 0 0;background:none;border:0;backdrop-filter:none;scrollbar-width:none}

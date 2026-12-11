@@ -308,10 +308,8 @@ h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s;p
   .bar-col span{font-size:.5rem}
 }
 @media (max-width:480px){
-  #nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));row-gap:.125rem}
-  #nav button{padding:.45rem .1rem}
-  .main{padding-bottom:9.5rem}
-  .toasts{bottom:8rem}
+  .main{padding-bottom:calc(6.25rem + env(safe-area-inset-bottom,0px))}
+  .toasts{bottom:calc(5rem + env(safe-area-inset-bottom,0px))}
   .brand-mark{display:none}
   .live-pill{padding:.2rem;border:0}
   .diet button{padding-inline:.5rem;letter-spacing:.05em;font-size:.62rem}
@@ -323,7 +321,10 @@ h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s;p
   .cart-btn{letter-spacing:.08em}
 }
 @media (max-width:860px){
-  #nav button{border-left:0;border-top:2px solid transparent;font-family:var(--font);font-weight:600;font-size:.62rem;letter-spacing:0;text-transform:none;padding-inline:.1rem;min-width:0}
+  .side{max-width:100vw;overflow:hidden}
+  #nav{display:flex;width:100%;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;justify-content:flex-start;gap:.25rem;scroll-snap-type:x proximity}
+  #nav::-webkit-scrollbar{display:none}
+  #nav button{flex:0 0 auto;min-width:4.4rem;border-left:0;border-top:2px solid transparent;font-family:var(--font);font-weight:600;font-size:.62rem;letter-spacing:0;text-transform:none;padding:.45rem .35rem;scroll-snap-align:start;white-space:nowrap}
   #nav button.on{background:none;border-top-color:var(--accent)}
   #nav button i .ic{width:1.3rem;height:1.3rem}
 }
