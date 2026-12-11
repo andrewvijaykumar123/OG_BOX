@@ -72,7 +72,7 @@ h1,h2,h3{font-family:var(--serif);font-weight:500;letter-spacing:.005em}
 
 /* ---------- Storefront hero ---------- */
 .float-layer{display:none}
-.hero{padding-top:clamp(4rem,11vw,8.5rem)}
+.hero{padding-top:clamp(4.75rem,11vw,8.5rem)}
 .hero::before{content:"";position:absolute;left:50%;top:0;width:min(60rem,140%);height:100%;transform:translateX(-50%);background:radial-gradient(ellipse 50% 60% at 50% 30%,rgba(255,106,61,.12),transparent 70%);pointer-events:none}
 [data-theme=light] .hero::before{background:radial-gradient(ellipse 50% 60% at 50% 30%,rgba(201,160,80,.22),transparent 70%)}
 .eyebrow{padding:0;border:0;background:none;border-radius:0;font-family:var(--caps);font-weight:500;font-size:.7rem;letter-spacing:.34em;color:var(--accent-ink)}
@@ -290,7 +290,7 @@ h1 em{font-weight:500;background-image:var(--gold-text);animation-duration:12s;p
   .card .emoji,.cat-ico{border-radius:50%}
   .card h3{font-size:1.2rem}
   .price{font-size:1.35rem}
-  .hero{padding-top:3.25rem}
+  .hero{padding-top:4.75rem}
   .eyebrow{letter-spacing:.22em}
   .eyebrow::before,.eyebrow::after{width:1.2rem;margin:0 .6rem}
   .brand{font-size:.8rem;letter-spacing:.14em}
