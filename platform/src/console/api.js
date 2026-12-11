@@ -34,7 +34,7 @@ const pct = (b) => (b === null || b === undefined ? '' : (b / 100).toFixed(2));
  * Ayini console API (`/v1/console/*`). Completely separate from the tenant API: it has its own principal, never builds a
  * tenant request context, and every response is `no-store`. Read endpoints serve rollups; changes are audited.
  * @param {any} p platform
- * @param {{ allowedOrigins?: string[], ingestKey?: string, logger?: (l: any) => void, onSecurity?: (l: any) => void, trustedIpSecret?: string }} [cfg]
+ * @param {{ allowedOrigins?: string[], ingestKey?: string, logger?: (l: any) => void, onError?: (e: any, info: any) => void, onSecurity?: (l: any) => void, trustedIpSecret?: string }} [cfg]
  */
 export function createConsoleApi(p, cfg = {}) {
   const origins = new Set(cfg.allowedOrigins ?? []);
@@ -504,6 +504,7 @@ export function createConsoleApi(p, cfg = {}) {
     } catch (e) {
       const err = toAppError(e);
       cfg.logger?.({ requestId, path, status: err.status, code: err.code, ms: Date.now() - started });
+      if (err.status >= 500) cfg.onError?.(e, { requestId, path, method: req.method });
       if (err.status === 401 || err.status === 403)
         securityEvent(cfg.onSecurity, err.status === 401 ? 'console.unauthorized' : 'console.forbidden', {
           ip,

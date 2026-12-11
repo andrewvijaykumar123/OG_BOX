@@ -6,6 +6,7 @@ import { createProvider } from '../pay/providers.js';
 import { WhatsAppCloudProvider } from '../engage/notifications.js';
 import { HttpBridgePrinter } from '../ops/print.js';
 import { HttpForecaster } from '../insights/forecast.js';
+import { MIGRATIONS } from '../migrations/index.js';
 import { runMaintenance } from './maintenance.js';
 
 /**
@@ -71,10 +72,39 @@ export function build(env, extra = /** @type {any} */ ({})) {
     onSecurity,
     trustedIpSecret: env.TRUSTED_IP_SECRET,
     logger: (line) => console.log(JSON.stringify({ app: 'ayini', ...line })),
+    onError: (e, info) =>
+      console.error(JSON.stringify({ app: 'ayini', level: 'error', ...info, error: String(e?.message ?? e) })),
   });
+  let tursoReady = null;
+  const ready = env.TURSO_DATABASE_URL
+    ? () => {
+        if (!tursoReady) {
+          tursoReady = (async () => {
+            const cols = await db.all(`PRAGMA table_info('rate_limits')`);
+            if (cols.length && !cols.some((c) => c.name === 'expires_at')) {
+              await db.run(`ALTER TABLE rate_limits ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0`);
+            }
+            const idempotent = MIGRATIONS.filter(
+              (m) => m.id === '0005_security' || m.id === '0006_indexes_and_cleanup',
+            )
+              .flatMap((m) => m.statements)
+              .filter((s) => !s.trimStart().toUpperCase().startsWith('ALTER TABLE'))
+              .map((sql) => ({ sql }));
+            if (idempotent.length) await db.batch(idempotent);
+          })().catch((e) => {
+            tursoReady = null;
+            throw e;
+          });
+        }
+        return tursoReady;
+      }
+    : async () => {};
   return {
     platform,
-    api: (req) => (new URL(req.url).pathname.startsWith('/v1/console/') ? consoleApi(req) : api(req)),
+    api: async (req, execCtx) => {
+      await ready();
+      return new URL(req.url).pathname.startsWith('/v1/console/') ? consoleApi(req) : api(req, execCtx);
+    },
   };
 }
 
