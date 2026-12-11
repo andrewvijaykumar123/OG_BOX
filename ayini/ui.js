@@ -43,7 +43,14 @@ export const delta = (bps) => {
   return html`<span class="d ${up ? 'up' : 'down'}">${up ? '▲' : '▼'} ${Math.abs(bps / 100).toFixed(1)}%</span>`;
 };
 export const dateLabel = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
-export const initials = (n) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+export const initials = (n) =>
+  String(n ?? '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase() || '?';
 export const colorOf = (key) => {
   let h = 0;
   for (const c of String(key)) h = (h * 31 + c.charCodeAt(0)) >>> 0;
@@ -97,11 +104,19 @@ export function modal(content, { wide = false } = {}) {
     removeEventListener('keydown', onKey);
     prev?.focus?.();
   };
-  const onKey = (e) => e.key === 'Escape' && close();
+  const onKey = (e) => {
+    if (e.key === 'Escape') return close();
+    if (e.key !== 'Tab') return;
+    const focusables = $$('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])', scrim);
+    if (!focusables.length) return;
+    const first = focusables[0], last = focusables[focusables.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
   addEventListener('keydown', onKey);
   scrim.addEventListener('pointerdown', (e) => e.target === scrim && close());
   document.body.append(scrim);
-  $('input,select,button',  scrim)?.focus();
+  $('input,select,button', scrim)?.focus();
   return { el: $('.modal', scrim), close };
 }
 
@@ -125,17 +140,41 @@ export function confirmDialog({ title, body, mfa, danger = false, action = 'Conf
   });
 }
 
+export const THEMES = [
+  { id: 'dark', name: 'Ayini Midnight', mode: 'dark', bg: '#05060c', swatches: ['#05060c', '#7c5cff', '#22d3ee'] },
+  { id: 'light', name: 'Ayini Daylight', mode: 'light', bg: '#f3f4fb', swatches: ['#f3f4fb', '#7c5cff', '#0891b2'] },
+  { id: 'obsidian', name: 'Obsidian Gold', mode: 'dark', bg: '#07060b', swatches: ['#07060b', '#e5b84b', '#34d399'] },
+  { id: 'nord', name: 'Nordic Slate', mode: 'dark', bg: '#0b1120', swatches: ['#0b1120', '#38bdf8', '#818cf8'] },
+  { id: 'emerald', name: 'Emerald Dusk', mode: 'dark', bg: '#050e0b', swatches: ['#050e0b', '#34d399', '#fbbf24'] },
+  { id: 'ivory', name: 'Warm Ivory', mode: 'light', bg: '#f7f4ee', swatches: ['#f7f4ee', '#d95d39', '#2f7d5b'] },
+];
+
+function syncThemeMeta(id) {
+  const t = THEMES.find((x) => x.id === id) ?? THEMES[0];
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', t.bg);
+}
+
 export function theme() {
   const saved = localStorage.getItem('ayini.theme');
-  const t = saved ?? 'dark';
+  const t = THEMES.some((x) => x.id === saved) ? saved : 'dark';
   document.documentElement.dataset.theme = t;
+  syncThemeMeta(t);
   return t;
 }
-export function toggleTheme() {
-  const t = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+
+export function setTheme(id) {
+  const t = THEMES.some((x) => x.id === id) ? id : 'dark';
   document.documentElement.dataset.theme = t;
   localStorage.setItem('ayini.theme', t);
-  dispatchEvent(new Event('ayini:theme'));
+  syncThemeMeta(t);
+  dispatchEvent(new CustomEvent('ayini:theme', { detail: t }));
+  return t;
+}
+
+export function toggleTheme() {
+  const cur = THEMES.find((x) => x.id === document.documentElement.dataset.theme) ?? THEMES[0];
+  setTheme(cur.mode === 'light' ? 'dark' : 'light');
 }
 
 /** Download a Blob from the API. */
@@ -152,9 +191,11 @@ export function seg(el, options, value, onPick) {
   const place = () => {
     const on = $('button.on', el);
     const pill = $('.pill', el);
-    if (on) { pill.style.left = `${on.offsetLeft}px`; pill.style.width = `${on.offsetWidth}px`; }
+    if (on && pill) { pill.style.left = `${on.offsetLeft}px`; pill.style.width = `${on.offsetWidth}px`; }
   };
   requestAnimationFrame(place);
+  document.fonts?.ready?.then(place).catch(() => {});
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(place).observe(el);
   el.onclick = (e) => {
     const b = e.target.closest('button');
     if (!b) return;

@@ -8,10 +8,9 @@ import { MIGRATIONS } from '../src/migrations/index.js';
 import { createPlatform } from '../src/platform.js';
 import { createConsoleApi } from '../src/console/api.js';
 import { hashPassword } from '../src/console/auth.js';
-import { seedDemo } from '../src/console/demo.js';
 
 /**
- * Local Ayini: in-memory platform with the demo portfolio, the console API and the static site on one origin.
+ * Local Ayini: in-memory platform with the console API and the static site on one origin.
  *   AYINI_PASSWORD=... node scripts/dev-server.js [port]
  * Never used in production (the Worker serves the API; Pages serves the site).
  */
@@ -43,7 +42,6 @@ const p = createPlatform({
   consoleAdmin: admin,
   consoleOwnerMfa: false, // local dev server only; the Worker always enforces owner MFA
 });
-console.log('seeding demo data…', await seedDemo(p));
 const api = createConsoleApi(p, { allowedOrigins: [`http://localhost:${port}`] });
 
 createServer(async (req, res) => {

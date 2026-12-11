@@ -131,6 +131,10 @@ export class Tables {
     );
     tx.update(from, { status: 'free', sessionId: null });
     tx.update(to, { status: 'occupied', sessionId: sess.id });
+    for (const mergedId of sess.data.tableIds.slice(1)) {
+      const m = await this.repo.get(ctx, 'table', mergedId);
+      if (m) tx.update(m, { mergedInto: toTableId });
+    }
     tx.raw({
       sql: "DELETE FROM unique_keys WHERE tenant_id = ? AND scope = 'session-open-table' AND key = ?",
       params: [ctx.tenantId, fromId],

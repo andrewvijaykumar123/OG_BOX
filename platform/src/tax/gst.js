@@ -49,8 +49,14 @@ export function computeLine(l, o) {
   let igst = 0;
   const approx = l.inclusive ? divRound(net * 10000, 10000 + l.rateBps) : net;
   if (o.intraState) {
-    cgst = percentOf(approx, l.rateBps / 2);
-    sgst = cgst;
+    if (l.rateBps % 2 === 0) {
+      cgst = percentOf(approx, l.rateBps / 2);
+      sgst = cgst;
+    } else {
+      const split = percentOf(approx, l.rateBps);
+      cgst = divRound(split, 2);
+      sgst = split - cgst;
+    }
   } else igst = percentOf(approx, l.rateBps);
   const tax = cgst + sgst + igst;
   const taxable = l.inclusive ? net - tax : net;

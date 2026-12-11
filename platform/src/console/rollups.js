@@ -79,9 +79,19 @@ export class Rollups {
       if (o.data.customerId) customers.add(o.data.customerId);
     }
     let repeat = 0;
-    for (const customerId of customers)
-      if (await repo.count(ctx, 'order', { where: { customerId, status: 'completed', businessDate: { lt: date } } }))
-        repeat++;
+    if (customers.size) {
+      const cids = [...customers];
+      const ph = cids.map(() => '?').join(',');
+      const prevRows = await db.all(
+        `SELECT DISTINCT json_extract(data, '$.customerId') AS cid FROM entities
+         WHERE tenant_id = ? AND kind = 'order' AND deleted_at IS NULL
+           AND json_extract(data, '$.status') = 'completed'
+           AND json_extract(data, '$.businessDate') < ?
+           AND json_extract(data, '$.customerId') IN (${ph})`,
+        [tenantId, date, ...cids],
+      );
+      repeat = prevRows.length;
+    }
     const byMethod = {};
     for (const p of payments) bump(byMethod, p.data.method, p.data.amount);
     await db.run(

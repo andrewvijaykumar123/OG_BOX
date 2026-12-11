@@ -1,4 +1,4 @@
-import { conflict, forbidden } from '../kernel/errors.js';
+import { conflict, forbidden, validation } from '../kernel/errors.js';
 import { parse, s, sanitizeText } from '../kernel/validate.js';
 import { hmacHex, newId, safeEqual } from '../kernel/util.js';
 import { EVENTS, systemCtx } from '../kernel/events.js';
@@ -65,8 +65,14 @@ export class WhatsAppCloudProvider {
   async verifyWebhook({ rawBody, headers }) {
     const want = `sha256=${await hmacHex(this.c.appSecret, rawBody)}`;
     if (!safeEqual(want, headers['x-hub-signature-256'] ?? '')) throw forbidden('Invalid webhook signature');
+    let payload;
+    try {
+      payload = JSON.parse(rawBody);
+    } catch {
+      throw validation('Malformed webhook JSON');
+    }
     const events = [];
-    for (const entry of JSON.parse(rawBody).entry ?? [])
+    for (const entry of payload.entry ?? [])
       for (const ch of entry.changes ?? []) {
         const v = ch.value ?? {};
         if (ch.field === 'message_template_status_update')
@@ -256,16 +262,20 @@ export class Notifications {
           applied++;
         }
       } else if (ev.type === 'inbound' && /^\s*(stop|unsubscribe|opt\s*out)\s*$/i.test(ev.text)) {
-        const hash = await this.customers.vault.hash(normalizePhone(ev.from));
-        const c = (await this.repo.list(ctx, 'customer', { where: { phoneHash: hash }, limit: 1 })).items[0];
-        if (c) {
-          await this.customers.recordConsent(ctx, c.id, {
-            channel: 'whatsapp',
-            purpose: 'marketing',
-            granted: false,
-            source: 'inbound_stop',
-          });
-          applied++;
+        try {
+          const hash = await this.customers.vault.hash(normalizePhone(ev.from));
+          const c = (await this.repo.list(ctx, 'customer', { where: { phoneHash: hash }, limit: 1 })).items[0];
+          if (c) {
+            await this.customers.recordConsent(ctx, c.id, {
+              channel: 'whatsapp',
+              purpose: 'marketing',
+              granted: false,
+              source: 'inbound_stop',
+            });
+            applied++;
+          }
+        } catch {
+          // ignore invalid inbound phone numbers without aborting remaining webhook events
         }
       }
     }

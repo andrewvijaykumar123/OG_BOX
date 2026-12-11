@@ -1,9 +1,54 @@
 import { api, auth, can, login, logout } from './api.js';
 import { views, onboard } from './views.js';
 import './control.js';
-import { $, $$, html, raw, esc, mount, theme, toggleTheme, toast, modal, save, seg, countUp } from './ui.js';
+import { $, $$, html, raw, esc, mount, theme, toggleTheme, setTheme, THEMES, toast, modal, save, seg } from './ui.js';
 
 theme();
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch(() => {});
+}
+let installPrompt = null;
+const updateInstallBtn = () => {
+  const b = $('[data-install]');
+  if (b) b.hidden = !installPrompt;
+};
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installPrompt = e;
+  updateInstallBtn();
+});
+addEventListener('appinstalled', () => {
+  installPrompt = null;
+  updateInstallBtn();
+});
+export async function triggerInstall() {
+  if (!installPrompt) return toast('Use your browser menu to add Ayini to your home screen', 'info');
+  installPrompt.prompt();
+  const { outcome } = await installPrompt.userChoice;
+  if (outcome === 'accepted') installPrompt = null;
+  updateInstallBtn();
+}
+export function openThemePicker() {
+  const cur = theme();
+  const m = modal(html`<h2>Choose theme</h2><p class="mute">Applies immediately without losing your current work.</p>
+    <div class="theme-grid" style="margin-top:14px">${raw(
+      THEMES.map(
+        (t) => `<button type="button" class="theme-opt ${t.id === cur ? 'on' : ''}" data-pick-theme="${t.id}">
+          <span class="swatches">${t.swatches.map((s) => `<i style="background:${s}"></i>`).join('')}</span>
+          <span><b>${esc(t.name)}</b><small>${t.mode}</small></span>
+        </button>`,
+      ).join(''),
+    )}</div>
+    <div class="acts"><button type="button" class="btn pri" data-done>Done</button></div>`);
+  m.el.onclick = (e) => {
+    const b = e.target.closest('[data-pick-theme]');
+    if (b) {
+      setTheme(b.dataset.pickTheme);
+      $$('[data-pick-theme]', m.el).forEach((x) => x.classList.toggle('on', x === b));
+    }
+    if (e.target.closest('[data-done]')) m.close();
+  };
+}
 const app = document.getElementById('app');
 const ICONS = {
   overview: '<rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/>',
@@ -30,9 +75,9 @@ function renderLogin() {
     <section class="hero"><div class="logo" style="padding:0">${raw(LOGO)}<div><b style="font-size:24px">Ayini</b><small>A Cornerstone Tech Product</small></div></div>
       <h1>See every brand.<br>Understand every <em>branch</em>.</h1>
       <p>One platform for restaurant groups: live performance, health scores, anomaly alerts and forecasts across all brands and locations.</p>
-      <div class="floaters" aria-hidden="true"><div class="card"><span class="mute" style="font-size:11px">Net sales · illustration</span><div class="num" style="font-size:24px;font-weight:600" data-c="42800000">0</div></div>
-        <div class="card"><span class="mute" style="font-size:11px">Branch health</span><div class="num up" style="font-size:24px;font-weight:600" data-c="87" data-s="/100">0</div></div>
-        <div class="card"><span class="mute" style="font-size:11px">Growth</span><div class="num up" style="font-size:24px;font-weight:600">▲ <span data-c="124" data-d="1">0</span>%</div></div></div>
+      <div class="floaters" aria-hidden="true"><div class="card"><span class="mute" style="font-size:11px">Portfolio Rollups</span><div style="font-size:18px;font-weight:600;margin-top:4px">Live · Multi-branch</div></div>
+        <div class="card"><span class="mute" style="font-size:11px">Guardrails &amp; SLA</span><div class="up" style="font-size:18px;font-weight:600;margin-top:4px">Policy-enforced</div></div>
+        <div class="card"><span class="mute" style="font-size:11px">Security &amp; Audit</span><div class="up" style="font-size:18px;font-weight:600;margin-top:4px">MFA + Hash Chain</div></div></div>
       <span class="by">Secure operator access</span></section>
     <section class="form"><form class="box" novalidate>
       <h2>Welcome back</h2><p class="mute" style="margin-bottom:22px">Sign in to the Ayini console</p>
@@ -42,18 +87,21 @@ function renderLogin() {
       <p class="err" data-err role="alert"></p>
       <button class="btn pri" style="width:100%;justify-content:center;padding:13px">Sign in</button>
       <p class="mute" style="font-size:11px;margin-top:16px;text-align:center">Sessions end after 30 minutes idle. All activity is audited.</p></form></section></main>`);
-  $$('[data-c]').forEach((el) => {
-    const v = Number(el.dataset.c);
-    countUp(el, v, (n) => (el.dataset.s ? `${Math.round(n)}${el.dataset.s}` : el.dataset.d ? (n / 10).toFixed(1) : `₹${(n / 1e7).toFixed(2)} Cr`), 1800);
-  });
   const form = $('form.box');
   form.onsubmit = async (e) => {
     e.preventDefault();
+    const u = form.u.value.trim();
+    const p = form.p.value;
+    if (!u || !p) {
+      $('[data-err]').textContent = 'Enter your username and password.';
+      (!u ? form.u : form.p).focus();
+      return;
+    }
     const btn = $('button', form);
     btn.disabled = true;
     $('[data-err]').textContent = '';
     try {
-      const r = await login(form.u.value.trim(), form.p.value, form.c.value.trim() || undefined);
+      const r = await login(u, p, form.c.value.trim() || undefined);
       if (r.mfaRequired) {
         $('[data-mfa]').hidden = false;
         form.c.focus();
@@ -64,7 +112,8 @@ function renderLogin() {
       form.classList.remove('shake');
       void form.offsetWidth;
       form.classList.add('shake');
-      form.p.value = '';
+      if (!$('[data-mfa]').hidden) form.c.value = '';
+      else form.p.value = '';
     } finally {
       btn.disabled = false;
     }
@@ -86,16 +135,19 @@ function renderShell() {
       <div class="side-foot"><button class="btn" data-slim><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span>Collapse</span></button></div></aside>
     <main class="main"><header class="top"><div><div class="crumbs" data-crumbs></div><h1 data-title>Overview</h1><div class="mute" data-sub style="font-size:12px"></div></div><span class="sp"></span>
       <div data-range></div>
+      <button class="btn" data-install hidden aria-label="Install app" title="Install Ayini app"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Install</button>
       <button class="btn" data-export><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Export</button>
       <button class="btn icon" data-cmdk aria-label="Search (Ctrl K)" title="Search · Ctrl K"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
-      <button class="btn icon" data-theme aria-label="Toggle theme"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg></button></header>
+      <button class="btn icon" data-theme-btn aria-label="Choose theme" title="Choose theme"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg></button></header>
       <div data-view></div></main></div>`);
   seg($('[data-range]'), [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '12M']], String(days), (v) => {
     days = Number(v);
     sessionStorage.setItem('ayini.days', v);
     route();
   });
-  $('[data-theme]').onclick = toggleTheme;
+  $('[data-theme-btn]').onclick = openThemePicker;
+  $('[data-install]').onclick = triggerInstall;
+  updateInstallBtn();
   $('[data-slim]').onclick = () => {
     const s = $('.shell');
     s.classList.toggle('slim');
@@ -103,24 +155,32 @@ function renderShell() {
   };
   $('[data-cmdk]').onclick = palette;
   $('[data-export]').onclick = exportMenu;
-  api('/alerts')
-    .then((r) => {
-      const b = $('[data-badge]');
-      if (b && r.alerts.length) {
-        b.hidden = false;
-        b.textContent = r.alerts.length;
-      }
-    })
-    .catch(() => {});
-  if (!location.hash) location.hash = '/overview';
+  refreshAlertBadge();
+  if (!location.hash) history.replaceState(null, '', '#/overview');
   route();
 }
 
+export function refreshAlertBadge() {
+  api('/alerts')
+    .then((r) => {
+      const b = $('[data-badge]');
+      if (!b) return;
+      b.hidden = !r.alerts.length;
+      b.textContent = r.alerts.length || '';
+    })
+    .catch(() => {});
+}
+
+let routeSeq = 0;
 async function route() {
   const view = $('[data-view]');
   if (!view) return;
+  const seq = ++routeSeq;
   cleanup?.();
   cleanup = null;
+  const cleanups = [];
+  const onClean = (fn) => typeof fn === 'function' && cleanups.push(fn);
+  cleanup = () => { while (cleanups.length) try { cleanups.pop()(); } catch {} };
   const [path, qs = ''] = location.hash.replace(/^#\/?/, '').split('?');
   const [name, ...params] = path.split('/').filter(Boolean);
   const key = name === 'brands' ? (params.length === 0 ? 'brands' : params.length === 1 ? 'brand' : params[1] === 'control' ? 'control' : 'branch') : name || 'overview';
@@ -132,6 +192,7 @@ async function route() {
     return;
   }
   const setTitle = (t, sub = '', crumbs = []) => {
+    if (seq !== routeSeq) return;
     $('[data-title]').textContent = t;
     $('[data-sub]').textContent = sub;
     $('[data-crumbs]').innerHTML = crumbs.map(([l, h]) => `<a href="${esc(h)}">${esc(l)}</a><span>/</span>`).join('');
@@ -142,9 +203,27 @@ async function route() {
   view.append(root);
   window.scrollTo({ top: 0 });
   try {
-    await fn({ root, days, params, query: new URLSearchParams(qs), setTitle, mfa: auth.mfa, rerender: route, toggleTheme, signOut });
+    const ret = await fn({
+      root,
+      days,
+      params,
+      query: new URLSearchParams(qs),
+      setTitle,
+      mfa: auth.mfa,
+      rerender: route,
+      toggleTheme,
+      openThemePicker,
+      triggerInstall,
+      hasInstall: () => !!installPrompt,
+      refreshAlertBadge,
+      onClean,
+      isStale: () => seq !== routeSeq,
+      signOut,
+    });
+    onClean(ret);
+    if (seq !== routeSeq) cleanup?.();
   } catch (e) {
-    if (e.status === 401) return;
+    if (seq !== routeSeq || e.status === 401) return;
     mount(root, html`<div class="card" style="max-width:520px"><h3>Something went wrong</h3><p>${e.message}</p><button class="btn pri" data-retry style="margin-top:12px">Try again</button></div>`);
     $('[data-retry]', root).onclick = route;
   }
@@ -163,14 +242,16 @@ async function palette() {
     ...brands.map((b) => ({ l: `Brand · ${b.name}`, go: () => (location.hash = `/brands/${b.id}`) })),
     ...(can('control') ? brands.map((b) => ({ l: `Control centre · ${b.name}`, go: () => (location.hash = `/brands/${b.id}/control`) })) : []),
     ...(can('onboard') ? [{ l: 'Onboard a new brand', go: () => onboard(auth.mfa, route) }] : []),
+    { l: 'Choose theme', go: openThemePicker },
     { l: 'Toggle light / dark theme', go: toggleTheme },
     { l: 'Export branches (CSV)', go: () => download('branches') },
     { l: 'Print / save as PDF', go: () => print() },
     { l: 'Sign out', go: signOut },
   ];
   const scrim = Object.assign(document.createElement('div'), { className: 'scrim' });
-  scrim.innerHTML = '<div class="cmdk" role="dialog" aria-label="Command palette"><input placeholder="Search brands, pages and actions…" aria-label="Search"><ul></ul></div>';
+  scrim.innerHTML = '<div class="cmdk" role="dialog" aria-modal="true" aria-label="Command palette"><input placeholder="Search brands, pages and actions…" aria-label="Search"><ul></ul></div>';
   document.body.append(scrim);
+  const prev = document.activeElement;
   const input = $('input', scrim), ul = $('ul', scrim);
   let sel = 0, shown = items;
   const paint = () => {
@@ -178,7 +259,16 @@ async function palette() {
     sel = Math.min(sel, Math.max(0, shown.length - 1));
     ul.innerHTML = shown.map((i, n) => `<li class="${n === sel ? 'on' : ''}" data-n="${n}">${esc(i.l)}</li>`).join('') || '<li>No matches</li>';
   };
-  const close = () => scrim.remove();
+  const onDocKey = (e) => {
+    if (e.key === 'Escape') close();
+    else if (e.key === 'Tab') { e.preventDefault(); input.focus(); }
+  };
+  const close = () => {
+    removeEventListener('keydown', onDocKey);
+    scrim.remove();
+    prev?.focus?.();
+  };
+  addEventListener('keydown', onDocKey);
   const run = (n) => {
     const i = shown[n];
     close();
@@ -186,8 +276,7 @@ async function palette() {
   };
   input.oninput = () => { sel = 0; paint(); };
   input.onkeydown = (e) => {
-    if (e.key === 'Escape') close();
-    else if (e.key === 'ArrowDown') { sel = Math.min(shown.length - 1, sel + 1); paint(); e.preventDefault(); }
+    if (e.key === 'ArrowDown') { sel = Math.min(shown.length - 1, sel + 1); paint(); e.preventDefault(); }
     else if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); paint(); e.preventDefault(); }
     else if (e.key === 'Enter') run(sel);
   };
@@ -227,6 +316,7 @@ addEventListener('keydown', (e) => {
     palette();
     return;
   }
+  if (e.metaKey || e.ctrlKey || e.altKey || $('.scrim')) return;
   if (e.key === 'g') {
     g = Date.now();
     return;
@@ -239,7 +329,6 @@ addEventListener('ayini:logout', () => {
   toast('Session ended. Please sign in again.', 'bad');
   renderLogin();
 });
-addEventListener('ayini:theme', () => $('[data-view]') && route());
 setInterval(() => {
   if ($('[data-view]') && !auth.on) {
     auth.clear();

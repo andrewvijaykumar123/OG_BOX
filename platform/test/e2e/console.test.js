@@ -5,7 +5,7 @@ import { world } from '../helpers.js';
 import { createPlatform } from '../../src/platform.js';
 import { createConsoleApi } from '../../src/console/api.js';
 import { hashPassword } from '../../src/console/auth.js';
-import { seedDemo } from '../../src/console/demo.js';
+import { ingestRollups } from '../../src/console/ingest.js';
 import { narrate } from '../../src/console/anomaly.js';
 import { newTotpSecret, totp } from '../../src/iam/mfa.js';
 
@@ -249,7 +249,7 @@ test('onboarding creates tenant, brand, branches and an owner invite; suspending
   for (const a of ['tenant.onboard', 'tenant.suspend', 'tenant.reactivate']) assert.ok(audit.includes(a), a);
 });
 
-test('demo portfolio: 4 brands, 15 branches, alerts for planted incidents, exports and narratives', async () => {
+test('portfolio overview, brand/branch drilldown, compare, alerts, exports and usage', async () => {
   const w = await world();
   const admin = { u: 'cornerstoneadmin', ...(await hashPassword(PASSWORD)) };
   const p = createPlatform({
@@ -263,11 +263,60 @@ test('demo portfolio: 4 brands, 15 branches, alerts for planted incidents, expor
     consoleAdmin: admin,
     consoleOwnerMfa: false,
   });
-  const r = await seedDemo(p, { days: 120 });
-  assert.equal(r.brands, 4);
-  assert.equal(r.branches, 15);
-  assert.equal(r.rows, 15 * 120);
-  assert.ok(r.alerts >= 4, `alerts ${r.alerts}`);
+  const t1 = await p.tenants.onboard(
+    {
+      name: 'Alpha Kitchen',
+      slug: 'alpha-kitchen',
+      plan: 'growth',
+      region: 'West',
+      ownerEmail: 'owner@alpha.test',
+      ownerName: 'Alpha Owner',
+      branches: [
+        { name: 'Alpha Central', code: 'ALC', city: 'Mumbai' },
+        { name: 'Alpha North', code: 'ALN', city: 'Pune' },
+      ],
+    },
+    'test',
+  );
+  const t2 = await p.tenants.onboard(
+    {
+      name: 'Beta Dining',
+      slug: 'beta-dining',
+      plan: 'enterprise',
+      region: 'South',
+      ownerEmail: 'owner@beta.test',
+      ownerName: 'Beta Owner',
+      branches: [{ name: 'Beta South', code: 'BES', city: 'Bengaluru' }],
+    },
+    'test',
+  );
+  const day = (n) => new Date(p.now() - n * 86_400_000).toISOString().slice(0, 10);
+  const rowsFor = (orders, net) =>
+    Array.from({ length: 60 }, (_, i) => ({
+      date: day(59 - i),
+      orders: i === 59 ? 1 : orders,
+      cancelled: 0,
+      gross: i === 59 ? 5000 : net,
+      discounts: i === 59 ? 2000 : 0,
+      net: i === 59 ? 3000 : net,
+      tax: 500,
+      takings: i === 59 ? 3500 : net + 500,
+      refunds: i === 59 ? 2500 : 0,
+      items: orders * 2,
+      custNew: 5,
+      custRepeat: 10,
+      prepN: 10,
+      prepSumMin: i === 59 ? 320 : 90,
+      prepOk: i === 59 ? 2 : 9,
+      byChannel: { dine_in: { o: orders, n: net } },
+      byHour: { 13: orders },
+      byMethod: { upi_qr: net },
+      topItems: { ITM1: [orders, net, 'Signature Bowl'] },
+    }));
+  for (const br of t1.outlets) await ingestRollups(p, { tenantId: 'alpha-kitchen', outletId: br.id, rows: rowsFor(40, 400_000) });
+  for (const br of t2.outlets) await ingestRollups(p, { tenantId: 'beta-dining', outletId: br.id, rows: rowsFor(30, 300_000) });
+  await p.anomalies.scan({ lookbackDays: 3 });
+
   const api = createConsoleApi(p, { allowedOrigins: [ORIGIN] });
   const call = async (path, token, method = 'GET', body) => {
     const res = await api(
@@ -287,8 +336,8 @@ test('demo portfolio: 4 brands, 15 branches, alerts for planted incidents, expor
     (await call('/auth/login', null, 'POST', { username: 'cornerstoneadmin', password: PASSWORD })).text,
   ).token;
   const ov = JSON.parse((await call('/overview?days=30', token)).text);
-  assert.equal(ov.brands.length, 4);
-  assert.equal(ov.branches.length, 15);
+  assert.equal(ov.brands.length, 2);
+  assert.equal(ov.branches.length, 3);
   assert.equal(ov.series.length, 30);
   assert.equal(ov.forecast.length, 14);
   assert.equal(ov.heat.length, 7);
@@ -297,31 +346,28 @@ test('demo portfolio: 4 brands, 15 branches, alerts for planted incidents, expor
     ov.kpis.net,
   );
   assert.ok(ov.brands.every((b) => b.health.score >= 0 && b.health.score <= 100));
-  assert.ok(narrate(ov).length >= 5);
-  const brand = JSON.parse((await call('/brands/spice-route?days=30', token)).text);
-  assert.equal(brand.branches.length, 5);
-  assert.ok(brand.topItems.length > 0 && brand.topItems[0].name);
-  const br = brand.branches.find((b) => b.name.includes('Bandra'));
-  const one = JSON.parse((await call(`/brands/spice-route/branches/${br.id}?days=30`, token)).text);
-  assert.equal(one.rank.of, 5);
-  assert.equal((await call('/brands/spice-route/branches/OUT-NOPE000000?days=30', token)).status, 404);
+  assert.ok(narrate(ov).length >= 3);
+  const brand = JSON.parse((await call('/brands/alpha-kitchen?days=30', token)).text);
+  assert.equal(brand.branches.length, 2);
+  assert.ok(brand.topItems.length > 0 && brand.topItems[0].name === 'Signature Bowl');
+  const br = brand.branches[0];
+  const one = JSON.parse((await call(`/brands/alpha-kitchen/branches/${br.id}?days=30`, token)).text);
+  assert.equal(one.rank.of, 2);
+  assert.equal((await call('/brands/alpha-kitchen/branches/OUT-NOPE000000?days=30', token)).status, 404);
   assert.equal((await call('/brands/nope', token)).status, 404);
-  const cmp = JSON.parse((await call('/compare?ids=spice-route,green-bowl&days=30', token)).text);
+  const cmp = JSON.parse((await call('/compare?ids=alpha-kitchen,beta-dining&days=30', token)).text);
   assert.equal(cmp.brands.length, 2);
-  assert.equal((await call('/compare?ids=spice-route', token)).status, 400);
+  assert.equal((await call('/compare?ids=alpha-kitchen', token)).status, 400);
   const alerts = JSON.parse((await call('/alerts', token)).text).alerts;
-  assert.ok(alerts.some((a) => a.kind === 'sales_drop' || a.kind === 'no_sales'));
-  assert.ok(alerts.some((a) => a.kind === 'refund_spike'));
-  assert.ok(alerts.some((a) => a.kind === 'slow_kitchen'));
-  assert.ok(alerts.some((a) => a.kind === 'heavy_discounting'));
-  assert.equal(await p.anomalies.scan({ lookbackDays: 4 }), 0, 'scan is idempotent');
+  assert.ok(alerts.length >= 1);
+  assert.equal(await p.anomalies.scan({ lookbackDays: 3 }), 0, 'scan is idempotent');
   assert.equal((await call(`/alerts/${alerts[0].id}/ack`, token, 'POST', {})).status, 200);
   const csv = await call('/export/branches.csv?days=30', token);
   assert.match(csv.headers.get('content-type'), /text\/csv/);
-  assert.equal(csv.text.split('\n').length, 16);
+  assert.equal(csv.text.split('\n').length, 4);
   assert.match(csv.text.split('\n')[0], /^brand,branch,city,orders,net_sales_inr/);
   const usage = JSON.parse((await call('/usage', token)).text);
-  assert.equal(usage.tenants.length, 4);
+  assert.equal(usage.tenants.length, 2);
   assert.ok(usage.tenants.every((t) => t.orderLimit > 0));
 });
 

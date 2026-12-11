@@ -93,7 +93,9 @@ export function lineChart(el, o) {
     const cur = svg.querySelector('.cur');
     const dots = svg.querySelector('.dots');
     svg.addEventListener('pointermove', (ev) => {
+      if (!n) return;
       const r = svg.getBoundingClientRect();
+      if (!r.width) return;
       const px = ((ev.clientX - r.left) / r.width) * W;
       const i = Math.max(0, Math.min(n - 1, Math.round(((px - m.l) / iw) * (n - 1))));
       const live = o.series.filter((x) => x.values[i] !== null && x.values[i] !== undefined);
@@ -101,7 +103,8 @@ export function lineChart(el, o) {
       cur.setAttribute('x2', X(i));
       cur.setAttribute('opacity', 1);
       dots.innerHTML = live.map((x) => `<circle cx="${X(i)}" cy="${Y(x.values[i])}" r="5" fill="${x.color}" stroke="var(--bg)" stroke-width="2"/>`).join('');
-      tip.innerHTML = `<b>${o.labels[i]}</b>${live.map((x) => `<div><span><i style="background:${x.color}"></i>${x.name}</span><span class="num">${o.fmt(x.values[i])}</span></div>`).join('')}`;
+      const lbl = o.xFmt ? o.xFmt(o.labels[i]) : o.labels[i];
+      tip.innerHTML = `<b>${esc(lbl)}</b>${live.map((x) => `<div><span><i style="background:${esc(x.color)}"></i>${esc(x.name)}</span><span class="num">${esc(o.fmt(x.values[i]))}</span></div>`).join('')}`;
       tip.classList.add('on');
       tip.style.left = `${Math.max(0, Math.min(r.width - tip.offsetWidth, (X(i) / W) * r.width + 14))}px`;
       tip.style.top = '8px';
@@ -148,7 +151,7 @@ export function donut(el, { items, center, fmt }) {
       return a;
     })
     .join('');
-  el.innerHTML = `<div style="display:flex;gap:22px;align-items:center;flex-wrap:wrap;justify-content:center"><div style="position:relative;width:180px;height:180px"><svg viewBox="0 0 180 180" width="180" height="180" style="transform:rotate(-90deg)"><circle r="${R}" cx="90" cy="90" fill="none" stroke="var(--line)" stroke-width="22"/>${arcs}</svg><div style="position:absolute;inset:0;display:grid;place-content:center;text-align:center"><b class="num" style="font-size:22px">${center.value}</b><span class="mute" style="font-size:11px">${center.label}</span></div></div><div class="legend" style="flex-direction:column;gap:8px;min-width:150px">${items.map((it) => `<span><i style="background:${it.color}"></i>${it.label}<b class="num" style="margin-left:auto;color:var(--text);padding-left:14px">${fmt(it.value, total)}</b></span>`).join('')}</div></div>`;
+  el.innerHTML = `<div style="display:flex;gap:22px;align-items:center;flex-wrap:wrap;justify-content:center"><div style="position:relative;width:180px;height:180px"><svg viewBox="0 0 180 180" width="180" height="180" style="transform:rotate(-90deg)"><circle r="${R}" cx="90" cy="90" fill="none" stroke="var(--line)" stroke-width="22"/>${arcs}</svg><div style="position:absolute;inset:0;display:grid;place-content:center;text-align:center"><b class="num" style="font-size:22px">${esc(center.value)}</b><span class="mute" style="font-size:11px">${esc(center.label)}</span></div></div><div class="legend" style="flex-direction:column;gap:8px;min-width:150px">${items.map((it) => `<span><i style="background:${esc(it.color)}"></i>${esc(it.label)}<b class="num" style="margin-left:auto;color:var(--text);padding-left:14px">${esc(fmt(it.value, total))}</b></span>`).join('')}</div></div>`;
   if (!reduce())
     el.querySelectorAll('.arc').forEach((c, i) => {
       const da = c.getAttribute('stroke-dasharray');
@@ -159,7 +162,8 @@ export function donut(el, { items, center, fmt }) {
 }
 
 /** Weekday x hour heat map. matrix[7][24] indexed Sunday-first; displayed Monday-first. */
-export function heatmap(el, matrix, { color = '124,92,255' } = {}) {
+export function heatmap(el, matrix, { color } = {}) {
+  const c = color || getComputedStyle(document.documentElement).getPropertyValue('--heat-rgb').trim() || '124,92,255';
   const max = Math.max(1, ...matrix.flat());
   const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const order = [1, 2, 3, 4, 5, 6, 0];
@@ -168,11 +172,12 @@ export function heatmap(el, matrix, { color = '124,92,255' } = {}) {
     h += `<div class="d">${days[r]}</div>`;
     matrix[wk].forEach((v, hr) => {
       const a = v / max;
-      h += `<div class="c" title="${days[r]} ${hr}:00 · ${v.toLocaleString('en-IN')} orders" style="background:rgba(${color},${v ? 0.1 + a * 0.9 : 0.04})"></div>`;
+      const lbl = `${days[r]} ${hr}:00 · ${v.toLocaleString('en-IN')} orders`;
+      h += `<div class="c" tabindex="0" role="button" aria-label="${esc(lbl)}" title="${esc(lbl)}" style="background:rgba(${c},${v ? 0.1 + a * 0.9 : 0.04})"></div>`;
     });
   });
-  el.innerHTML = `<div class="heat">${h}</div>`;
-  if (!reduce()) el.querySelectorAll('.c').forEach((c, i) => c.animate([{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'none' }], { duration: 500, delay: i * 5, fill: 'backwards', easing: 'cubic-bezier(.2,.8,.2,1)' }));
+  el.innerHTML = `<div class="scroll" tabindex="0" role="region" aria-label="Busiest hours heatmap"><div class="heat">${h}</div></div>`;
+  if (!reduce()) el.querySelectorAll('.c').forEach((cEl, i) => cEl.animate([{ opacity: 0, transform: 'scale(.4)' }, { opacity: 1, transform: 'none' }], { duration: 500, delay: i * 5, fill: 'backwards', easing: 'cubic-bezier(.2,.8,.2,1)' }));
 }
 
 /** Radar of 0..1 axes. */
@@ -181,7 +186,7 @@ export function radar(el, axes, color = '#7c5cff') {
   const P = (i, v) => [c + Math.sin((i * 2 * Math.PI) / n) * R * v, c - Math.cos((i * 2 * Math.PI) / n) * R * v];
   const poly = (v) => axes.map((a, i) => P(i, v ?? a.value).join(',')).join(' ');
   const rings = [0.25, 0.5, 0.75, 1].map((v) => `<polygon points="${poly(v)}" fill="none" stroke="var(--line)"/>`).join('');
-  const labels = axes.map((a, i) => { const [x, y] = P(i, 1.3); return `<text x="${x}" y="${y + 4}" text-anchor="middle" style="font-size:11px">${a.label}</text>`; }).join('');
+  const labels = axes.map((a, i) => { const [x, y] = P(i, 1.3); return `<text x="${x}" y="${y + 4}" text-anchor="middle" style="font-size:11px">${esc(a.label)}</text>`; }).join('');
   el.innerHTML = `<svg class="chart" viewBox="0 0 ${S} ${S}" width="100%" style="max-width:320px;margin:auto;display:block;overflow:visible">${rings}${axes.map((_, i) => `<line x1="${c}" y1="${c}" x2="${P(i, 1)[0]}" y2="${P(i, 1)[1]}" stroke="var(--line)"/>`).join('')}<polygon class="rd" points="${poly()}" fill="${color}" fill-opacity=".3" stroke="${color}" stroke-width="2"/>${labels}</svg>`;
   const pg = el.querySelector('.rd');
   if (!reduce()) { pg.style.transformOrigin = 'center'; pg.style.transformBox = 'fill-box'; pg.animate([{ transform: 'scale(.2)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 900, easing: 'cubic-bezier(.34,1.56,.64,1)' }); }
@@ -190,28 +195,47 @@ export function radar(el, axes, color = '#7c5cff') {
 /** Branch constellation on a lat/lng plane. branches: [{name,brand,lat,lng,net,color,onClick}] */
 export function bubbleMap(el, branches, { fmt }) {
   const pts = branches.filter((b) => b.lat !== null && b.lat !== undefined);
-  if (!pts.length) { el.innerHTML = '<p class="mute" style="padding:30px">No branch locations yet.</p>'; return; }
-  const W = el.clientWidth || 600, H = el.clientHeight || 340, pad = 44;
-  const lats = pts.map((p) => p.lat), lngs = pts.map((p) => p.lng);
-  const [la0, la1] = [Math.min(...lats) - 0.6, Math.max(...lats) + 0.6], [lo0, lo1] = [Math.min(...lngs) - 0.6, Math.max(...lngs) + 0.6];
-  const k = Math.min((W - pad * 2) / (lo1 - lo0), (H - pad * 2) / (la1 - la0));
-  const X = (lng) => W / 2 + (lng - (lo0 + lo1) / 2) * k, Y = (lat) => H / 2 - (lat - (la0 + la1) / 2) * k;
-  const max = Math.max(...pts.map((p) => p.net), 1);
-  let g = '';
-  for (let i = 1; i < 6; i++) g += `<line x1="${(W * i) / 6}" x2="${(W * i) / 6}" y1="0" y2="${H}" stroke="var(--line)" stroke-dasharray="2 8"/><line y1="${(H * i) / 6}" y2="${(H * i) / 6}" x1="0" x2="${W}" stroke="var(--line)" stroke-dasharray="2 8"/>`;
-  const dots = pts.map((p, i) => {
-    const r = 6 + Math.sqrt(p.net / max) * 20;
-    return `<g class="bn" data-i="${i}"><circle class="pulse" cx="${X(p.lng)}" cy="${Y(p.lat)}" r="${r}" fill="${p.color}" style="animation-delay:${i * 230}ms"/><circle class="node" cx="${X(p.lng)}" cy="${Y(p.lat)}" r="${r}" fill="${p.color}" fill-opacity=".55" stroke="${p.color}" stroke-width="2"/></g>`;
-  }).join('');
-  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Branch map">${g}${dots}</svg><div class="tip"></div>`;
-  const tip = el.querySelector('.tip');
-  el.querySelectorAll('.bn').forEach((n) => {
-    const p = pts[n.dataset.i];
-    n.addEventListener('pointerenter', () => { tip.innerHTML = `<b>${p.brand ?? ''}</b><div><span>${p.name}</span><span class="num">${fmt(p.net)}</span></div>`; tip.style.left = `${Math.min(W - 190, X(p.lng) + 18)}px`; tip.style.top = `${Math.max(4, Y(p.lat) - 24)}px`; tip.classList.add('on'); });
-    n.addEventListener('pointerleave', () => tip.classList.remove('on'));
-    n.addEventListener('click', () => p.onClick?.());
-    n.style.cursor = 'pointer';
+  if (!pts.length) { el.innerHTML = '<p class="mute" style="padding:30px">No branch locations yet.</p>'; return () => {}; }
+  const render = () => {
+    const W = el.clientWidth || 600, H = el.clientHeight || 340, pad = 44;
+    const lats = pts.map((p) => p.lat), lngs = pts.map((p) => p.lng);
+    const [la0, la1] = [Math.min(...lats) - 0.6, Math.max(...lats) + 0.6], [lo0, lo1] = [Math.min(...lngs) - 0.6, Math.max(...lngs) + 0.6];
+    const k = Math.min((W - pad * 2) / (lo1 - lo0), (H - pad * 2) / (la1 - la0));
+    const X = (lng) => W / 2 + (lng - (lo0 + lo1) / 2) * k, Y = (lat) => H / 2 - (lat - (la0 + la1) / 2) * k;
+    const max = Math.max(...pts.map((p) => p.net), 1);
+    let g = '';
+    for (let i = 1; i < 6; i++) g += `<line x1="${(W * i) / 6}" x2="${(W * i) / 6}" y1="0" y2="${H}" stroke="var(--line)" stroke-dasharray="2 8"/><line y1="${(H * i) / 6}" y2="${(H * i) / 6}" x1="0" x2="${W}" stroke="var(--line)" stroke-dasharray="2 8"/>`;
+    const dots = pts.map((p, i) => {
+      const r = 6 + Math.sqrt(p.net / max) * 20;
+      const lbl = `${p.brand ? p.brand + ' · ' : ''}${p.name} · ${fmt(p.net)}`;
+      return `<g class="bn" data-i="${i}" tabindex="0" role="button" aria-label="${esc(lbl)}"><circle class="pulse" cx="${X(p.lng)}" cy="${Y(p.lat)}" r="${r}" fill="${p.color}" style="animation-delay:${i * 230}ms"/><circle class="node" cx="${X(p.lng)}" cy="${Y(p.lat)}" r="${r}" fill="${p.color}" fill-opacity=".55" stroke="${p.color}" stroke-width="2"/></g>`;
+    }).join('');
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Branch map">${g}${dots}</svg><div class="tip"></div>`;
+    const tip = el.querySelector('.tip');
+    el.querySelectorAll('.bn').forEach((n) => {
+      const p = pts[n.dataset.i];
+      const show = () => {
+        tip.innerHTML = `<b>${esc(p.brand ?? '')}</b><div><span>${esc(p.name)}</span><span class="num">${esc(fmt(p.net))}</span></div>`;
+        tip.style.left = `${Math.max(4, Math.min(W - 190, X(p.lng) + 18))}px`;
+        tip.style.top = `${Math.max(4, Y(p.lat) - 24)}px`;
+        tip.classList.add('on');
+      };
+      n.addEventListener('pointerenter', show);
+      n.addEventListener('focus', show);
+      n.addEventListener('pointerleave', () => tip.classList.remove('on'));
+      n.addEventListener('blur', () => tip.classList.remove('on'));
+      n.addEventListener('click', () => p.onClick?.());
+      n.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), p.onClick?.()));
+      n.style.cursor = 'pointer';
+    });
+  };
+  render();
+  let w = el.clientWidth;
+  const ro = new ResizeObserver(() => {
+    if (Math.abs(el.clientWidth - w) > 8) { w = el.clientWidth; render(); }
   });
+  ro.observe(el);
+  return () => ro.disconnect();
 }
 
 /** Health ring markup (0-100). */

@@ -21,27 +21,30 @@ export async function runMaintenance(p) {
       (r) => r.tenant_id,
     );
   }
+  const d = new Date(p.now());
+  const runRetentionWindow = d.getUTCHours() === 6 && d.getUTCMinutes() < 15;
   for (const tenantId of tenants) {
-    const ctx = systemCtx(tenantId, p.now);
-    const w = await p.webhooks.deliverDue(ctx);
-    for (const k of Object.keys(w)) out.webhooks[k] += w[k];
-    for (const o of await p.repo.listAll(ctx, 'outlet', { where: { status: 'active' } })) {
-      out.holds += await p.reservations.expireHolds(ctx, o.id);
-      out.holds += await p.events.expireHolds(ctx, o.id);
-      out.offers += await p.delivery.expireOffers(ctx, o.id);
-      await p.reservations.expireNotified(ctx, o.id);
+    try {
+      const ctx = systemCtx(tenantId, p.now);
+      const w = await p.webhooks.deliverDue(ctx);
+      for (const k of Object.keys(w)) out.webhooks[k] += w[k];
+      for (const o of await p.repo.listAll(ctx, 'outlet', { where: { status: 'active' } })) {
+        out.holds += await p.reservations.expireHolds(ctx, o.id);
+        out.holds += await p.events.expireHolds(ctx, o.id);
+        out.offers += await p.delivery.expireOffers(ctx, o.id);
+        await p.reservations.expireNotified(ctx, o.id);
+      }
+      if (runRetentionWindow) out.retention += (await p.privacy.runRetention(tenantId)).customersErased;
+    } catch (e) {
+      console.error(JSON.stringify({ level: 'error', job: 'maintenance_tenant', tenantId, error: String(e?.message ?? e) }));
     }
-    // retention runs once a day per tenant (06:00 UTC window)
-    const d = new Date(p.now());
-    if (d.getUTCHours() === 6 && d.getUTCMinutes() < 1)
-      out.retention += (await p.privacy.runRetention(tenantId)).customersErased;
   }
   await p.limiter.purge(60);
   await p.tenants.flush().catch(() => undefined);
   const t = new Date(p.now());
-  if (t.getUTCMinutes() === 0) {
-    out.alerts = await p.anomalies.scan({ lookbackDays: 2 });
+  if (t.getUTCMinutes() < 5) {
     const safe = (fn) => fn().catch((e) => `error: ${String(e?.message ?? e).slice(0, 80)}`);
+    out.alerts = await safe(() => p.anomalies.scan({ lookbackDays: 2 }));
     out.trialsEnded = await safe(() => p.control.sweep());
     out.playbooks = await safe(() => p.playbooks.run());
     if (t.getUTCHours() === 1 && t.getUTCDate() === 1) {
@@ -49,6 +52,14 @@ export async function runMaintenance(p) {
       out.invoices = await safe(() => p.pbilling.generate(prev));
     }
     if (t.getUTCHours() === 2) out.dunning = await safe(() => p.pbilling.dunning());
+    if (t.getUTCHours() === 3) {
+      const nowIso = new Date(p.now()).toISOString();
+      const ago30 = new Date(p.now() - 30 * 86_400_000).toISOString();
+      await safe(() => p.db.run('DELETE FROM console_sessions WHERE expires_at < ?', [nowIso]));
+      await safe(() => p.db.run("UPDATE console_approvals SET status = 'expired' WHERE status = 'pending' AND expires_at < ?", [nowIso]));
+      await safe(() => p.db.run("DELETE FROM outbox WHERE status IN ('done', 'dead') AND created_at < ?", [ago30]));
+      await safe(() => p.db.run('DELETE FROM support_grants WHERE expires_at < ?', [ago30]));
+    }
   }
   return out;
 }

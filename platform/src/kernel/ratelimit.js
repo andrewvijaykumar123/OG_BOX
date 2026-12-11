@@ -14,9 +14,10 @@ export class RateLimiter {
   /** Count a hit; throws a 429 once `limit` is exceeded within `windowSec`. Returns remaining hits. */
   async hit(bucket, limit, windowSec) {
     const window = Math.floor(this.now() / (windowSec * 1000));
+    const expiresAt = (window + 2) * windowSec * 1000;
     const row = await this.db.first(
-      'INSERT INTO rate_limits (bucket, window, count) VALUES (?, ?, 1) ON CONFLICT (bucket, window) DO UPDATE SET count = count + 1 RETURNING count',
-      [bucket, window],
+      'INSERT INTO rate_limits (bucket, window, count, expires_at) VALUES (?, ?, 1, ?) ON CONFLICT (bucket, window) DO UPDATE SET count = count + 1, expires_at = excluded.expires_at RETURNING count',
+      [bucket, window, expiresAt],
     );
     if (row.count > limit) throw rateLimited(Math.max(1, windowSec - Math.floor((this.now() / 1000) % windowSec)));
     return limit - row.count;
@@ -34,7 +35,11 @@ export class RateLimiter {
   /** Remove windows older than `keepWindows` to keep the table small (run from a scheduled job). */
   async purge(windowSec, keepWindows = 2) {
     const cutoff = Math.floor(this.now() / (windowSec * 1000)) - keepWindows;
-    const r = await this.db.run('DELETE FROM rate_limits WHERE window < ?', [cutoff]);
+    const now = this.now();
+    const r = await this.db.run(
+      'DELETE FROM rate_limits WHERE (expires_at > 0 AND expires_at < ?) OR (expires_at = 0 AND window < ?)',
+      [now, cutoff],
+    );
     return r.changes;
   }
 }

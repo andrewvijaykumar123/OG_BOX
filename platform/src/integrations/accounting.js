@@ -14,8 +14,8 @@ const esc = (s) =>
 
 /** Ledger names used in exports; every tenant can rename them to match its chart of accounts. */
 export const DEFAULT_LEDGERS = {
-  control: 'Restaurant Sales Control',
-  sales: 'Sales - Restaurant',
+  control: 'Sales Control',
+  sales: 'Sales Revenue',
   salesReturn: 'Sales Returns',
   roundOff: 'Round Off',
   purchases: 'Purchases - Food',
@@ -107,12 +107,28 @@ export class Accounting {
     });
     const cdays = new Map();
     for (const n of notes) {
+      if (n.data.status === 'voided') continue;
       const d = cdays.get(n.data.businessDate) ?? { amount: 0, taxable: 0, tax: new Map() };
       d.amount += n.data.amount;
       d.taxable += n.data.taxable;
-      for (const [k, name] of taxLedgers)
-        if (n.data[k])
-          d.tax.set(name(n.data.hsn[0]?.rateBps ?? 0), (d.tax.get(name(n.data.hsn[0]?.rateBps ?? 0)) ?? 0) + n.data[k]);
+      const hsn = Array.isArray(n.data.hsn) && n.data.hsn.length ? n.data.hsn : [{ rateBps: 0 }];
+      for (const [k, name] of taxLedgers) {
+        const totalTax = n.data[k] ?? 0;
+        if (!totalTax) continue;
+        const weights = hsn.map((h) => Number(h[k] ?? 0));
+        const sumW = weights.reduce((a, b) => a + b, 0);
+        if (sumW > 0) {
+          let rem = totalTax;
+          hsn.forEach((h, idx) => {
+            if (!weights[idx]) return;
+            const share = idx === hsn.length - 1 ? rem : Math.round((totalTax * weights[idx]) / sumW);
+            rem -= share;
+            if (share) d.tax.set(name(h.rateBps ?? 0), (d.tax.get(name(h.rateBps ?? 0)) ?? 0) + share);
+          });
+        } else {
+          d.tax.set(name(hsn[0].rateBps ?? 0), (d.tax.get(name(hsn[0].rateBps ?? 0)) ?? 0) + totalTax);
+        }
+      }
       cdays.set(n.data.businessDate, d);
     }
     for (const [date, d] of [...cdays].sort()) {

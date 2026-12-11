@@ -87,15 +87,22 @@ function instance(env) {
 }
 
 export default {
-  /** @param {Request} request */
-  async fetch(request, env) {
+  /** @param {Request} request @param {any} env @param {any} [execCtx] */
+  async fetch(request, env, execCtx) {
     try {
-      return await instance(env).api(request);
+      return await instance(env).api(request, execCtx);
     } catch (e) {
       console.error(JSON.stringify({ level: 'fatal', error: String(e?.message ?? e) }));
       return new Response(
         JSON.stringify({ error: { code: 'service_unavailable', message: 'Service is not configured' } }),
-        { status: 503, headers: { 'content-type': 'application/json' } },
+        {
+          status: 503,
+          headers: {
+            'content-type': 'application/json',
+            'x-content-type-options': 'nosniff',
+            'cache-control': 'no-store',
+          },
+        },
       );
     }
   },

@@ -135,9 +135,12 @@ export class Invoices {
   async taxSummary(ctx, outletId, from, to) {
     requirePerm(ctx, 'reports.read', outletId);
     const inv = await this.repo.listAll(ctx, 'invoice', { outletId, where: { businessDate: { gte: from, lte: to } } });
-    const cns = await this.repo.listAll(ctx, 'credit_note', { outletId, where: {} });
+    const cns = await this.repo.listAll(ctx, 'credit_note', {
+      outletId,
+      where: { businessDate: { gte: from, lte: to } },
+    });
     const rows = summarize(inv.flatMap((i) => i.data.lines));
-    const credits = cns.filter((c) => c.data.businessDate >= from && c.data.businessDate <= to);
+    const credits = cns.filter((c) => c.data.status !== 'voided');
     return {
       rows,
       invoiceCount: inv.length,

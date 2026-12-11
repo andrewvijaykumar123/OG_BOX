@@ -51,14 +51,19 @@ export class EventBus {
   async drain({ limit = 100 } = /** @type {any} */ ({})) {
     const stats = { delivered: 0, retried: 0, dead: 0 };
     const nowIso = toIso(this.now());
+    const staleIso = toIso(this.now() - 120_000);
+    await this.db.run(
+      "UPDATE outbox SET status = 'pending', next_at = ? WHERE status = 'processing' AND next_at <= ?",
+      [nowIso, staleIso],
+    );
     const due = await this.db.all(
       "SELECT * FROM outbox WHERE status = 'pending' AND next_at <= ? ORDER BY created_at, rowid LIMIT ?",
       [nowIso, limit],
     );
     for (const row of due) {
       const claim = await this.db.run(
-        "UPDATE outbox SET status = 'processing', attempts = attempts + 1 WHERE id = ? AND status = 'pending'",
-        [row.id],
+        "UPDATE outbox SET status = 'processing', attempts = attempts + 1, next_at = ? WHERE id = ? AND status = 'pending'",
+        [nowIso, row.id],
       );
       if (claim.changes !== 1) continue;
       const event = {

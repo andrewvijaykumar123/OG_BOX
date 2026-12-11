@@ -175,7 +175,7 @@ async function config(box, { id, c, patch }) {
   mount(box, html`<div class="grid g-2"><div class="card rise"><h3>Feature flags</h3><p class="mute">One per line, like <code>new_menu = on</code>. Tenant apps read these from <code>/v1/config</code>.</p><textarea class="in" data-flags aria-label="Feature flags" spellcheck="false">${kv(cf.flags)}</textarea>
       <h3 style="margin-top:18px">Values</h3><textarea class="in" data-vals aria-label="Config values" spellcheck="false">${kv(cf.values)}</textarea></div>
     <div class="card rise"><h3>Kill switches</h3><p class="mute" style="margin-bottom:10px">Instantly disable a feature or an order channel for the whole brand.</p><b style="font-size:12px">Features</b>${raw(checks('kf', c.catalog.features, cf.kill?.features ?? [], (f) => FEATURE[f] ?? f))}<b style="font-size:12px;display:block;margin-top:12px">Order channels</b>${raw(checks('kc', c.catalog.channels, cf.kill?.channels ?? [], (x) => CHANNEL[x] ?? x))}</div></div>
-    <div class="card rise" style="margin-top:16px"><h3>Branch overrides</h3>${raw(m.outlets.map((o) => `<div class="rowf"><b>${esc(o.name)}</b><div>${checks(`bc-${o.id}`, c.catalog.channels, cf.branches?.[o.id]?.kill?.channels ?? [], (x) => `no ${CHANNEL[x] ?? x}`)}</div><input class="in" data-bf="${esc(o.id)}" aria-label="Flags for ${esc(o.name)}" placeholder="flags on, comma separated" value="${esc(Object.entries(cf.branches?.[o.id]?.flags ?? {}).filter(([, v]) => v).map(([k]) => k).join(', '))}"></div>`).join(''))}</div>
+    <div class="card rise" style="margin-top:16px"><h3>Branch overrides</h3>${raw(m.outlets.map((o) => `<div class="rowf"><b>${esc(o.name)}</b><div>${checks(`bc-${o.id}`, c.catalog.channels, cf.branches?.[o.id]?.kill?.channels ?? [], (x) => `no ${CHANNEL[x] ?? x}`)}</div><input class="in" data-bf="${esc(o.id)}" aria-label="Flags for ${esc(o.name)}" placeholder="flag=on, flag2=off" value="${esc(Object.entries(cf.branches?.[o.id]?.flags ?? {}).map(([k, v]) => `${k}=${v ? 'on' : 'off'}`).join(', '))}"></div>`).join(''))}</div>
     <div style="margin-top:16px"><button class="btn pri" data-save ${can('control') ? '' : 'disabled'}>Save configuration</button></div>`);
   const parse = (text, bool) => {
     const out = {};
@@ -191,7 +191,16 @@ async function config(box, { id, c, patch }) {
       const branches = {};
       for (const o of m.outlets) {
         const channels = ticked(box, `bc-${o.id}`);
-        const flags = Object.fromEntries($(`[data-bf="${o.id}"]`, box).value.split(',').map((x) => x.trim()).filter(Boolean).map((k) => [k, true]));
+        const flags = Object.fromEntries(
+          $(`[data-bf="${o.id}"]`, box).value
+            .split(',')
+            .map((x) => x.trim())
+            .filter(Boolean)
+            .map((entry) => {
+              const [k, rawV] = entry.split('=').map((s) => s.trim());
+              return [k, rawV === undefined ? true : !/^(off|false|0)$/i.test(rawV)];
+            }),
+        );
         if (channels.length || Object.keys(flags).length) branches[o.id] = { flags, kill: { channels } };
       }
       patch('config', { flags: parse($('[data-flags]', box).value, true), values: parse($('[data-vals]', box).value, false), kill: { features: ticked(box, 'kf'), channels: ticked(box, 'kc') }, branches }, 'Save configuration');
@@ -300,8 +309,8 @@ views.billing = async ({ root, setTitle, rerender }) => {
 
 function invoiceModal(i) {
   const m = modal(html`<div class="inv"><h2>Tax invoice ${i.id}</h2><p class="mute">Cornerstone Tech · Ayini platform subscription<br>Billed to <b>${i.brand ?? i.tenantId}</b> · period ${i.period} · due ${date(i.dueAt)}</p>
-    <table class="tbl" style="margin:14px 0"><thead><tr><th class="l">Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${raw(i.lines.map((l) => `<tr><td>${esc(l.desc)}</td><td class="num">${num(l.qty)}</td><td class="num">${inrFull(l.unit)}</td><td class="num">${inrFull(l.amount)}</td></tr>`).join(''))}
-    <tr><td colspan="3" class="num">Subtotal</td><td class="num">${inrFull(i.subtotal)}</td></tr><tr><td colspan="3" class="num">GST 18%</td><td class="num">${inrFull(i.tax)}</td></tr><tr><td colspan="3" class="num"><b>Total</b></td><td class="num"><b>${inrFull(i.total)}</b></td></tr></tbody></table>
+    <div class="scroll" tabindex="0" role="region" aria-label="Invoice lines"><table class="tbl" style="margin:14px 0"><thead><tr><th class="l">Description</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${raw(i.lines.map((l) => `<tr><td>${esc(l.desc)}</td><td class="num">${num(l.qty)}</td><td class="num">${inrFull(l.unit)}</td><td class="num">${inrFull(l.amount)}</td></tr>`).join(''))}
+    <tr><td colspan="3" class="num">Subtotal</td><td class="num">${inrFull(i.subtotal)}</td></tr><tr><td colspan="3" class="num">GST 18%</td><td class="num">${inrFull(i.tax)}</td></tr><tr><td colspan="3" class="num"><b>Total</b></td><td class="num"><b>${inrFull(i.total)}</b></td></tr></tbody></table></div>
     <p class="mute">Status: ${i.status}${i.paidAt ? ` · paid ${date(i.paidAt)}${i.reference ? ` (${i.reference})` : ''}` : ''}</p></div><div class="acts"><button class="btn" data-x>Close</button><button class="btn pri" data-print>Print / save as PDF</button></div>`, { wide: true });
   $('[data-x]', m.el).onclick = m.close;
   $('[data-print]', m.el).onclick = () => print();
@@ -330,11 +339,13 @@ views.comms = async ({ root, setTitle, rerender }) => {
     const f = await ask('New playbook', 'Starts as a dry run.', [
       { name: 'name', label: 'Name', required: true }, { name: 'tenantId', label: 'Applies to', type: 'select', options: brandOptions, value: '*' },
       { name: 'type', label: 'Trigger', type: 'select', value: 'alert', options: [['alert', 'An open alert'], ['health_below', 'Health score below'], ['invoice_overdue', 'Invoice overdue'], ['quota', 'Order quota reached']] },
-      { name: 'param', label: 'Trigger value (alert severity: critical/warning/info · score 1-100 · days · percent)', value: 'critical' },
+      { name: 'param', label: 'Trigger value (alert: critical/warning/info · score 1-100 · days · percent)', value: 'critical' },
       { name: 'action', label: 'Action', type: 'select', value: 'announce', options: [['announce', 'Show a banner to the brand'], ['restrict', 'Make the brand read-only'], ['note', 'Only record it']] }, { name: 'title', label: 'Banner title (for banners)', value: 'Please review your account' }]);
     if (!f) return;
-    const n = Number(f.param);
-    const trigger = f.type === 'alert' ? { type: 'alert', severity: f.param } : f.type === 'health_below' ? { type: 'health_below', score: n } : f.type === 'invoice_overdue' ? { type: 'invoice_overdue', days: n } : { type: 'quota', pct: n };
+    const defParam = f.type === 'alert' ? 'critical' : f.type === 'health_below' ? '60' : f.type === 'invoice_overdue' ? '7' : '90';
+    const rawParam = f.type !== 'alert' && f.param === 'critical' ? defParam : f.param;
+    const n = Number(rawParam);
+    const trigger = f.type === 'alert' ? { type: 'alert', severity: rawParam } : f.type === 'health_below' ? { type: 'health_below', score: n } : f.type === 'invoice_overdue' ? { type: 'invoice_overdue', days: n } : { type: 'quota', pct: n };
     try { await api('/playbooks', { method: 'POST', body: { playbook: { name: f.name, tenantId: f.tenantId, trigger, action: { type: f.action, title: f.title } } } }); toast('Playbook created (dry run)', 'ok'); rerender(); } catch (e) { toast(e.message, 'bad'); }
   });
   root.addEventListener('click', async (e) => {
@@ -368,15 +379,24 @@ views.team = async ({ root, setTitle, rerender }) => {
   $('[data-new]', root)?.addEventListener('click', async () => {
     const f = await ask('Add operator', 'They sign in at this page with their own password. Use 12 or more characters.', [{ name: 'username', label: 'Username (lowercase)', required: true }, { name: 'role', label: 'Role', type: 'select', options: u.roles.map((r) => [r, r]), value: 'analyst' }, { name: 'password', label: 'Initial password', type: 'password', required: true }, { name: 'mfa', label: 'Require two-step verification (shows the secret once)', type: 'checkbox' }], 'Add');
     if (!f) return;
+    if (!/^[a-z0-9][a-z0-9._-]{1,39}$/.test(f.username)) return toast('Username must be 2-40 lowercase letters, numbers, ., _ or -', 'bad');
+    if (f.password.length < 12) return toast('Password must be at least 12 characters', 'bad');
     const r = await secured({ title: 'Add operator?', body: f.username }, (confirm) => api('/users', { method: 'POST', body: { user: f, confirm } }));
-    if (r?.totpSecret) modal(html`<h2>Two-step secret</h2><p class="mute">Add this to an authenticator app now. It is not shown again.</p><p class="num" style="font-size:18px;word-break:break-all;margin:14px 0">${r.totpSecret}</p>`);
-    else if (r) rerender();
+    if (r?.totpSecret) {
+      modal(html`<h2>Two-step secret</h2><p class="mute">Add this to an authenticator app now. It is not shown again.</p><p class="num" style="font-size:18px;word-break:break-all;margin:14px 0">${r.totpSecret}</p>`);
+      rerender();
+    } else if (r) rerender();
   });
   $$('[data-edit]', root).forEach((b) => (b.onclick = async () => {
     const f = await ask('Edit operator', 'Changes sign them out immediately.', [{ name: 'role', label: 'Role', type: 'select', options: u.roles.map((r) => [r, r]), value: b.dataset.role }, { name: 'active', label: 'Active', type: 'checkbox', value: b.dataset.active === '1' }, { name: 'password', label: 'New password (leave blank to keep)', type: 'password' }], 'Save');
     if (!f) return;
+    if (f.password && f.password.length < 12) return toast('Password must be at least 12 characters', 'bad');
     const user = { role: f.role, active: f.active, ...(f.password ? { password: f.password } : {}) };
-    if (await secured({ title: 'Apply changes?', body: 'The operator is signed out.' }, (confirm) => api(`/users/${b.dataset.edit}`, { method: 'POST', body: { user, confirm } }))) rerender();
+    const r = await secured({ title: 'Apply changes?', body: 'The operator is signed out.' }, (confirm) => api(`/users/${b.dataset.edit}`, { method: 'POST', body: { user, confirm } }));
+    if (r?.totpSecret) {
+      modal(html`<h2>Two-step secret</h2><p class="mute">Share this secret for the new owner's authenticator app. It is not shown again.</p><p class="num" style="font-size:18px;word-break:break-all;margin:14px 0">${r.totpSecret}</p>`);
+    }
+    if (r) rerender();
   }));
   $$('[data-dec]', root).forEach((b) => (b.onclick = async () => {
     const approve = b.dataset.dec === '1';

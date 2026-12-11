@@ -31,7 +31,7 @@ export async function idempotent(db, ctx, scope, key, payload, handler) {
     ]);
     if (row.request_hash !== hash)
       throw unprocessable('Idempotency key was already used with a different request', { key });
-    if (row.status === 'done') return { replayed: true, result: JSON.parse(row.response) };
+    if (row.status === 'done') return { replayed: true, result: JSON.parse(row.response ?? 'null') };
     if (now - Date.parse(row.created_at) < STALE_MS)
       throw conflict('A request with this idempotency key is still in progress', { key });
     const take = await db.run(

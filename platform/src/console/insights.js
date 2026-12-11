@@ -134,13 +134,13 @@ export class Insights {
     return { days, from, to, prevFrom: addDays(from, -days), prevTo: addDays(from, -1) };
   }
 
-  async #rows(r, tenantId) {
-    const args = [r.prevFrom, r.to];
+  async #rows(r, tenantId, fromOverride) {
+    const args = [fromOverride ?? r.prevFrom, r.to];
     let sql = 'SELECT * FROM metrics_daily WHERE business_date BETWEEN ? AND ?';
     if (tenantId) {
       sql += ' AND tenant_id = ?';
       args.push(tenantId);
-    } else sql += " AND tenant_id IN (SELECT id FROM tenants WHERE status != 'deleted')";
+    } else sql += " AND tenant_id IN (SELECT id FROM tenants WHERE status NOT IN ('archived', 'erased'))";
     return this.p.db.all(sql, args);
   }
 
@@ -212,9 +212,12 @@ export class Insights {
   async portfolio(q = {}) {
     const asOf = await this.asOf();
     const r = this.#range(q, asOf);
-    const [rows, tenants, dir] = await Promise.all([this.#rows(r), this.#tenants(), this.#directory()]);
+    const fcFrom = addDays(r.to, -55);
+    const fetchFrom = fcFrom < r.prevFrom ? fcFrom : r.prevFrom;
+    const [rows, tenants, dir] = await Promise.all([this.#rows(r, undefined, fetchFrom), this.#tenants(), this.#directory()]);
     const cur = rows.filter((x) => x.business_date >= r.from);
-    const prev = rows.filter((x) => x.business_date < r.from);
+    const prev = rows.filter((x) => x.business_date >= r.prevFrom && x.business_date < r.from);
+    const fcRows = rows.filter((x) => x.business_date >= fcFrom);
     const group = (list, key) => {
       const m = new Map();
       for (const x of list) m.set(x[key], add(m.get(x[key]) ?? ZERO(), x));
@@ -293,7 +296,7 @@ export class Insights {
       },
       series,
       prevSeries: this.#series(prev, r.prevFrom, r.prevTo),
-      forecast: forecast(this.#series(rows, r.prevFrom, r.to), r.to),
+      forecast: forecast(this.#series(fcRows, fcFrom, r.to), r.to),
       brands,
       branches,
       channel: mix.channel,
@@ -314,13 +317,16 @@ export class Insights {
     if (!t) throw notFound('Brand');
     const asOf = await this.asOf();
     const r = this.#range(q, asOf);
+    const fcFrom = addDays(r.to, -55);
+    const fetchFrom = fcFrom < r.prevFrom ? fcFrom : r.prevFrom;
     const [rows, dir, menu] = await Promise.all([
-      this.#rows(r, tenantId),
+      this.#rows(r, tenantId, fetchFrom),
       this.#directory(tenantId),
       this.p.db.all("SELECT id, data FROM entities WHERE tenant_id = ? AND kind = 'menu_item'", [tenantId]),
     ]);
     const cur = rows.filter((x) => x.business_date >= r.from);
-    const prev = rows.filter((x) => x.business_date < r.from);
+    const prev = rows.filter((x) => x.business_date >= r.prevFrom && x.business_date < r.from);
+    const fcRows = rows.filter((x) => x.business_date >= fcFrom);
     const total = cur.reduce((a, x) => add(a, x), ZERO());
     const totalPrev = prev.reduce((a, x) => add(a, x), ZERO());
     const k = kpis(total);
@@ -357,7 +363,7 @@ export class Insights {
       [tenantId],
     );
     const series = this.#series(cur, r.from, r.to);
-    return {
+    const out = {
       asOf,
       range: r,
       brand: {
@@ -380,7 +386,7 @@ export class Insights {
       health: health(k, delta(k.net, kp.net)),
       series,
       prevSeries: this.#series(prev, r.prevFrom, r.prevTo),
-      forecast: forecast(this.#series(rows, r.prevFrom, r.to), r.to),
+      forecast: forecast(this.#series(fcRows, fcFrom, r.to), r.to),
       branches,
       channel: mix.channel,
       method: mix.method,
@@ -395,6 +401,9 @@ export class Insights {
         message: a.message,
       })),
     };
+    Object.defineProperty(out, '_rows', { value: rows, enumerable: false });
+    Object.defineProperty(out, '_names', { value: names, enumerable: false });
+    return out;
   }
 
   async branch(tenantId, outletId, q = {}) {
@@ -402,15 +411,15 @@ export class Insights {
     const me = b.branches.find((x) => x.id === outletId);
     if (!me) throw notFound('Branch');
     const r = b.range;
-    const rows = (await this.#rows(r, tenantId)).filter((x) => x.outlet_id === outletId);
+    const fcFrom = addDays(r.to, -55);
+    const rows = (b._rows ?? (await this.#rows(r, tenantId, fcFrom < r.prevFrom ? fcFrom : r.prevFrom))).filter(
+      (x) => x.outlet_id === outletId,
+    );
     const cur = rows.filter((x) => x.business_date >= r.from);
-    const prev = rows.filter((x) => x.business_date < r.from);
+    const prev = rows.filter((x) => x.business_date >= r.prevFrom && x.business_date < r.from);
+    const fcRows = rows.filter((x) => x.business_date >= fcFrom);
     const mix = this.#mixes(cur);
-    const names = new Map(b.topItems.map((i) => [i.id, i.name]));
-    const menu = await this.p.db.all("SELECT id, data FROM entities WHERE tenant_id = ? AND kind = 'menu_item'", [
-      tenantId,
-    ]);
-    for (const m of menu) names.set(m.id, jparse(m.data).name ?? m.id);
+    const names = b._names ?? new Map(b.topItems.map((i) => [i.id, i.name]));
     const gross = Object.values(mix.items).reduce((a, x) => a + x.g, 0);
     const avg = (key) => (b.branches.length ? b.branches.reduce((a, x) => a + x[key], 0) / b.branches.length : 0);
     return {
@@ -427,7 +436,7 @@ export class Insights {
       prev: kpis(prev.reduce((a, x) => add(a, x), ZERO())),
       series: this.#series(cur, r.from, r.to),
       prevSeries: this.#series(prev, r.prevFrom, r.prevTo),
-      forecast: forecast(this.#series(rows, r.prevFrom, r.to), r.to),
+      forecast: forecast(this.#series(fcRows, fcFrom, r.to), r.to),
       channel: mix.channel,
       method: mix.method,
       heat: mix.heat,
@@ -444,25 +453,35 @@ export class Insights {
     const asOf = await this.asOf();
     const r = this.#range(q, asOf);
     const tenants = await this.#tenants();
-    const out = [];
-    for (const id of ids) {
-      if (!tenants.has(id)) throw notFound('Brand');
-      const rows = await this.#rows(r, id);
+    for (const id of ids) if (!tenants.has(id)) throw notFound('Brand');
+    const placeholders = ids.map(() => '?').join(',');
+    const allRows = await this.p.db.all(
+      `SELECT * FROM metrics_daily WHERE tenant_id IN (${placeholders}) AND business_date BETWEEN ? AND ?`,
+      [...ids, r.prevFrom, r.to],
+    );
+    const byT = new Map();
+    for (const row of allRows) {
+      let arr = byT.get(row.tenant_id);
+      if (!arr) byT.set(row.tenant_id, (arr = []));
+      arr.push(row);
+    }
+    const out = ids.map((id) => {
+      const rows = byT.get(id) ?? [];
       const cur = rows.filter((x) => x.business_date >= r.from);
       const kk = kpis(cur.reduce((a, x) => add(a, x), ZERO()));
       const g = delta(
         kk.net,
         kpis(rows.filter((x) => x.business_date < r.from).reduce((a, x) => add(a, x), ZERO())).net,
       );
-      out.push({
+      return {
         id,
         name: tenants.get(id).name,
         ...kk,
         growthBps: g,
         health: health(kk, g),
         series: this.#series(cur, r.from, r.to).map((s) => s.net),
-      });
-    }
+      };
+    });
     return { range: r, brands: out };
   }
 }

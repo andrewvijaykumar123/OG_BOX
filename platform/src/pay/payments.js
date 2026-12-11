@@ -331,7 +331,11 @@ export class Payments {
       if (payment.data.purpose) {
         const dep = tx.update(
           payment,
-          { status: 'succeeded', capturedAt: new Date(ctx.now()).toISOString() },
+          {
+            status: 'succeeded',
+            capturedAt: new Date(ctx.now()).toISOString(),
+            paymentRef: ev.paymentRef ?? payment.data.paymentRef ?? null,
+          },
           { audit: 'payment.deposit.succeeded' },
         );
         await this.purposes.get(payment.data.purpose)?.onSucceeded(ctx, dep, tx);
@@ -352,7 +356,11 @@ export class Payments {
       const order = await this.repo.require(ctx, 'order', payment.data.orderId);
       const next = tx.update(
         payment,
-        { status: 'succeeded', capturedAt: new Date(ctx.now()).toISOString() },
+        {
+          status: 'succeeded',
+          capturedAt: new Date(ctx.now()).toISOString(),
+          paymentRef: ev.paymentRef ?? payment.data.paymentRef ?? null,
+        },
         { audit: 'payment.online.succeeded' },
       );
       await this.#applyToOrder(tx, ctx, order, next);
@@ -550,11 +558,25 @@ export class Payments {
     if (amount > p.data.amount - p.data.refunded) throw conflict('Refund exceeds the refundable amount');
     const order = p.data.orderId ? await this.repo.require(ctx, 'order', p.data.orderId) : null;
     const refundId = newId('RFD');
-    tx.insert(
+    let creditNoteId = null;
+    if (order) {
+      tx.update(order, { refunded: order.data.refunded + amount });
+      const invs = (
+        await this.repo.listAll(ctx, 'invoice', {
+          outletId: /** @type {string} */ (p.outletId),
+          where: { orderId: order.id },
+        })
+      ).filter((i) => !p.data.billId || i.data.billId === p.data.billId);
+      const inv = invs.find((i) => i.data.totals.payable - i.data.creditedTotal >= amount);
+      if (inv) creditNoteId = (await this.d.invoices.stageCreditNote(tx, ctx, inv, amount, reason)).id;
+    }
+    const refRow = tx.insert(
       'refund',
       {
         paymentId,
         orderId: order?.id ?? null,
+        invoiceId: creditNoteId ? undefined : null,
+        creditNoteId,
         amount,
         reason,
         status: 'approved',
@@ -566,20 +588,8 @@ export class Payments {
       },
       { id: refundId, outletId: p.outletId, audit: 'refund.approve' },
     );
+    void refRow;
     tx.update(p, { refunded: p.data.refunded + amount }, { audit: 'payment.refund.reserve' });
-    if (!order) {
-      tx.event('refund.approved', { refundId, paymentId, amount }, p.outletId);
-      return refundId;
-    }
-    tx.update(order, { refunded: order.data.refunded + amount });
-    const invs = (
-      await this.repo.listAll(ctx, 'invoice', {
-        outletId: /** @type {string} */ (p.outletId),
-        where: { orderId: order.id },
-      })
-    ).filter((i) => !p.data.billId || i.data.billId === p.data.billId);
-    const inv = invs.find((i) => i.data.totals.payable - i.data.creditedTotal >= amount);
-    if (inv) await this.d.invoices.stageCreditNote(tx, ctx, inv, amount, reason);
     tx.event('refund.approved', { refundId, paymentId, amount }, p.outletId);
     return refundId;
   }
@@ -593,7 +603,12 @@ export class Payments {
     if (p.data.method === 'online') {
       const adapter = await this.d.provider(ctx.tenantId, p.data.provider);
       try {
-        const res = await adapter.refund({ providerRef: p.data.providerRef, amount: r.data.amount, refundId: r.id });
+        const res = await adapter.refund({
+          providerRef: p.data.providerRef,
+          paymentRef: p.data.paymentRef ?? undefined,
+          amount: r.data.amount,
+          refundId: r.id,
+        });
         const tx = this.repo.tx(ctx);
         const next = tx.update(
           r,
@@ -627,10 +642,23 @@ export class Payments {
   async #failRefund(ctx, r, p) {
     const order = r.data.orderId ? await this.repo.require(ctx, 'order', r.data.orderId) : null;
     const pay = await this.repo.require(ctx, 'payment', p.id);
+    const cn = r.data.creditNoteId ? await this.repo.get(ctx, 'credit_note', r.data.creditNoteId) : null;
+    const inv = cn?.data.invoiceId ? await this.repo.get(ctx, 'invoice', cn.data.invoiceId) : null;
     const tx = this.repo.tx(ctx);
     const next = tx.update(r, { status: 'failed' }, { audit: 'refund.failed' });
     tx.update(pay, { refunded: Math.max(0, pay.data.refunded - r.data.amount) });
     if (order) tx.update(order, { refunded: Math.max(0, order.data.refunded - r.data.amount) });
+    if (cn && cn.data.status !== 'voided') {
+      tx.update(cn, { status: 'voided' }, { audit: 'credit_note.void' });
+      if (inv) {
+        const creditedTotal = Math.max(0, inv.data.creditedTotal - r.data.amount);
+        tx.update(
+          inv,
+          { creditedTotal, status: creditedTotal === 0 ? 'issued' : 'partially_credited' },
+          { audit: 'invoice.credit.revert' },
+        );
+      }
+    }
     await tx.commit();
     return next;
   }

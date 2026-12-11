@@ -103,7 +103,7 @@ export class TotpMfa {
     await tx.commit();
     return {
       secret,
-      uri: `otpauth://totp/OG%20Box:${encodeURIComponent(staff.data.email)}?secret=${secret}&issuer=OG%20Box`,
+      uri: `otpauth://totp/Ayini:${encodeURIComponent(staff.data.email)}?secret=${secret}&issuer=Ayini`,
     };
   }
 

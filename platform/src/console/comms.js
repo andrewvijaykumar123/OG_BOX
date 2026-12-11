@@ -168,10 +168,16 @@ export class Playbooks {
   }
 
   async list() {
-    const rows = await this.p.db.all('SELECT id FROM playbooks ORDER BY created_at DESC LIMIT 100');
-    const out = [];
-    for (const { id } of rows) out.push(await this.#get(id));
-    return out;
+    const rows = await this.p.db.all('SELECT * FROM playbooks ORDER BY created_at DESC LIMIT 100');
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      tenantId: r.tenant_id,
+      trigger: JSON.parse(r.trigger),
+      action: JSON.parse(r.action),
+      dryRun: !!r.dry_run,
+      enabled: !!r.enabled,
+    }));
   }
 
   async update(id, { enabled, dryRun }, actor) {

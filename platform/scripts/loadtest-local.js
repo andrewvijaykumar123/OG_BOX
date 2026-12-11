@@ -7,7 +7,6 @@ import { createPlatform } from '../src/platform.js';
 import { createApi } from '../src/api/router.js';
 import { createConsoleApi } from '../src/console/api.js';
 import { hashPassword } from '../src/console/auth.js';
-import { seedDemo } from '../src/console/demo.js';
 import { runMaintenance } from '../src/worker/maintenance.js';
 
 /**
@@ -29,7 +28,6 @@ const p = createPlatform({
   consoleAdmin: { u: 'cornerstoneadmin', ...(await hashPassword('local-only-password')) },
   consoleOwnerMfa: false, // local load test only
 });
-await seedDemo(p);
 for (const line of readFileSync(sqlFile, 'utf8').split('\n')) if (line.startsWith('INSERT')) await db.run(line);
 const api = createApi(p, {});
 const consoleApi = createConsoleApi(p, {});

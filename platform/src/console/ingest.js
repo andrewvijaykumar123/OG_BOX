@@ -19,9 +19,9 @@ const dict = (v, path, valueOf) => {
 };
 
 /**
- * Accepts precomputed daily rollups for one branch from a trusted sync job (for example the Firestore bridge that feeds
- * the OG Box cafe into Ayini). Every field is validated; the tenant and branch must already exist, so a leaked ingest key
- * can only overwrite rollups of branches that are already registered.
+ * Accepts precomputed daily rollups for one branch from a trusted sync job. Every field is validated;
+ * the tenant and branch must already exist, so a leaked ingest key can only overwrite rollups of branches
+ * that are already registered.
  * @param {any} p platform @param {any} body
  */
 export async function ingestRollups(p, body) {
@@ -45,7 +45,8 @@ export async function ingestRollups(p, body) {
       "INSERT OR IGNORE INTO tenants (id, name, slug, status, plan, demo, created_at, updated_at) VALUES (?,?,?,'active','starter',0,?,?)",
       [tenantId, name, tenantId, now, now],
     );
-  } else if (t.status === 'deleted') throw conflict('Tenant is closed');
+  } else if (t.status === 'deleted' || t.status === 'archived' || t.status === 'erased')
+    throw conflict('Tenant is closed');
   const sql = `INSERT OR REPLACE INTO metrics_daily (tenant_id, outlet_id, business_date, orders, cancelled, gross, discounts, net_sales, tax, takings, refunds, items, cust_new, cust_repeat, prep_n, prep_sum, prep_ok, by_channel, by_hour, by_method, top_items, updated_at) VALUES (${'?,'.repeat(21)}?)`;
   const stmts = rows.map((r, i) => {
     const at = `rows[${i}]`;

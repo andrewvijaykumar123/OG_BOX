@@ -53,7 +53,7 @@ const view = (r) => ({
 
 /** Tenant registry (one tenant per restaurant brand) and the suspension gate used by tenant authentication. */
 export class Tenants {
-  /** @param {any} p platform @param {(a: string, t: string | null, d?: any) => Promise<void>} audit */
+  /** @param {any} p platform @param {(a: string, t: string | null, d?: any, actor?: string) => Promise<void>} audit */
   constructor(p, audit) {
     this.p = p;
     this.audit = audit;
@@ -134,7 +134,7 @@ export class Tenants {
       outlets: [],
       allOutlets: true,
     });
-    await this.audit('tenant.onboard', id, { plan, branches: outlets.length, owner: d.ownerEmail });
+    await this.audit('tenant.onboard', id, { plan, branches: outlets.length, owner: d.ownerEmail }, actor);
     return { tenant: view(await this.require(id)), brandId: brand.id, outlets, ownerEmail: d.ownerEmail };
   }
 
@@ -152,17 +152,17 @@ export class Tenants {
     this.p.control.invalidate(id);
     const action =
       state === 'suspended' ? 'tenant.suspend' : state === 'active' ? 'tenant.reactivate' : `tenant.${state}`;
-    await this.audit(action, id, { from: t.status, reason: sanitizeText(reason ?? '', 200), actor });
+    await this.audit(action, id, { from: t.status, reason: sanitizeText(reason ?? '', 200), actor }, actor);
     await this.p.control.logForTenant(id, actor, `state.${state}`, { from: t.status });
     return view(await this.require(id));
   }
 
-  async setPlan(id, plan) {
+  async setPlan(id, plan, actor = 'console') {
     if (!PLANS[plan]) throw validation('Unknown plan');
     const t = await this.require(id);
     await this.p.db.run('UPDATE tenants SET plan = ?, updated_at = ? WHERE id = ?', [plan, toIso(this.p.now()), id]);
     this.p.control.invalidate(id);
-    await this.audit('tenant.plan', id, { from: t.plan, to: plan });
+    await this.audit('tenant.plan', id, { from: t.plan, to: plan }, actor);
     return view(await this.require(id));
   }
 
@@ -197,7 +197,7 @@ export class Tenants {
    * Final erasure after the retention window. Deletes the tenant's operational data and analytics; the immutable
    * audit log and ledger rows stay (statutory retention) and the tenant row remains as a tombstone.
    */
-  async erase(id, slug, retentionDays = 30) {
+  async erase(id, slug, retentionDays = 30, actor = 'console') {
     const t = await this.require(id);
     if (t.status !== 'archived') throw validation('Archive the tenant before erasing it');
     if (slug !== t.slug) throw validation('Type the brand slug to confirm erasure');
@@ -226,7 +226,7 @@ export class Tenants {
       [toIso(this.p.now()), toIso(this.p.now()), id],
     );
     this.p.control.invalidate(id);
-    await this.audit('tenant.erase', id, { removed: gone });
+    await this.audit('tenant.erase', id, { removed: gone }, actor);
     return { erased: true, removed: gone };
   }
 
@@ -242,17 +242,18 @@ export class Tenants {
   }
 
   async flush() {
+    if (!this.pending.size) return;
     const day = toIso(this.p.now()).slice(0, 10);
     const batch = [...this.pending];
-    this.pending.clear();
-    this.pendingN = 0;
-    this.flushedAt = this.p.now();
     await this.p.db.batch(
       batch.map(([tenantId, n]) => ({
         sql: 'INSERT INTO usage_daily (tenant_id, day, api_calls) VALUES (?, ?, ?) ON CONFLICT (tenant_id, day) DO UPDATE SET api_calls = api_calls + excluded.api_calls',
         params: [tenantId, day, n],
       })),
     );
+    this.pending.clear();
+    this.pendingN = 0;
+    this.flushedAt = this.p.now();
   }
 
   /** Plan limits against a month's usage for every tenant. @param {string} month YYYY-MM */

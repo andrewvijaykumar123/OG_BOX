@@ -25,6 +25,7 @@ function kpi({ label, value, fmt = 'num', d, series, color = '#7c5cff', hero = f
 function trendCard(root, d, h = 300) {
   const labels = [...d.series.map((s) => s.d), ...d.forecast.map((f) => f.d)];
   const n = d.series.length;
+  if (!n) return () => {};
   const pad = (arr) => [...arr, ...d.forecast.map(() => null)];
   const last = d.series.at(-1).net;
   return lineChart($('[data-trend]', root), {
@@ -45,32 +46,41 @@ const trendShell = (title = 'Sales trend') => html`<div class="card rise" ${rise
   <div data-trend></div></div>`;
 
 function branchTable(rows, { link, showBrand = true, limit } = {}) {
-  const max = Math.max(1, ...rows.map((r) => r.net));
+  const sorted = [...rows];
+  const max = Math.max(1, ...sorted.map((r) => r.net));
   const body = (list) =>
     list
       .map(
-        (b) => `<tr class="link" data-go="${esc(link(b))}"><td><span class="nm">${esc(b.name)}</span><span class="sub">${esc(showBrand ? `${b.brand ?? ''} · ${b.city}` : b.city)}</span></td>
+        (b) => `<tr class="link" tabindex="0" data-go="${esc(link(b))}"><td><span class="nm">${esc(b.name)}</span><span class="sub">${esc(showBrand ? `${b.brand ?? ''} · ${b.city}` : b.city)}</span></td>
       <td class="num">${inrFull(b.net)}<div class="bar"><i style="width:${(b.net / max) * 100}%"></i></div></td><td class="num">${num(b.orders)}</td><td class="num">${inr(b.aov)}</td>
       <td>${str(delta(b.growthBps))}</td><td class="num">${pct(b.prepOnTimeBps, 0)}</td><td class="num">${pct(b.repeatBps, 0)}</td><td>${ring(b.health.score, 38)}</td></tr>`,
       )
       .join('');
   const cols = { net: 'Net sales', orders: 'Orders', aov: 'Avg bill', growthBps: 'Growth', prepOnTimeBps: 'On time', repeatBps: 'Repeat', health: 'Health' };
   return {
-    html: html`<div class="scroll" tabindex="0" role="region" aria-label="Data table"><table class="tbl"><thead><tr><th class="l">Branch</th>${raw(Object.entries(cols).map(([k, l]) => `<th data-s="${k}">${l}</th>`).join(''))}</tr></thead><tbody>${raw(body(limit ? rows.slice(0, limit) : rows))}</tbody></table></div>`,
+    html: html`<div class="scroll" tabindex="0" role="region" aria-label="Data table"><table class="tbl"><thead><tr><th class="l">Branch</th>${raw(Object.entries(cols).map(([k, l]) => `<th data-s="${k}" tabindex="0" role="button" aria-sort="none">${l}</th>`).join(''))}</tr></thead><tbody>${raw(body(limit ? sorted.slice(0, limit) : sorted))}</tbody></table></div>`,
     wire(el) {
       let dir = 1;
-      $$('th[data-s]', el).forEach((th) =>
-        th.addEventListener('click', () => {
-          const k = th.dataset.s;
-          const val = (r) => (k === 'health' ? r.health.score : r[k] ?? -1);
-          dir = -dir;
-          rows.sort((a, b) => dir * (val(b) - val(a)));
-          $('tbody', el).innerHTML = body(limit ? rows.slice(0, limit) : rows);
-        }),
-      );
+      const sortBy = (th) => {
+        const k = th.dataset.s;
+        const val = (r) => (k === 'health' ? r.health.score : r[k] ?? -1);
+        dir = -dir;
+        $$('th[data-s]', el).forEach((h) => h.setAttribute('aria-sort', h === th ? (dir > 0 ? 'descending' : 'ascending') : 'none'));
+        sorted.sort((a, b) => dir * (val(b) - val(a)));
+        $('tbody', el).innerHTML = body(limit ? sorted.slice(0, limit) : sorted);
+      };
+      $$('th[data-s]', el).forEach((th) => {
+        th.addEventListener('click', () => sortBy(th));
+        th.addEventListener('keydown', (e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), sortBy(th)));
+      });
       el.addEventListener('click', (e) => {
         const tr = e.target.closest('tr[data-go]');
         if (tr) location.hash = tr.dataset.go;
+      });
+      el.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const tr = e.target.closest('tr[data-go]');
+        if (tr) { e.preventDefault(); location.hash = tr.dataset.go; }
       });
     },
   };
@@ -106,7 +116,7 @@ const alertRows = (list, ack) =>
 function brandCard(b, i, max) {
   return html`<a href="#/brands/${b.id}" class="card brand-card hover rise" ${rise(i)}>
     <div class="hd"><span class="avatar" style="background:${colorOf(b.id)}">${initials(b.name)}</span><div style="min-width:0;flex:1"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${b.name}</b>
-      <span class="chip ${chipFor(b.status)}">${b.status}</span> <span class="chip">${b.plan}</span> ${b.demo ? raw('<span class="chip info">demo</span>') : ''}</div>${raw(ring(b.health.score))}</div>
+      <span class="chip ${chipFor(b.status)}">${b.status}</span> <span class="chip">${b.plan}</span></div>${raw(ring(b.health.score))}</div>
     <div style="height:46px">${raw(spark(b.spark, colorOf(b.id), { h: 46 }))}</div>
     <div class="row"><span>Net sales</span><b>${inr(b.net)} ${delta(b.growthBps)}</b></div>
     <div class="row"><span>Orders · Avg bill</span><b>${num(b.orders)} · ${inr(b.aov)}</b></div>
@@ -119,7 +129,7 @@ const skeleton = () => mount(document.createElement('div'), html``);
 /* ---------- views ---------- */
 export const views = {};
 
-views.overview = async ({ root, days, setTitle }) => {
+views.overview = async ({ root, days, setTitle, onClean }) => {
   setTitle('Portfolio overview', 'Every brand and branch, one view');
   mount(root, html`<div class="grid g-kpi">${raw(Array(6).fill('<div class="skel" style="height:130px"></div>').join(''))}</div><div class="skel" style="height:340px;margin-top:16px"></div>`);
   const [d, al] = await Promise.all([api(`/overview?${q(days)}`), api('/alerts')]);
@@ -144,11 +154,11 @@ views.overview = async ({ root, days, setTitle }) => {
       <div class="card rise" ${rise(3)}><h3>Branch map <span class="sp"></span><span class="mute" style="text-transform:none;letter-spacing:0">size = sales</span></h3><div class="mapbox" data-map></div></div></div>
     ${mixShell()}
     <div class="card rise" style="margin-top:16px"><h3>Open alerts <span class="sp"></span><a href="#/alerts" class="chip warn">${al.alerts.length} open</a></h3>${raw(alertRows(al.alerts.slice(0, 5)))}</div></div>`);
-  trendCard(root, d);
+  onClean?.(trendCard(root, d));
   const tb = branchTable(d.branches, { link: (b) => `/brands/${b.tenantId}/${b.id}`, limit: 10 });
   mount($('[data-lb]', root), tb.html);
   tb.wire($('[data-lb]', root));
-  bubbleMap($('[data-map]', root), d.branches.map((b) => ({ ...b, color: colorOf(b.tenantId), onClick: () => (location.hash = `/brands/${b.tenantId}/${b.id}`) })), { fmt: inr });
+  onClean?.(bubbleMap($('[data-map]', root), d.branches.map((b) => ({ ...b, color: colorOf(b.tenantId), onClick: () => (location.hash = `/brands/${b.tenantId}/${b.id}`) })), { fmt: inr }));
   mixCards(root, d);
   wireFx(root);
 };
@@ -163,7 +173,7 @@ views.brands = async ({ root, days, setTitle, mfa, rerender }) => {
   wireFx(root);
 };
 
-views.brand = async ({ root, days, params, setTitle, mfa, rerender }) => {
+views.brand = async ({ root, days, params, setTitle, mfa, rerender, onClean }) => {
   const [id] = params;
   setTitle('Brand', '');
   mount(root, html`<div class="skel" style="height:420px"></div>`);
@@ -172,10 +182,10 @@ views.brand = async ({ root, days, params, setTitle, mfa, rerender }) => {
   setTitle(b.name, `${b.region ?? 'Brand'} · ${d.branches.length} branches`, [['Brands', '#/brands']]);
     mount(root, html`<div class="view">
     <div class="card rise" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-bottom:16px"><span class="avatar" style="background:${colorOf(b.id)};width:56px;height:56px;font-size:21px">${initials(b.name)}</span>
-      <div style="flex:1;min-width:200px"><b style="font-size:19px">${b.name}</b><div style="margin-top:4px"><span class="chip ${chipFor(b.status)}"><span class="dot"></span>${b.status}</span> <span class="chip">${b.plan} plan</span> ${b.demo ? raw('<span class="chip info">demo data</span>') : ''}</div>
+      <div style="flex:1;min-width:200px"><b style="font-size:19px">${b.name}</b><div style="margin-top:4px"><span class="chip ${chipFor(b.status)}"><span class="dot"></span>${b.status}</span> <span class="chip">${b.plan} plan</span></div>
       <div class="mute" style="font-size:12px;margin-top:6px">${b.ownerEmail ?? ''}</div></div>
       ${raw(ring(d.health.score, 64))}
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-plan>Change plan</button><button class="btn" data-rebuild>Rebuild rollups</button><a class="btn pri" href="#/brands/${id}/control">Control centre</a></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">${can('plan') ? raw('<button class="btn" data-plan>Change plan</button>') : ''}${can('rebuild') ? raw('<button class="btn" data-rebuild>Rebuild rollups</button>') : ''}<a class="btn pri" href="#/brands/${id}/control">Control centre</a></div></div>
     <div class="grid g-kpi">
       ${kpi({ label: 'Net sales', value: k.net, fmt: 'inr', d: d.deltas.net, series: d.series.map((x) => x.net), hero: true }, 0)}
       ${kpi({ label: 'Orders', value: k.orders, d: d.deltas.orders, series: d.series.map((x) => x.orders), color: '#22d3ee' }, 1)}
@@ -187,13 +197,13 @@ views.brand = async ({ root, days, params, setTitle, mfa, rerender }) => {
     <div class="grid g-2" style="margin-top:16px"><div class="card rise"><h3>Top dishes</h3>${raw(bars(d.topItems, (t) => t.gross, (t) => t.name, dishRow))}</div>
       <div class="card rise"><h3>Open alerts</h3>${raw(alertRows(d.alerts.map((a) => ({ ...a, brand: b.name }))))}</div></div>
     ${mixShell()}</div>`);
-  trendCard(root, d);
+  onClean?.(trendCard(root, d));
   const tb = branchTable(d.branches.map((x) => ({ ...x, brand: b.name })), { link: (x) => `/brands/${id}/${x.id}`, showBrand: false });
   mount($('[data-lb]', root), tb.html);
   tb.wire($('[data-lb]', root));
   mixCards(root, d);
   wireFx(root);
-  $('[data-plan]', root).onclick = async () => {
+  $('[data-plan]', root)?.addEventListener('click', async () => {
     const me = await api('/me');
     const m = modal(html`<h2>Change plan</h2><p class="mute">${b.name} is on ${b.plan}.</p><div class="grid" style="margin-top:14px">${raw(Object.entries(me.plans).map(([key, p]) => `<button class="btn ${key === b.plan ? 'pri' : ''}" data-p="${key}" style="justify-content:space-between"><b>${esc(p.name)}</b><span>${p.outlets} branches · ${num(p.ordersPerMonth)} orders/mo · ${inrFull(p.priceMinor)}</span></button>`).join(''))}</div>`);
     $$('[data-p]', m.el).forEach((btn) => (btn.onclick = async () => {
@@ -202,13 +212,13 @@ views.brand = async ({ root, days, params, setTitle, mfa, rerender }) => {
       if (!c) return;
       try { const r = await api(`/brands/${id}/plan`, { method: 'POST', body: { plan: btn.dataset.p, confirm: c } }); toast(r.pending ? 'Sent for approval by a second owner' : 'Plan updated', 'ok'); rerender(); } catch (e) { toast(e.message, 'bad'); }
     }));
-  };
-  $('[data-rebuild]', root).onclick = async () => {
+  });
+  $('[data-rebuild]', root)?.addEventListener('click', async () => {
     try { const r = await api(`/brands/${id}/rebuild`, { method: 'POST', body: { from: d.range.from, to: d.range.to } }); toast(`Rebuilt ${r.days} branch-days`, 'ok'); rerender(); } catch (e) { toast(e.message, 'bad'); }
-  };
+  });
 };
 
-views.branch = async ({ root, days, params, setTitle }) => {
+views.branch = async ({ root, days, params, setTitle, onClean }) => {
   const [id, oid] = params;
   mount(root, html`<div class="skel" style="height:420px"></div>`);
   const d = await api(`/brands/${encodeURIComponent(id)}/branches/${encodeURIComponent(oid)}?${q(days)}`);
@@ -227,29 +237,46 @@ views.branch = async ({ root, days, params, setTitle }) => {
     <div class="grid g-main" style="margin-top:16px">${trendShell()}<div class="card rise"><h3>Health breakdown</h3><div data-radar></div><p class="mute" style="font-size:12px;text-align:center;margin-top:6px">Growth ${p.growth}/35 · Speed ${p.speed}/25 · Leakage ${p.leakage}/20 · Loyalty ${p.loyalty}/20</p></div></div>
     <div class="card rise" style="margin-top:16px"><h3>Top dishes at this branch</h3>${raw(bars(d.topItems, (t) => t.gross, (t) => t.name, dishRow))}</div>
     ${mixShell()}</div>`);
-  trendCard(root, d);
+  onClean?.(trendCard(root, d));
   radar($('[data-radar]', root), [{ label: 'Growth', value: p.growth / 35 }, { label: 'Speed', value: p.speed / 25 }, { label: 'Leakage', value: p.leakage / 20 }, { label: 'Loyalty', value: p.loyalty / 20 }], colorOf(id));
   mixCards(root, d);
   wireFx(root);
 };
 
-views.compare = async ({ root, days, query, setTitle }) => {
+views.compare = async ({ root, days, query, setTitle, onClean }) => {
   setTitle('Compare brands', 'Side by side performance');
   const list = (await api('/brands')).brands;
+  if (list.length < 2) {
+    mount(root, html`<div class="view"><div class="card"><h3>Compare brands</h3><p class="mute" style="margin-top:8px">Add at least two brands to compare their performance side by side.</p><a class="btn pri" href="#/brands" style="margin-top:14px">Go to brands</a></div></div>`);
+    return;
+  }
   let ids = (query.get('ids') ?? list.slice(0, 3).map((b) => b.id).join(',')).split(',').filter(Boolean);
+  let stopChart = null;
+  onClean?.(() => stopChart?.());
   const paint = async () => {
-    const r = await api(`/compare?ids=${ids.join(',')}&${q(days)}`);
-    const rows = [['Net sales', 'net', inr, true], ['Orders', 'orders', num, true], ['Average bill', 'aov', inr, true], ['Growth', 'growthBps', pct, true], ['Repeat customers', 'repeatBps', pct, true], ['Kitchen on time', 'prepOnTimeBps', pct, true], ['Refund rate', 'refundBps', pct, false], ['Discount rate', 'discountBps', pct, false], ['Health', 'health', (v) => v, true]];
-    const val = (b, key) => (key === 'health' ? b.health.score : b[key] ?? 0);
-    const cell = (b, [, key, f, hi]) => {
-      const all = r.brands.map((x) => val(x, key));
-      const win = val(b, key) === (hi ? Math.max(...all) : Math.min(...all));
-      return `<td class="num ${win ? 'up' : ''}" ${win ? 'style="font-weight:700"' : ''}>${f(val(b, key))}</td>`;
-    };
-    $('[data-cmp]', root).innerHTML = `<div class="card rise"><h3>Net sales per day</h3><div data-cc></div></div>
-      <div class="card rise" style="margin-top:16px"><div class="scroll" tabindex="0" role="region" aria-label="Data table"><table class="tbl"><thead><tr><th class="l">Metric</th>${r.brands.map((b) => `<th>${esc(b.name)}</th>`).join('')}</tr></thead><tbody>${rows.map((row) => `<tr><td>${row[0]}</td>${r.brands.map((b) => cell(b, row)).join('')}</tr>`).join('')}</tbody></table></div></div>`;
-    const labels = r.brands[0].series.map((_, i) => new Date(Date.parse(`${r.range.from}T00:00:00Z`) + i * 86400000).toISOString().slice(0, 10));
-    lineChart($('[data-cc]', root), { labels, height: 320, fmt: inrFull, axisFmt: inr, xFmt: dateLabel, series: r.brands.map((b, i) => ({ name: b.name, color: PALETTE[i % PALETTE.length], values: b.series, area: i === 0 })) });
+    if (ids.length < 2) {
+      stopChart?.();
+      stopChart = null;
+      $('[data-cmp]', root).innerHTML = '<div class="card"><p class="mute">Select at least 2 brands above to compare.</p></div>';
+      return;
+    }
+    try {
+      const r = await api(`/compare?ids=${ids.join(',')}&${q(days)}`);
+      const rows = [['Net sales', 'net', inr, true], ['Orders', 'orders', num, true], ['Average bill', 'aov', inr, true], ['Growth', 'growthBps', pct, true], ['Repeat customers', 'repeatBps', pct, true], ['Kitchen on time', 'prepOnTimeBps', pct, true], ['Refund rate', 'refundBps', pct, false], ['Discount rate', 'discountBps', pct, false], ['Health', 'health', (v) => v, true]];
+      const val = (b, key) => (key === 'health' ? b.health.score : b[key] ?? 0);
+      const cell = (b, [, key, f, hi]) => {
+        const all = r.brands.map((x) => val(x, key));
+        const win = val(b, key) === (hi ? Math.max(...all) : Math.min(...all));
+        return `<td class="num ${win ? 'up' : ''}" ${win ? 'style="font-weight:700"' : ''}>${f(val(b, key))}</td>`;
+      };
+      $('[data-cmp]', root).innerHTML = `<div class="card rise"><h3>Net sales per day</h3><div data-cc></div></div>
+        <div class="card rise" style="margin-top:16px"><div class="scroll" tabindex="0" role="region" aria-label="Data table"><table class="tbl"><thead><tr><th class="l">Metric</th>${r.brands.map((b) => `<th>${esc(b.name)}</th>`).join('')}</tr></thead><tbody>${rows.map((row) => `<tr><td>${row[0]}</td>${r.brands.map((b) => cell(b, row)).join('')}</tr>`).join('')}</tbody></table></div></div>`;
+      const labels = r.brands[0].series.map((_, i) => new Date(Date.parse(`${r.range.from}T00:00:00Z`) + i * 86400000).toISOString().slice(0, 10));
+      stopChart?.();
+      stopChart = lineChart($('[data-cc]', root), { labels, height: 320, fmt: inrFull, axisFmt: inr, xFmt: dateLabel, series: r.brands.map((b, i) => ({ name: b.name, color: PALETTE[i % PALETTE.length], values: b.series, area: i === 0 })) });
+    } catch (err) {
+      toast(err.message, 'bad');
+    }
   };
   mount(root, html`<div class="view"><div class="card" style="margin-bottom:16px"><h3>Choose 2-6 brands</h3><div style="display:flex;gap:8px;flex-wrap:wrap" data-pick>${raw(list.map((b) => `<button class="btn ${ids.includes(b.id) ? 'pri' : ''}" data-id="${esc(b.id)}">${esc(b.name)}</button>`).join(''))}</div></div><div data-cmp></div></div>`);
   $('[data-pick]', root).onclick = (e) => {
@@ -257,28 +284,56 @@ views.compare = async ({ root, days, query, setTitle }) => {
     if (!b) return;
     ids = ids.includes(b.dataset.id) ? ids.filter((x) => x !== b.dataset.id) : [...ids, b.dataset.id].slice(-6);
     $$('[data-id]', root).forEach((x) => x.classList.toggle('pri', ids.includes(x.dataset.id)));
-    if (ids.length >= 2) { history.replaceState(null, '', `#/compare?ids=${ids.join(',')}`); paint(); }
+    if (ids.length >= 2) history.replaceState(null, '', `#/compare?ids=${ids.join(',')}`);
+    paint();
   };
   await paint();
 };
 
-views.alerts = async ({ root, setTitle, rerender }) => {
+views.alerts = async ({ root, setTitle, rerender, refreshAlertBadge }) => {
   setTitle('Alerts', 'Anomalies found in daily branch performance');
   let sev = 'all';
+  const allowAck = can('alerts');
   const data = (await api('/alerts', { fresh: true })).alerts;
-  const paint = () => ($('[data-list]', root).innerHTML = alertRows(data.filter((a) => sev === 'all' || a.severity === sev), true));
-  mount(root, html`<div class="view"><div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap"><div data-seg></div><button class="btn" data-scan>Scan now</button></div><div class="card"><div data-list></div></div></div>`);
+  const paint = () => {
+    const allChip = $('[data-seg] [data-v="all"]', root);
+    if (allChip) allChip.textContent = `All (${data.length})`;
+    $('[data-list]', root).innerHTML = alertRows(data.filter((a) => sev === 'all' || a.severity === sev), allowAck);
+  };
+  mount(root, html`<div class="view"><div style="display:flex;gap:12px;margin-bottom:16px;flex-wrap:wrap"><div data-seg></div>${allowAck ? raw('<button class="btn" data-scan>Scan now</button>') : ''}</div><div class="card"><div data-list></div></div></div>`);
   seg($('[data-seg]', root), [['all', `All (${data.length})`], ['critical', 'Critical'], ['warning', 'Warning'], ['info', 'Info']], sev, (v) => { sev = v; paint(); });
   paint();
   root.onclick = async (e) => {
     const ack = e.target.closest('[data-ack]');
-    if (!ack) return;
-    await api(`/alerts/${ack.dataset.ack}/ack`, { method: 'POST', body: {} });
-    data.splice(data.findIndex((a) => a.id === ack.dataset.ack), 1);
-    paint();
-    toast('Acknowledged', 'ok');
+    if (!ack || ack.disabled) return;
+    ack.disabled = true;
+    try {
+      await api(`/alerts/${ack.dataset.ack}/ack`, { method: 'POST', body: {} });
+      const idx = data.findIndex((a) => a.id === ack.dataset.ack);
+      if (idx >= 0) data.splice(idx, 1);
+      paint();
+      refreshAlertBadge?.();
+      toast('Acknowledged', 'ok');
+    } catch (err) {
+      ack.disabled = false;
+      toast(err.message, 'bad');
+    }
   };
-  $('[data-scan]', root).onclick = async () => { const r = await api('/alerts/scan', { method: 'POST', body: { days: 7 } }); toast(`${r.created} new alert${r.created === 1 ? '' : 's'}`, 'ok'); rerender(); };
+  const scanBtn = $('[data-scan]', root);
+  if (scanBtn) {
+    scanBtn.onclick = async () => {
+      scanBtn.disabled = true;
+      try {
+        const r = await api('/alerts/scan', { method: 'POST', body: { days: 7 } });
+        toast(`${r.created} new alert${r.created === 1 ? '' : 's'}`, 'ok');
+        refreshAlertBadge?.();
+        rerender();
+      } catch (err) {
+        scanBtn.disabled = false;
+        toast(err.message, 'bad');
+      }
+    };
+  }
 };
 
 views.usage = async ({ root, setTitle }) => {
@@ -291,9 +346,10 @@ views.usage = async ({ root, setTitle }) => {
     ${kpi({ label: 'Orders this month', value: total.orders, sub: 'across all brands' }, 1)}
     ${kpi({ label: 'API calls', value: total.api, sub: 'metered, approximate' }, 2)}
     ${kpi({ label: 'Near plan limit', value: hot, sub: 'brands above 80% of orders' }, 3)}</div>
-    <div class="card rise" style="margin-top:16px"><h3>Usage by brand · ${d.month}</h3><div class="scroll" tabindex="0" role="region" aria-label="Data table"><table class="tbl"><thead><tr><th class="l">Brand</th><th>Plan</th><th>Branches</th><th>Orders vs limit</th><th>API calls</th><th>MRR</th></tr></thead><tbody>${raw(d.tenants.map((t) => `<tr class="link" data-go="/brands/${esc(t.id)}"><td><span class="nm">${esc(t.name)}</span><span class="chip ${chipFor(t.status)}">${esc(t.status)}</span></td><td class="num">${esc(t.plan)}</td><td class="num">${t.outlets}/${t.outletLimit}</td><td><div class="num" style="font-size:12px">${num(t.orders)} / ${num(t.orderLimit)}</div><div class="bar"><i style="width:${Math.min(100, t.orderUsageBps / 100)}%;${t.orderUsageBps > 8000 ? 'background:#fb7185' : ''}"></i></div></td><td class="num">${num(t.apiCalls)}</td><td class="num">${inrFull(t.mrrMinor)}</td></tr>`).join(''))}</tbody></table></div></div>
+    <div class="card rise" style="margin-top:16px"><h3>Usage by brand · ${d.month}</h3><div class="scroll" tabindex="0" role="region" aria-label="Data table"><table class="tbl"><thead><tr><th class="l">Brand</th><th>Plan</th><th>Branches</th><th>Orders vs limit</th><th>API calls</th><th>MRR</th></tr></thead><tbody>${raw(d.tenants.map((t) => `<tr class="link" tabindex="0" data-go="/brands/${esc(t.id)}"><td><span class="nm">${esc(t.name)}</span><span class="chip ${chipFor(t.status)}">${esc(t.status)}</span></td><td class="num">${esc(t.plan)}</td><td class="num">${t.outlets}/${t.outletLimit}</td><td><div class="num" style="font-size:12px">${num(t.orders)} / ${num(t.orderLimit)}</div><div class="bar"><i style="width:${Math.min(100, t.orderUsageBps / 100)}%;${t.orderUsageBps > 8000 ? 'background:#fb7185' : ''}"></i></div></td><td class="num">${num(t.apiCalls)}</td><td class="num">${inrFull(t.mrrMinor)}</td></tr>`).join(''))}</tbody></table></div></div>
     <div class="grid g-3" style="margin-top:16px">${raw(Object.values(d.plans).map((p, i) => `<div class="card hover rise" style="--i:${i}"><h3>${esc(p.name)}</h3><div class="num" style="font-size:28px;font-weight:600">${inrFull(p.priceMinor)}<span class="mute" style="font-size:13px"> /mo</span></div><p class="mute" style="margin-top:8px">Up to ${p.outlets} branches<br>${num(p.ordersPerMonth)} orders per month</p></div>`).join(''))}</div></div>`);
   root.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-go]'); if (tr) location.hash = tr.dataset.go; });
+  root.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { const tr = e.target.closest('tr[data-go]'); if (tr) { e.preventDefault(); location.hash = tr.dataset.go; } } });
   wireFx(root);
 };
 
@@ -306,21 +362,30 @@ views.audit = async ({ root, setTitle }) => {
   };
   mount(root, html`<div class="view"><div class="card" style="margin-bottom:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="chip ${first.brokenAt ? 'bad' : 'ok'}"><span class="dot"></span>${first.brokenAt ? `Chain broken at #${first.brokenAt}` : 'Chain verified'}</span><span class="mute">Each entry's checksum covers the one before it; the table cannot be edited or deleted.</span></div><div class="card"><div data-list></div><button class="btn" data-more style="margin-top:12px">Load older</button></div></div>`);
   paint();
-  $('[data-more]', root).onclick = async () => {
-    const r = await api(`/audit?before=${entries.at(-1)?.seq ?? 0}`);
-    entries = entries.concat(r.entries);
-    paint();
-    if (!r.entries.length) $('[data-more]', root).remove();
+  const moreBtn = $('[data-more]', root);
+  moreBtn.onclick = async () => {
+    moreBtn.disabled = true;
+    try {
+      const r = await api(`/audit?before=${entries.at(-1)?.seq ?? 0}`);
+      entries = entries.concat(r.entries);
+      paint();
+      if (!r.entries.length) moreBtn.remove();
+      else moreBtn.disabled = false;
+    } catch (err) {
+      moreBtn.disabled = false;
+      toast(err.message, 'bad');
+    }
   };
 };
 
-views.settings = async ({ root, setTitle, toggleTheme, signOut }) => {
-  setTitle('Settings', 'Appearance and session');
+views.settings = async ({ root, setTitle, openThemePicker, triggerInstall, hasInstall, signOut }) => {
+  setTitle('Settings', 'Appearance, app & session');
   const me = await api('/me');
-  mount(root, html`<div class="view grid g-2"><div class="card"><h3>Appearance</h3><button class="btn" data-theme>Switch light / dark</button><p class="mute" style="margin-top:12px">Animations respect your system's reduced-motion setting.</p></div>
-    <div class="card"><h3>Session</h3><p>Signed in as <b>${me.actor}</b></p><p class="mute">Two-step verification: ${me.mfa ? 'on' : 'off'}. Idle sessions end after 30 minutes; every session ends after 8 hours.</p><button class="btn bad" data-out style="margin-top:12px">Sign out</button></div>
+  mount(root, html`<div class="view grid g-2"><div class="card"><h3>Appearance</h3><p class="mute" style="margin-bottom:12px">Choose a console theme. Changes apply immediately.</p><button class="btn pri" data-theme-pick>Choose theme</button><p class="mute" style="margin-top:12px">Animations respect your system's reduced-motion setting.</p></div>
+    <div class="card"><h3>Session</h3><p>Signed in as <b>${me.actor}</b></p><p class="mute">Two-step verification: ${me.mfa ? 'on' : 'off'}. Idle sessions end after 30 minutes; every session ends after 8 hours.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn bad" data-out>Sign out</button>${hasInstall?.() ? raw('<button class="btn" data-install-app>Install Ayini app</button>') : ''}</div></div>
     <div class="card"><h3>Keyboard</h3><p><kbd>⌘</kbd> / <kbd>Ctrl</kbd> + <kbd>K</kbd> command palette<br><br><kbd>g</kbd> then <kbd>o</kbd> overview · <kbd>b</kbd> brands · <kbd>a</kbd> alerts</p></div></div>`);
-  $('[data-theme]', root).onclick = toggleTheme;
+  $('[data-theme-pick]', root).onclick = openThemePicker;
+  $('[data-install-app]', root)?.addEventListener('click', triggerInstall);
   $('[data-out]', root).onclick = signOut;
 };
 
@@ -339,7 +404,7 @@ export function onboard(mfa, done) {
         <div class="acts"><button type="button" class="btn" data-x>Cancel</button><button class="btn pri">Next: branches →</button></div></form>`);
     else if (st.step === 1)
       mount(body, html`<h2>Branches</h2><p class="mute">Step 2 of 3 · Add each location (code is 2-4 capital letters or digits)</p>${steps(1)}<form data-f>
-        ${raw(st.branches.map((b, i) => `<div class="grid" style="grid-template-columns:2fr 90px 1.3fr auto;gap:10px;margin-bottom:10px;align-items:end"><div class="field" style="margin:0"><label>Name</label><input class="in" data-k="name" data-i="${i}" required value="${esc(b.name)}"></div><div class="field" style="margin:0"><label>Code</label><input class="in" data-k="code" data-i="${i}" required maxlength="4" pattern="[A-Z0-9]{2,4}" value="${esc(b.code)}"></div><div class="field" style="margin:0"><label>City</label><input class="in" data-k="city" data-i="${i}" required value="${esc(b.city)}"></div><button type="button" class="btn icon" data-del="${i}" aria-label="Remove branch">✕</button></div>`).join(''))}
+        ${raw(st.branches.map((b, i) => `<div class="onboard-row"><div class="field" style="margin:0"><label>Name</label><input class="in" data-k="name" data-i="${i}" required value="${esc(b.name)}"></div><div class="field" style="margin:0"><label>Code</label><input class="in" data-k="code" data-i="${i}" required maxlength="4" pattern="[A-Z0-9]{2,4}" value="${esc(b.code)}"></div><div class="field" style="margin:0"><label>City</label><input class="in" data-k="city" data-i="${i}" required value="${esc(b.city)}"></div><button type="button" class="btn icon" data-del="${i}" aria-label="Remove branch">✕</button></div>`).join(''))}
         <button type="button" class="btn" data-add>＋ Add branch</button><div class="acts"><button type="button" class="btn" data-back>Back</button><button class="btn pri">Next: review →</button></div></form>`);
     else
       mount(body, html`<h2>Review</h2><p class="mute">Step 3 of 3 · Confirm to create the tenant</p>${steps(2)}<div class="card"><b>${st.brand.name}</b> <span class="chip">${st.brand.plan}</span><p class="mute">${st.brand.ownerName} · ${st.brand.ownerEmail}</p>${raw(st.branches.map((b) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line)"><span>${esc(b.name)}</span><span class="mute">${esc(b.code)} · ${esc(b.city)}</span></div>`).join(''))}</div>
@@ -366,13 +431,19 @@ export function onboard(mfa, done) {
         return paint();
       }
       const fd = Object.fromEntries(new FormData(f));
+      const subBtn = $('button.pri', f);
+      if (subBtn) subBtn.disabled = true;
       try {
         const r = await api('/brands', { method: 'POST', body: { brand: { ...st.brand, region: st.brand.region || undefined, branches: st.branches }, confirm: { password: fd.pw, code: fd.code || undefined } } });
         m.close();
         toast(`${r.tenant.name} created with ${r.outlets.length} branches`, 'ok');
-        location.hash = `/brands/${r.tenant.id}`;
-        done?.();
-      } catch (err) { $('[data-err]', body).textContent = err.message; }
+        const targetHash = `#/brands/${r.tenant.id}`;
+        if (location.hash === targetHash) done?.();
+        else location.hash = targetHash;
+      } catch (err) {
+        $('[data-err]', body).textContent = err.message;
+        if (subBtn) subBtn.disabled = false;
+      }
     };
   };
   paint();

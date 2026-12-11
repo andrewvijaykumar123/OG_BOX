@@ -70,7 +70,7 @@ export class ConsoleUsers {
             always: true,
           })
         : await this.insert(row, actor);
-    return { ...res, totpSecret: totp };
+    return res.pending ? res : { ...res, totpSecret: totp };
   }
 
   /** Persist a prepared user row (also the executor for an approved owner creation). */
@@ -147,9 +147,10 @@ export class ConsoleUsers {
     }
     await this.p.db.run('UPDATE console_sessions SET revoked = 1 WHERE user_id = ?', [id]);
     await this.p.console.audit(actor, 'user.update', u.username, {
-      role: d.role,
-      active: d.active,
+      role: ownerGrant ? undefined : d.role,
+      active: ownerGrant ? undefined : d.active,
       password: !!d.password,
+      ownerPending: !!approval?.pending,
     });
     const now = view(await this.p.db.first('SELECT * FROM console_users WHERE id = ?', [id]));
     return approval?.pending ? { ...now, pending: true, approvalId: approval.approvalId, totpSecret } : now;
@@ -283,12 +284,11 @@ export class ConsoleApprovals {
     }
     if (a.requested_by === session.actor) throw forbidden('A different owner must decide this request');
     const status = approve ? 'approved' : 'rejected';
-    await this.p.db.run(
+    const upd = await this.p.db.run(
       `UPDATE console_approvals SET status = ?, decided_by = ?, decided_at = ?, note = ? WHERE id = ? AND status = 'pending'`,
       [status, session.actor, toIso(this.p.now()), sanitizeText(note ?? '', 200), id],
     );
-    const fresh = await this.p.db.first('SELECT decided_by FROM console_approvals WHERE id = ?', [id]);
-    if (fresh?.decided_by !== session.actor) throw validation('This request was decided by someone else');
+    if (upd.changes !== 1) throw validation('This request was decided by someone else');
     await this.p.console.audit(session.actor, `approval.${status}`, a.tenant_id, {
       id,
       action: a.action,

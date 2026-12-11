@@ -328,7 +328,7 @@ export class Events {
     const outlet = await this.repo.require(ctx, 'outlet', /** @type {string} */ (b.outletId));
     const startMs = localToMs(b.data.date, b.data.startMin, outlet.data.utcOffsetMin);
     return toIcs({
-      uid: `${b.id}@ogbox`,
+      uid: `${b.id}@ayini`,
       summary: `${b.data.packageName} at ${outlet.data.name}`,
       description: `${b.data.guests} guests.`,
       location: `${outlet.data.name}, ${outlet.data.tax.address}`,

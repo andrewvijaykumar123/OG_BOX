@@ -190,9 +190,12 @@ export function createApi(p, cfg = /** @type {any} */ ({})) {
       method: 'GET',
       re: /^\/v1\/outlets\/(?<outletId>[A-Za-z0-9-]+)\/menu$/,
       auth: 'any',
-      handler: async ({ ctx, params }) => ({
-        items: (await p.catalog.menuFor(ctx, params.outletId)).map(dto.menuItem),
-      }),
+      handler: async ({ ctx, params }) => {
+        requirePerm(ctx, 'menu.read', params.outletId);
+        return {
+          items: (await p.catalog.menuFor(ctx, params.outletId)).map(dto.menuItem),
+        };
+      },
     },
     {
       method: 'GET',
@@ -337,7 +340,10 @@ export function createApi(p, cfg = /** @type {any} */ ({})) {
       method: 'POST',
       re: /^\/v1\/ai\/proposals$/,
       auth: 'session',
-      handler: async ({ ctx, body }) => json(201, await p.assistant.propose(ctx, body)),
+      handler: async ({ ctx, body }) => {
+        if (!body || typeof body !== 'object' || Array.isArray(body)) throw validation('Proposal object is required');
+        return json(201, await p.assistant.propose(ctx, body));
+      },
     },
     {
       method: 'POST',
@@ -386,8 +392,8 @@ export function createApi(p, cfg = /** @type {any} */ ({})) {
     },
   ];
 
-  /** @param {Request} req */
-  return async function handle(req) {
+  /** @param {Request} req @param {any} [execCtx] */
+  return async function handle(req, execCtx) {
     const started = Date.now();
     const requestId =
       req.headers
@@ -452,9 +458,13 @@ export function createApi(p, cfg = /** @type {any} */ ({})) {
           limit = cfg.userPerMinute ?? 300;
         }
       }
-      const remaining = await p.limiter.hit(bucket, limit, 60);
+      const skipRateLimit = route.re.source === '^\\/v1\\/health$' || route.re.source === '^\\/v1\\/ready$';
+      const remaining = skipRateLimit ? limit : await p.limiter.hit(bucket, limit, 60);
       info.tenant = ctx?.tenantId;
-      if (ctx) p.tenants.meter(ctx.tenantId).catch(() => undefined);
+      if (ctx) {
+        const meterPromise = p.tenants.meter(ctx.tenantId).catch(() => undefined);
+        execCtx?.waitUntil?.(meterPromise);
+      }
       info.actor = ctx?.actor.id;
 
       let rawBody = '';
@@ -463,7 +473,8 @@ export function createApi(p, cfg = /** @type {any} */ ({})) {
         if (Number(req.headers.get('content-length') ?? 0) > MAX_BODY)
           throw new AppError('payload_too_large', 413, 'Request body is too large');
         rawBody = await req.text();
-        if (rawBody.length > MAX_BODY) throw new AppError('payload_too_large', 413, 'Request body is too large');
+        if (new TextEncoder().encode(rawBody).length > MAX_BODY)
+          throw new AppError('payload_too_large', 413, 'Request body is too large');
         if (rawBody && route.auth !== 'none') {
           if (!(req.headers.get('content-type') ?? '').includes('application/json'))
             throw new AppError('unsupported_media_type', 415, 'Send application/json');

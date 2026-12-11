@@ -312,7 +312,7 @@ export class Reservations {
     const outlet = await this.repo.require(ctx, 'outlet', /** @type {string} */ (r.outletId));
     const startMs = localToMs(r.data.date, r.data.startMin, outlet.data.utcOffsetMin);
     return toIcs({
-      uid: `${r.id}@ogbox`,
+      uid: `${r.id}@ayini`,
       summary: `Table at ${outlet.data.name}`,
       description: `Party of ${r.data.partySize}. Table ${r.data.tableCode}.`,
       location: `${outlet.data.name}, ${outlet.data.tax.address}`,

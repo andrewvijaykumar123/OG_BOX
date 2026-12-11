@@ -11,6 +11,10 @@ const HEADERS = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'no-referrer',
   'cache-control': 'no-store',
+  'strict-transport-security': 'max-age=63072000; includeSubDomains',
+  'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+  'permissions-policy': 'geolocation=(), camera=(), microphone=()',
+  'cross-origin-resource-policy': 'same-site',
 };
 const MAX_BODY = 64 * 1024;
 const MAX_INGEST = 1024 * 1024;
@@ -43,22 +47,13 @@ export function createConsoleApi(p, cfg = {}) {
     await auth.confirm(ctx.session, { password: body?.confirm?.password, code: body?.confirm?.code }, ctx.ip);
   };
 
-  /** Consequential actions, keyed by name so a maker-checker approval can run them later. */
   const exec = {
-    'tenant.state': async (d, who) => (
-      (tenants.actor = who.requestedBy),
-      tenants.setState(d.id, d.state, d.reason, who.requestedBy)
-    ),
-    'tenant.plan': async (d, who) => ((tenants.actor = who.requestedBy), tenants.setPlan(d.id, d.plan)),
-    'tenant.erase': async (d, who) => ((tenants.actor = who.requestedBy), tenants.erase(d.id, d.slug)),
-    'control.update': async (d, who) => (
-      (tenants.actor = who.requestedBy),
-      control.update(d.id, d.patch, { actor: who.requestedBy, reason: d.reason })
-    ),
-    'control.rollback': async (d, who) => (
-      (tenants.actor = who.requestedBy),
-      control.rollback(d.id, d.version, { actor: who.requestedBy, reason: d.reason })
-    ),
+    'tenant.state': async (d, who) => tenants.setState(d.id, d.state, d.reason, who.requestedBy),
+    'tenant.plan': async (d, who) => tenants.setPlan(d.id, d.plan, who.requestedBy),
+    'tenant.erase': async (d, who) => tenants.erase(d.id, d.slug, 30, who.requestedBy),
+    'control.update': async (d, who) => control.update(d.id, d.patch, { actor: who.requestedBy, reason: d.reason }),
+    'control.rollback': async (d, who) =>
+      control.rollback(d.id, d.version, { actor: who.requestedBy, reason: d.reason }),
   };
   for (const [name, fn] of Object.entries(exec)) approvals.register(name, fn);
   const sensitive = async (c, action, tenantId, payload) => {
@@ -83,9 +78,9 @@ export function createConsoleApi(p, cfg = {}) {
       auth: false,
       max: MAX_INGEST,
       h: async (c) => {
+        await p.limiter.hit(`console:ingest:${c.ip}`, 60, 60);
         const key = cfg.ingestKey;
         if (!key || !safeEqual(c.req.headers.get('x-ingest-key') ?? '', key)) throw unauthorized();
-        await p.limiter.hit(`console:ingest:${c.ip}`, 60, 60);
         const r = await ingestRollups(p, c.body);
         await auth.audit('ingest', 'ingest.rollups', c.body?.tenantId ?? null, { rows: r.stored }, c.ip);
         return r;
@@ -96,15 +91,20 @@ export function createConsoleApi(p, cfg = {}) {
     {
       method: 'GET',
       re: /^\/me$/,
-      h: async (c) => ({
-        actor: c.session.actor,
-        role: c.session.role,
-        root: !c.session.userId,
-        permissions: ROLES[c.session.role]?.includes('*') ? ['*'] : (ROLES[c.session.role] ?? []),
-        mfa: !!(c.session.userId ? undefined : auth.admin.totp),
-        plans: PLANS,
-        makerChecker: await approvals.setting(),
-      }),
+      h: async (c) => {
+        const userMfa = c.session.userId
+          ? !!(await p.db.first('SELECT totp FROM console_users WHERE id = ?', [c.session.userId]))?.totp
+          : !!auth.admin.totp;
+        return {
+          actor: c.session.actor,
+          role: c.session.role,
+          root: !c.session.userId,
+          permissions: ROLES[c.session.role]?.includes('*') ? ['*'] : (ROLES[c.session.role] ?? []),
+          mfa: userMfa,
+          plans: PLANS,
+          makerChecker: await approvals.setting(),
+        };
+      },
     },
     {
       method: 'POST',
@@ -452,12 +452,13 @@ export function createConsoleApi(p, cfg = {}) {
         status: good ? 204 : 403,
         headers: good
           ? {
+              ...HEADERS,
               ...cors,
               'access-control-allow-methods': 'GET,POST,OPTIONS',
               'access-control-allow-headers': 'authorization,content-type',
               'access-control-max-age': '600',
             }
-          : {},
+          : { ...HEADERS },
       });
     }
     const started = Date.now();
@@ -483,7 +484,6 @@ export function createConsoleApi(p, cfg = {}) {
         if (!bearer) throw unauthorized();
         ctx.session = await auth.authenticate(bearer);
         if (!can(ctx.session.role, route.perm ?? 'read')) throw forbidden('Your role cannot do this');
-        tenants.actor = ctx.session.actor;
         await p.limiter.hit(`console:req:${ctx.session.id}`, 240, 60);
       }
       if (req.method === 'POST') {

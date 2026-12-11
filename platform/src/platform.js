@@ -205,8 +205,8 @@ export function createPlatform(cfg) {
     privacy,
     assistant,
   };
-  p.tenants = new Tenants(p, (action, target, detail) =>
-    p.console.audit(p.tenants.actor ?? 'console', action, target, detail),
+  p.tenants = new Tenants(p, (action, target, detail, actor) =>
+    p.console.audit(actor ?? 'console', action, target, detail),
   );
   p.console = new ConsoleAuth(cfg.db, limiter, now, cfg.consoleAdmin ?? null, {
     requireOwnerMfa: cfg.consoleOwnerMfa !== false,

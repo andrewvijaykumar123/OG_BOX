@@ -19,8 +19,9 @@ import { hashPassword } from '../src/console/auth.js';
 const argv = process.argv.slice(2);
 const outDir = resolve(argv.includes('--out') ? argv[argv.indexOf('--out') + 1] : join(tmpdir(), 'loadtest'));
 mkdirSync(outDir, { recursive: true });
-const TENANT = 'loadtest';
-const ANALYST = 'loadtest-analyst';
+const TENANT = process.env.LOADTEST_TENANT ?? 'loadtest';
+const BRAND_NAME = process.env.LOADTEST_BRAND ?? 'Load Test Tenant';
+const ANALYST = `${TENANT}-analyst`;
 
 const db = new NodeDb();
 await migrate(db, MIGRATIONS);
@@ -35,11 +36,11 @@ const p = createPlatform({
 
 const onboarded = await p.tenants.onboard(
   {
-    name: 'Load Test Kitchen',
+    name: BRAND_NAME,
     slug: TENANT,
     plan: 'enterprise',
-    ownerEmail: 'loadtest@example.invalid',
-    ownerName: 'Load Test',
+    ownerEmail: `${TENANT}@example.invalid`,
+    ownerName: 'Load Test Owner',
     branches: [
       { name: 'LT Branch A', code: 'LTA', city: 'Chennai' },
       { name: 'LT Branch B', code: 'LTB', city: 'Chennai' },
@@ -47,23 +48,13 @@ const onboarded = await p.tenants.onboard(
   },
   'loadtest-setup',
 );
-await db.run('UPDATE tenants SET demo = 1 WHERE id = ?', [TENANT]);
 
 const owner = makeCtx({ tenantId: TENANT, actor: { id: 'loadtest-setup', role: 'owner', outlets: '*' } });
-const menu = [
-  ['Masala Dosa', 120, 'kitchen'],
-  ['Idli Set', 80, 'kitchen'],
-  ['Veg Burger', 160, 'kitchen'],
-  ['Paneer Wrap', 180, 'kitchen'],
-  ['Fries', 90, 'kitchen'],
-  ['Pasta', 220, 'kitchen'],
-  ['Brownie', 110, 'kitchen'],
-  ['Filter Coffee', 60, 'bar'],
-  ['Cold Coffee', 130, 'bar'],
-  ['Mango Shake', 140, 'bar'],
-  ['Lime Refresher', 90, 'bar'],
-  ['Masala Chai', 50, 'bar'],
-];
+const menu = Array.from({ length: 12 }, (_, i) => [
+  `Item ${i + 1}`,
+  60 + i * 15,
+  i < 7 ? 'kitchen' : 'bar',
+]);
 for (const [name, price, station] of menu)
   await p.catalog.saveItem(owner, {
     name,

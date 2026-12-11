@@ -5,7 +5,7 @@ import { BLOCKED_STATES, CHANNELS, FEATURES, PAY_MODES, PLANS } from './plans.js
 
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
 const MODE = s.enum(['off', 'observe', 'enforce']);
-const HHMM = s.str({ re: /^\d{2}:\d{2}$/ });
+const HHMM = s.str({ re: /^([01]\d|2[0-3]):[0-5]\d$/ });
 const rule = (shape) => s.obj({ mode: MODE, ...shape });
 
 const policiesSchema = s.obj({
@@ -412,7 +412,7 @@ export class Control {
     const n = (this.events.get(key) ?? 0) + 1;
     this.events.set(key, n);
     if (this.events.size > 2000) this.events.clear();
-    if (n <= 25)
+    if (n <= 25) {
       await this.p.db
         .run('INSERT INTO policy_events (tenant_id, outlet_id, rule, mode, detail, ts) VALUES (?,?,?,?,?,?)', [
           ctx.tenantId,
@@ -423,14 +423,15 @@ export class Control {
           toIso(this.p.now()),
         ])
         .catch(() => undefined);
-    await this.#note(
-      ctx.tenantId,
-      `policy_${name}`,
-      mode === 'enforce' ? 'warning' : 'info',
-      `${message} (${mode})`,
-      outletId,
-      detail,
-    );
+      await this.#note(
+        ctx.tenantId,
+        `policy_${name}`,
+        mode === 'enforce' ? 'warning' : 'info',
+        `${message} (${mode})`,
+        outletId,
+        detail,
+      );
+    }
     if (mode === 'enforce') throw new AppError('policy_violation', 422, message, { rule: name });
   }
 
@@ -484,7 +485,7 @@ export class Control {
       },
     ]);
     this.invalidate(tenantId);
-    await this.p.tenants.audit('control.update', tenantId, { version, sections, reason });
+    await this.p.tenants.audit('control.update', tenantId, { version, sections, reason }, actor);
     await this.logForTenant(tenantId, actor, 'control.update', { version, sections });
     return this.view(tenantId);
   }

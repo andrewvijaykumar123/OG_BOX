@@ -82,17 +82,18 @@ export class RazorpayProvider {
       'refund.failed': 'refund.failed',
     };
     const type = map[e.event];
-    if (!type) return { eventId: header(headers, 'x-razorpay-event-id'), type: 'ignored', providerRef: '', amount: 0 };
+    const eventId = header(headers, 'x-razorpay-event-id') || `${p.id ?? r.id ?? p.order_id ?? ''}:${e.event}`;
+    if (!type) return { eventId, type: 'ignored', providerRef: '', amount: 0 };
     return type.startsWith('refund')
       ? {
-          eventId: header(headers, 'x-razorpay-event-id'),
+          eventId,
           type,
           providerRef: p.order_id ?? '',
           paymentRef: r.payment_id,
           refundRef: r.id,
           amount: r.amount,
         }
-      : { eventId: header(headers, 'x-razorpay-event-id'), type, providerRef: p.order_id, amount: p.amount };
+      : { eventId, type, providerRef: p.order_id, paymentRef: p.id, amount: p.amount };
   }
 
   async refund({ providerRef, paymentRef, amount, refundId }) {
@@ -145,7 +146,9 @@ export class CashfreeProvider {
     const ts = header(headers, 'x-webhook-timestamp');
     const want = await hmacB64(this.c.webhookSecret ?? this.c.secret, ts + rawBody);
     if (!safeEqual(want, header(headers, 'x-webhook-signature'))) throw forbidden('Invalid webhook signature');
-    if (Math.abs(now - Number(ts)) > (this.c.toleranceMs ?? 300_000))
+    const tsNum = Number(ts);
+    const tsMs = tsNum > 0 && tsNum < 1e12 ? tsNum * 1000 : tsNum;
+    if (!Number.isFinite(tsMs) || Math.abs(now - tsMs) > (this.c.toleranceMs ?? 300_000))
       throw forbidden('Webhook timestamp outside tolerance');
     const e = parseJson(rawBody);
     const d = e.data ?? {};
@@ -157,15 +160,25 @@ export class CashfreeProvider {
     };
     const type = map[e.type];
     if (!type) return { eventId, type: 'ignored', providerRef: '', amount: 0 };
-    return type.startsWith('refund')
-      ? {
-          eventId,
-          type,
-          providerRef: d.refund.order_id,
-          refundRef: d.refund.refund_id,
-          amount: parseDecimal(String(d.refund.refund_amount)),
-        }
-      : { eventId, type, providerRef: d.order.order_id, amount: parseDecimal(String(d.payment.payment_amount)) };
+    if (type.startsWith('refund')) {
+      if (!d.refund?.order_id || !d.refund?.refund_id) throw validation('Malformed Cashfree refund webhook');
+      return {
+        eventId,
+        type,
+        providerRef: d.refund.order_id,
+        refundRef: d.refund.refund_id,
+        amount: parseDecimal(String(d.refund.refund_amount)),
+      };
+    }
+    if (!d.order?.order_id || d.payment?.payment_amount === undefined)
+      throw validation('Malformed Cashfree payment webhook');
+    return {
+      eventId,
+      type,
+      providerRef: d.order.order_id,
+      paymentRef: d.payment.cf_payment_id ? String(d.payment.cf_payment_id) : undefined,
+      amount: parseDecimal(String(d.payment.payment_amount)),
+    };
   }
 
   async refund({ providerRef, amount, refundId }) {
@@ -226,7 +239,13 @@ export class PhonePeProvider {
     const outer = parseJson(rawBody);
     const want = `${await sha256Hex(outer.response + this.c.saltKey)}###${this.c.saltIndex}`;
     if (!safeEqual(want, header(headers, 'x-verify'))) throw forbidden('Invalid webhook signature');
-    const e = parseJson(atob(outer.response));
+    let decoded;
+    try {
+      decoded = atob(String(outer.response ?? ''));
+    } catch {
+      throw validation('Malformed PhonePe webhook payload');
+    }
+    const e = parseJson(decoded);
     const d = e.data ?? {};
     const eventId = `${d.transactionId ?? d.merchantTransactionId}:${e.code}`;
     if (e.code === 'PAYMENT_SUCCESS')

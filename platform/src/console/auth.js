@@ -28,6 +28,7 @@ export class ConsoleAuth {
   /** @param {any} db @param {any} limiter @param {() => number} now @param {{ u: string, salt: string, hash: string, iter?: number, totp?: string } | null} admin @param {{ requireOwnerMfa?: boolean, onSecurity?: (l: any) => void }} [opts] */
   constructor(db, limiter, now, admin, opts = {}) {
     this.db = db;
+    this._auditQueue = Promise.resolve();
     this.limiter = limiter;
     this.now = now;
     this.admin = admin;
@@ -138,15 +139,20 @@ export class ConsoleAuth {
   }
 
   /** Append to the hash-chained audit log (each row's checksum covers the previous one). */
-  async audit(actor, action, target, detail = {}, ip = null) {
-    const prev = (await this.db.first('SELECT checksum FROM console_audit ORDER BY seq DESC LIMIT 1'))?.checksum ?? '';
-    const ts = toIso(this.now());
-    const d = JSON.stringify(detail);
-    const checksum = await sha256Hex([prev, ts, actor, action, target ?? '', d].join('|'));
-    await this.db.run(
-      'INSERT INTO console_audit (ts, actor, action, target, detail, ip, checksum) VALUES (?,?,?,?,?,?,?)',
-      [ts, actor, action, target, d, ip, checksum],
-    );
+  audit(actor, action, target, detail = {}, ip = null) {
+    const run = async () => {
+      const prev = (await this.db.first('SELECT checksum FROM console_audit ORDER BY seq DESC LIMIT 1'))?.checksum ?? '';
+      const ts = toIso(this.now());
+      const d = JSON.stringify(detail);
+      const checksum = await sha256Hex([prev, ts, actor, action, target ?? '', d].join('|'));
+      await this.db.run(
+        'INSERT INTO console_audit (ts, actor, action, target, detail, ip, checksum) VALUES (?,?,?,?,?,?,?)',
+        [ts, actor, action, target, d, ip, checksum],
+      );
+    };
+    const next = this._auditQueue.then(run, run);
+    this._auditQueue = next.catch(() => undefined);
+    return next;
   }
 
   async auditList({ limit = 100, before } = /** @type {any} */ ({})) {

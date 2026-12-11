@@ -1,5 +1,6 @@
 import { notFound, validation } from '../kernel/errors.js';
 import { toIso } from '../kernel/util.js';
+import { percentOf } from '../kernel/money.js';
 import { sanitizeText } from '../kernel/validate.js';
 import { PLANS } from './plans.js';
 import { effectiveEntitlements } from './control.js';
@@ -66,7 +67,7 @@ export class PlatformBilling {
           amount: extra * plan.overageMinor,
         });
       const subtotal = lines.reduce((a, l) => a + l.amount, 0);
-      const tax = Math.round((subtotal * GST_BPS) / 10_000);
+      const tax = percentOf(subtotal, GST_BPS);
       await this.p.db.run(
         'INSERT INTO invoices_platform (id, tenant_id, period, lines, subtotal, tax, total, status, issued_at, due_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
         [

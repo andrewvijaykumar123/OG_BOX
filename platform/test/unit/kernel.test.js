@@ -19,6 +19,7 @@ test('migrations apply from clean, are idempotent, and upgrade from the first sc
     '0003_console',
     '0004_control',
     '0005_security',
+    '0006_indexes_and_cleanup',
   ]);
   assert.deepEqual(await migrate(db, MIGRATIONS), []);
   assert.equal((await db.first('SELECT COUNT(*) n FROM entities')).n, 1);
