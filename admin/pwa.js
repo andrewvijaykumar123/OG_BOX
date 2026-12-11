@@ -26,11 +26,13 @@
   const snoozed = () => Date.now() - Number(ls.getItem(KEY + '.snooze') || 0) < SNOOZE;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
   let deferred = null, bar = null;
+  const btns = () => document.querySelectorAll('[data-pwa-install]');
+  const syncBtns = (on) => btns().forEach((b) => { b.hidden = !on; });
 
   const hide = (snooze) => { if (snooze) ls.setItem(KEY + '.snooze', Date.now()); if (bar) { bar.remove(); bar = null; } };
 
-  const show = (msg, action) => {
-    if (bar || standalone() || ls.getItem(KEY + '.installed') || snoozed()) return;
+  const show = (msg, action, force) => {
+    if (bar || standalone() || ls.getItem(KEY + '.installed') || (!force && snoozed())) return;
     bar = document.createElement('div');
     bar.setAttribute('role', 'dialog');
     bar.setAttribute('aria-label', 'Install ' + APP);
@@ -57,23 +59,33 @@
     try { return !!(navigator.getInstalledRelatedApps && (await navigator.getInstalledRelatedApps()).length); } catch (e) { return false; }
   };
 
+  const promptInstall = async () => {
+    if (deferred) {
+      const p = deferred; deferred = null; syncBtns(false); hide(false);
+      p.prompt();
+      const { outcome } = await p.userChoice;
+      if (outcome === 'dismissed') ls.setItem(KEY + '.snooze', Date.now());
+    } else if (ios && !standalone()) {
+      show('Install ' + APP + ': tap Share, then "Add to Home Screen".', null, true);
+    }
+  };
+  btns().forEach((b) => b.addEventListener('click', promptInstall));
+
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     deferred = e;
     installed().then((done) => {
       if (done) return;
-      show('Install ' + APP + ' on this device for faster access.', async () => {
-        const p = deferred; deferred = null; hide(false);
-        if (!p) return;
-        p.prompt();
-        const { outcome } = await p.userChoice;
-        if (outcome === 'dismissed') ls.setItem(KEY + '.snooze', Date.now());
-      });
+      syncBtns(true);
+      show('Install ' + APP + ' on this device for faster access.', promptInstall);
     });
   });
 
-  window.addEventListener('appinstalled', () => { ls.setItem(KEY + '.installed', '1'); hide(false); });
+  window.addEventListener('appinstalled', () => { ls.setItem(KEY + '.installed', '1'); deferred = null; syncBtns(false); hide(false); });
 
   // iOS Safari has no install prompt, so explain the manual steps instead.
-  if (ios) window.addEventListener('load', () => setTimeout(() => show('Install ' + APP + ': tap Share, then "Add to Home Screen".'), 3000));
+  if (ios) {
+    installed().then((done) => { if (!done) syncBtns(true); });
+    window.addEventListener('load', () => setTimeout(() => show('Install ' + APP + ': tap Share, then "Add to Home Screen".'), 3000));
+  }
 })();

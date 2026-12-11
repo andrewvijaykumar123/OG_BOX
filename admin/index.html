@@ -66,6 +66,7 @@
       <div class="lock-msg" id="lockMsg" role="alert"></div>
       <button class="btn primary" id="loginBtn" type="submit">Sign in</button>
       <small>Sign in with the admin account. Only that account can read customer orders.</small>
+      <button type="button" class="btn ghost sm" id="lockInstallBtn" data-pwa-install hidden>Install Admin app</button>
     </form>
   </main>
 
@@ -96,6 +97,7 @@
           <button class="icon-btn" id="cmdBtn" title="Quick actions (Ctrl+K)" aria-label="Quick actions"><svg class="ic"><use href="#i-search"/></svg></button>
           <button class="icon-btn" id="soundBtn" title="Toggle alert sound" aria-label="Toggle alert sound"><svg class="ic"><use href="#i-bell"/></svg></button>
           <button class="icon-btn" id="themeBtn" title="Toggle theme" aria-label="Toggle theme"><svg class="ic ic-sun"><use href="#i-sun"/></svg><svg class="ic ic-moon"><use href="#i-moon"/></svg></button>
+          <button class="icon-btn" id="installBtn" data-pwa-install title="Install Admin app" aria-label="Install Admin app" hidden><svg class="ic"><use href="#i-down"/></svg></button>
           <button class="icon-btn" id="lockBtn2" title="Lock console" aria-label="Lock console"><svg class="ic"><use href="#i-lock"/></svg></button>
         </div>
       </header>
@@ -249,6 +251,6 @@
   <script src="box.js?v=20261211a"></script>
   <script src="counter.js?v=20261215a"></script>
   <script src="app.js?v=20261216b"></script>
-  <script src="pwa.js?v=20261216b"></script>
+  <script src="pwa.js?v=20261216c"></script>
 </body>
 </html>
