@@ -65,7 +65,7 @@
     openModal(`<div class="theme-modal"><h3>Application theme</h3>
       <p class="muted" style="margin:.25rem 0 0">Applies live to both the Storefront and Admin Console.</p>
       <div class="theme-grid" id="themeModalGrid" role="radiogroup" aria-label="Application theme">${themeCardsHtml(draft.theme)}</div>
-      <div class="modal-actions"><button class="btn primary sm" data-close>Done</button></div></div>`);
+      <div class="theme-modal-foot"><button type="button" class="btn primary sm" data-modal-close>Done</button></div></div>`);
     $('#themeModalGrid').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-pick-theme]');
       if (btn) selectTheme(btn.dataset.pickTheme, btn);
