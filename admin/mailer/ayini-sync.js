@@ -52,15 +52,18 @@ async function run({ store, days, now = Date.now(), post, log = console.log }) {
   for (let i = days - 1; i >= 0; i--) list.push(lib.istDate(Date.parse(`${today}T12:00:00Z`) - i * 86400000));
   const first = lib.dayBounds(list[0]).start;
   const seen = new Set();
-  for (const x of await store.ordersBetween(first - 120 * 86400000, first)) if (x.data.p) seen.add(String(x.data.p).replace(/[^\d+]/g, '').slice(0, 15));
+  const prevRaw = store.phonesBetween ? await store.phonesBetween(first - 120 * 86400000, first) : await store.ordersBetween(first - 120 * 86400000, first);
+  for (const x of prevRaw) if (x.data.p) seen.add(String(x.data.p).replace(/[^\d+]/g, '').slice(0, 15));
   const rows = [];
   for (const day of list) {
     const { start, end } = lib.dayBounds(day);
+    const raw = await store.ordersBetween(start, end);
+    const orders = raw.map((x) => lib.toOrder(LH, x.id, x.data, x.ts)).filter(Boolean);
+    const stMap = store.statusesFor ? await store.statusesFor(orders.map((o) => o.id)) : null;
     const entries = [];
-    for (const x of await store.ordersBetween(start, end)) {
-      const o = lib.toOrder(LH, x.id, x.data, x.ts);
-      if (!o) continue;
-      entries.push({ o, s: ((await store.status(x.id)) || {}).s || 'pending' });
+    for (const o of orders) {
+      const st = stMap ? stMap.get(o.id) : await store.status(o.id);
+      entries.push({ o, s: (st && st.s) || 'pending' });
     }
     rows.push(buildDay(LH, day, entries, seen));
   }

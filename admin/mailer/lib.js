@@ -32,13 +32,12 @@ async function sweep({ store, send, LH, now = Date.now(), maxSends = 60, log = c
   const cfg = (await store.config()) || {};
   if (store.menu) LH.applyMenu(await store.menu());
   const recent = await store.recentOrders(now - WINDOW_MS);
+  const emOrders = recent.filter((raw) => raw.data.em).map((raw) => toOrder(LH, raw.id, raw.data, raw.ts)).filter((o) => o && o.em);
+  const stMap = store.statusesFor ? await store.statusesFor(emOrders.map((o) => o.id)) : null;
   const stats = { checked: 0, sent: 0, failed: 0, skipped: 0 };
-  for (const raw of recent) {
-    if (!raw.data.em) continue;
-    const o = toOrder(LH, raw.id, raw.data, raw.ts);
-    if (!o || !o.em) continue;
+  for (const o of emOrders) {
     stats.checked++;
-    const st = (await store.status(o.id)) || {};
+    const st = (stMap ? stMap.get(o.id) : await store.status(o.id)) || {};
     const s = LH.STATUS[st.s] ? st.s : 'pending';
     const mail = (await store.mail(o.id)) || {};
     (stats.orders = stats.orders || []).push(`${o.id}:${s}:p${mail.p ? 1 : 0}c${mail.c ? 1 : 0}r${mail.r ? 1 : 0}x${mail.x ? 1 : 0}f${mail.f || 0}`);
@@ -181,11 +180,11 @@ async function dailyReport({ store, send, LH, to, day, log = console.log }) {
   if (store.menu) LH.applyMenu(await store.menu());
   const load = async (a, b) => {
     const raw = await store.ordersBetween(a, b);
+    const orders = raw.map((x) => toOrder(LH, x.id, x.data, x.ts)).filter(Boolean);
+    const stMap = store.statusesFor ? await store.statusesFor(orders.map((o) => o.id)) : null;
     const rows = [];
-    for (const x of raw) {
-      const o = toOrder(LH, x.id, x.data, x.ts);
-      if (!o) continue;
-      const st = (await store.status(o.id)) || {};
+    for (const o of orders) {
+      const st = (stMap ? stMap.get(o.id) : await store.status(o.id)) || {};
       rows.push({ o, s: LH.STATUS[st.s] ? st.s : 'pending', v: !!st.v, r: st.r || '' });
     }
     return rows;

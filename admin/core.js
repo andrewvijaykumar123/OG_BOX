@@ -1605,7 +1605,7 @@
             if (o) emit('order', o);
           }));
         }, (e) => retry('orders', e)));
-        offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'status'), FB.where('u', '>', now() - 3 * 86400000)), MD, (snap) => {
+        offs.push(FB.onSnapshot(FB.query(FB.collection(db, 'status'), FB.where('u', '>', now() - 3 * 86400000), FB.orderBy('u', 'desc'), FB.limit(300)), MD, (snap) => {
           synced('status', snap);
           snap.docChanges().forEach((ch) => { if (ch.type !== 'removed') emitStatus(ch.doc.id, ch.doc.data()); });
           queueHistory('orders', 'statuses', () => backfillWhere('status', 'u', '<=', now() - 3 * 86400000, (doc) => emitStatus(doc.id, doc.data())));

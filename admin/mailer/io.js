@@ -26,7 +26,20 @@ function connect() {
     menu: async () => { const s = await db.doc('config/menu').get(); return s.exists ? s.data() : null; },
     recentOrders: async (sinceMs) => mapOrders(await db.collection('orders').where('at', '>=', admin.firestore.Timestamp.fromMillis(sinceMs)).limit(1000).get()),
     ordersBetween: async (a, b) => mapOrders(await db.collection('orders').where('at', '>=', admin.firestore.Timestamp.fromMillis(a)).where('at', '<', admin.firestore.Timestamp.fromMillis(b)).limit(2000).get()),
+    phonesBetween: async (a, b) => {
+      const snap = await db.collection('orders').where('at', '>=', admin.firestore.Timestamp.fromMillis(a)).where('at', '<', admin.firestore.Timestamp.fromMillis(b)).select('p').limit(2000).get();
+      return snap.docs.map((d) => ({ id: d.id, data: d.data() }));
+    },
     status: async (id) => { const s = await db.doc(`status/${id}`).get(); return s.exists ? s.data() : null; },
+    statusesFor: async (ids) => {
+      const out = new Map();
+      const uniq = [...new Set((ids || []).filter(Boolean))];
+      for (let i = 0; i < uniq.length; i += 100) {
+        const snaps = await db.getAll(...uniq.slice(i, i + 100).map((id) => db.doc(`status/${id}`)));
+        snaps.forEach((s) => { if (s.exists) out.set(s.id, s.data()); });
+      }
+      return out;
+    },
     mail: async (id) => { const s = await db.doc(`mail/${id}`).get(); return s.exists ? s.data() : null; },
     claimed: async (id, key, now) => { const s = await db.doc(`mailq/${id}_${key}`).get(); const at = s.exists && s.data().at; return !!(at && at.toMillis && now - at.toMillis() < 180000); },
     setMail: (id, patch) => db.doc(`mail/${id}`).set(patch, { merge: true }),
