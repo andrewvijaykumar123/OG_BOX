@@ -33,6 +33,7 @@
     t.finished.then(() => document.documentElement.classList.remove('vt-theme'), () => document.documentElement.classList.remove('vt-theme'));
   };
   applyAppTheme(LH.getCfg().theme);
+  LH.on('cfg', (cfg) => applyAppTheme(cfg && cfg.theme));
 
   const themeCardsHtml = (cur) => LH.THEMES.map((t) => {
     const on = t.id === cur;

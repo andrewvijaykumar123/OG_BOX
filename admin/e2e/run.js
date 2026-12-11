@@ -137,9 +137,7 @@ async function until(fn, ms = 8000, step = 60) {
     const bad = await p.locator('.card:not([hidden]) .dd:not(.v)').count();
     check('veg filter shows only veg items', bad === 0);
     await p.click('.diet [data-diet="all"]');
-    const theme0 = await p.getAttribute('html', 'data-theme');
-    await p.click('#themeBtn');
-    check('theme toggles', !!(await until(async () => (await p.getAttribute('html', 'data-theme')) !== theme0, 3000)));
+    check('storefront has no theme switcher', (await p.locator('#themeBtn').count()) === 0);
     check('closed drawers are not focusable (inert)', await p.evaluate(() => document.querySelector('#cartDrawer').inert && document.querySelector('#ordersDrawer').inert));
     await p.click(`.card[data-id="${I(0)}"] [data-act="inc"]`);
     await p.click(`.card[data-id="${I(0)}"] [data-act="inc"]`);
@@ -1155,6 +1153,7 @@ async function until(fn, ms = 8000, step = 60) {
     }, 'OG-FORGE2345');
     check('a customer cannot forge a counter order', forged !== 'allowed' && !db.docs.has('orders/OG-FORGE2345'), forged);
     await ad.ctx.close().catch(() => {}); world.pages.splice(world.pages.indexOf(ad), 1);
+    await s.ctx.close().catch(() => {}); world.pages.splice(world.pages.indexOf(s), 1);
   });
 
   /* ---------------- Clear all storefront data ---------------- */

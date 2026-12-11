@@ -12,7 +12,7 @@ for (const m of MIGRATIONS) {
   const sql = `-- ${m.id}\n-- Generated from src/migrations/index.js by scripts/export-migrations.js. Do not edit.\n\n${m.statements.map((s) => `${s.trim()};`).join('\n\n')}\n`;
   const file = join(dir, `${m.id}.sql`);
   if (check) {
-    if (!existsSync(file) || readFileSync(file, 'utf8') !== sql) {
+    if (!existsSync(file) || readFileSync(file, 'utf8').replace(/\r\n/g, '\n') !== sql) {
       console.error(`migrations/${m.id}.sql is out of date; run npm run migrations:export`);
       bad++;
     }

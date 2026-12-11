@@ -1868,7 +1868,14 @@
   // Card tilt and the spotlight are owned by motion.js (one pointer writer).
 
 
-  window.addEventListener('scroll', () => $('#topbar').classList.toggle('scrolled', scrollY > 10), { passive: true });
+  const topbarEl = $('#topbar');
+  let wasScrolled = false;
+  window.addEventListener('scroll', () => {
+    const sc = scrollY > 10;
+    if (sc === wasScrolled) return;
+    wasScrolled = sc;
+    topbarEl.classList.toggle('scrolled', sc);
+  }, { passive: true });
 
   function syncStickyOffsets() {
     const bar = $('#topbar');

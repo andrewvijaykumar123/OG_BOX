@@ -90,12 +90,29 @@ for (const app of ['storefront', 'admin']) {
         tokens: (() => {
           const root = document.documentElement;
           const was = root.dataset.theme;
+          const wasSkin = root.dataset.skin;
+          delete root.dataset.skin;
           const read = () => ['--accent', '--accent2', '--og-flow', '--r-md', '--fs-display']
             .map((v) => getComputedStyle(root).getPropertyValue(v).trim()).join('|');
           root.dataset.theme = 'dark'; const dark = read();
           root.dataset.theme = 'light'; const light = read();
           root.dataset.theme = was || 'dark';
+          if (wasSkin) root.dataset.skin = wasSkin;
           return dark + '::' + light;
+        })(),
+        defaultPalette: (() => {
+          const root = document.documentElement;
+          const wasSkin = root.dataset.skin;
+          delete root.dataset.skin;
+          const cs = getComputedStyle(root);
+          const out = {
+            flow: cs.getPropertyValue('--og-flow').trim(),
+            accent2: cs.getPropertyValue('--accent2').trim(),
+            accent: cs.getPropertyValue('--accent').trim(),
+            skin: wasSkin || 'ember'
+          };
+          if (wasSkin) root.dataset.skin = wasSkin;
+          return out;
         })()
       };
       host.remove();
@@ -113,13 +130,14 @@ for (const app of ['storefront', 'admin']) {
   ok(`${app}: LHM v2 loaded once`, state.v === 2, String(state.v));
   ok(`${app}: exactly one progress bar`, state.bars === 1, String(state.bars));
   ok(`${app}: motion preference applied`, state.motion === 'on' && state.js, `${state.motion}/${state.js}`);
-  ok(`${app}: flow token is the brand flow`, /ff7a1a|ef6a12/i.test(state.flow) && /2fd465|12a83f/i.test(state.flow), state.flow);
-  ok(`${app}: secondary accent is leaf green`, /2fd465|12a83f/i.test(state.accent2), state.accent2);
+  const pal = state.probe.defaultPalette;
+  ok(`${app}: flow token is the brand flow`, /ff7a1a|ef6a12/i.test(pal.flow) && /2fd465|12a83f/i.test(pal.flow), pal.flow);
+  ok(`${app}: secondary accent is leaf green`, /2fd465|12a83f/i.test(pal.accent2), pal.accent2);
   ok(`${app}: token scales present (radius + elevation)`, !!state.rmd && !!state.elev, `${state.rmd} / ${state.elev.slice(0, 18)}`);
   ok(`${app}: shared icon sprite complete`, state.icons === 6, `${state.icons}/6`);
-  accents[app] = state.accent;
+  accents[app] = pal.accent;
   probes[app] = state.probe;
-  ok(`${app}: accent is the brand orange`, /ff6a3d|e0502a/i.test(state.accent), state.accent);
+  ok(`${app}: accent is the brand orange`, /ff6a3d|e0502a/i.test(pal.accent), pal.accent);
   if (app === 'storefront') {
     ok('storefront: ribbon chips with visible art', state.mq > 0 && state.mqIco !== 'none', `${state.mq} chips, icon ${state.mqIco}`);
     ok('storefront: aurora blobs animate', !!state.aur && state.aur !== 'none', state.aur);

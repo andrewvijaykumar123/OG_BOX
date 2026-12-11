@@ -320,16 +320,54 @@ async function createWorld({ shopDir, adminDir, port = 8130, headed = false } = 
     return route.fulfill({ status: ok ? 200 : 400, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify(ok ? { localId: 'owner', idToken: OWNER_TOKEN } : { error: { message: 'INVALID_LOGIN_CREDENTIALS' } }) });
   }
 
-  /* Firestore REST for reportcfg/recipients only (the owner-token path). Rules are enforced by Db.allowed. */
+  /* Firestore REST for owner-token paths (reportcfg/recipients, config/store clr/wipe, collection listing and :commit). Rules are enforced by Db.allowed. */
   async function firestoreRoute(route) {
     const req = route.request();
-    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, PATCH, OPTIONS' };
+    const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Access-Control-Allow-Methods': 'GET, PATCH, POST, OPTIONS' };
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    const m = /\/documents\/(reportcfg\/[A-Za-z0-9_-]+)$/.exec(new URL(req.url()).pathname);
-    if (!m) return route.fulfill({ status: 404, headers: cors, body: '{}' });
+    const pathname = new URL(req.url()).pathname;
     const auth = req.headers().authorization || '';
     const uid = auth === `Bearer ${OWNER_TOKEN}` ? 'owner' : auth === `Bearer fake-token-${ADMIN_UID}` ? ADMIN_UID : null;
     const deny = () => route.fulfill({ status: 403, contentType: 'application/json', headers: cors, body: JSON.stringify({ error: { status: 'PERMISSION_DENIED' } }) });
+
+    if (req.method() === 'POST' && /\/documents:commit$/.test(pathname)) {
+      if (uid !== 'owner') return deny();
+      const writes = (req.postDataJSON() || {}).writes || [];
+      writes.forEach((w) => {
+        if (w.delete) {
+          const p = String(w.delete).split('/documents/')[1];
+          if (p) db.docs.delete(p);
+        }
+      });
+      db.flush();
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '{}' });
+    }
+
+    const colMatch = /\/documents\/([A-Za-z0-9_-]+)$/.exec(pathname);
+    if (req.method() === 'GET' && colMatch) {
+      if (uid !== 'owner') return deny();
+      const prefix = `${colMatch[1]}/`;
+      const documents = [...db.docs.keys()]
+        .filter((p) => p.startsWith(prefix) && p.split('/').length === 2)
+        .map((p) => ({ name: `projects/p/databases/(default)/documents/${p}` }));
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ documents }) });
+    }
+
+    const storeMatch = /\/documents\/(config\/store)$/.exec(pathname);
+    if (req.method() === 'PATCH' && storeMatch) {
+      if (uid !== 'owner') return deny();
+      const f = (req.postDataJSON() || {}).fields || {};
+      const cur = db.docs.get('config/store') || {};
+      const next = { ...cur };
+      if (f.clr && 'integerValue' in f.clr) next.clr = Number(f.clr.integerValue);
+      if (f.wipe && 'integerValue' in f.wipe) next.wipe = Number(f.wipe.integerValue);
+      db.docs.set('config/store', next);
+      db.flush();
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '{}' });
+    }
+
+    const m = /\/documents\/(reportcfg\/[A-Za-z0-9_-]+)$/.exec(pathname);
+    if (!m) return route.fulfill({ status: 404, headers: cors, body: '{}' });
     world.restCalls.push({ method: req.method(), path: m[1], uid });
     if (req.method() === 'GET') {
       if (!db.allowed('get', m[1], uid, {})) return deny();
