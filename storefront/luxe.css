@@ -434,7 +434,8 @@ p,.lead,.desc{text-wrap:pretty}
    cannot move <main> (this was the last measurable layout shift). */
 @keyframes ogNotice{from{opacity:0;transform:translate(-50%,-10px)}to{opacity:1;transform:translate(-50%,0)}}
 @keyframes ogNoticeUp{from{opacity:0;transform:translate(-50%,12px)}to{opacity:1;transform:translate(-50%,0)}}
-.banner{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 4.6rem);transform:translateX(-50%);z-index:48;width:max-content;max-width:min(92vw,44rem);border-radius:10px;box-shadow:var(--shadow);animation:ogNotice .4s var(--ease) both}
+.banner{position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 4.6rem);transform:translate(-50%,0);z-index:48;width:max-content;max-width:min(92vw,44rem);border-radius:10px;box-shadow:var(--shadow);animation:ogNotice .4s var(--ease) backwards;transition:opacity .22s var(--ease),transform .22s var(--ease),visibility .22s}
+.topbar.scrolled~.banner{opacity:0;transform:translate(-50%,-10px);pointer-events:none;visibility:hidden;animation:none}
 .push-bar{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 1rem);transform:translateX(-50%);z-index:45;max-width:min(92vw,36rem);margin:0;border-radius:10px;background:var(--glass);box-shadow:var(--shadow);backdrop-filter:blur(12px);animation:ogNoticeUp .45s var(--ease) both}
 .push-bar[hidden],.banner[hidden]{display:none!important}
 [data-theme=light] .push-bar{background:var(--card)}
