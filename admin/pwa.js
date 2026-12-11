@@ -1,5 +1,22 @@
 ﻿if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {}); });
+  const sw = navigator.serviceWorker;
+  const hadCtrl = !!sw.controller;
+  let reloading = false, lastChk = 0;
+  sw.addEventListener('controllerchange', () => {
+    if (!hadCtrl || reloading) return;
+    reloading = true;
+    location.reload();
+  });
+  window.addEventListener('load', () => {
+    sw.register('sw.js', { scope: './', updateViaCache: 'none' }).then((reg) => {
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible' && Date.now() - lastChk > 60000) {
+          lastChk = Date.now();
+          reg.update().catch(() => {});
+        }
+      });
+    }).catch(() => {});
+  });
 }
 
 // Install suggestion: shown only when the app is not already installed on this device.
