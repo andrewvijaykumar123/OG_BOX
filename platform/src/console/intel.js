@@ -10,7 +10,7 @@ const jparse = (s) => {
 
 /** Build Kasavana-Smith Menu Engineering + Food Cost intel for a brand (works from native orders or metrics_daily). */
 export async function menuIntel(p, insights, tenantId, q) {
-  const b = await insights.brand(tenantId, q);
+  const b = await insights.brand(tenantId, q, { allItems: true });
   const rows = await p.db.all(
     "SELECT id, data FROM entities WHERE tenant_id = ? AND kind = 'menu_item' AND deleted_at IS NULL",
     [tenantId],
@@ -79,7 +79,7 @@ export async function financeSummary(p, insights, tenantId, q) {
     channels,
     methods: b.method,
     gstSummary: {
-      taxable: Math.max(0, k.net - k.tax),
+      taxable: k.net,
       tax: k.tax,
       cgst: Math.round(k.tax / 2),
       sgst: k.tax - Math.round(k.tax / 2),
@@ -118,8 +118,8 @@ export async function tallyExport(p, insights, tenantId, q) {
 /** Customer 360 / RFM cohorts & active coupon summary. */
 export async function growthSummary(p, insights, tenantId, q) {
   const b = await insights.brand(tenantId, q);
-  const custRows = await p.db.all(
-    "SELECT id, data FROM entities WHERE tenant_id = ? AND kind = 'customer' AND deleted_at IS NULL LIMIT 100",
+  const custCountRow = await p.db.first(
+    "SELECT COUNT(*) AS n FROM entities WHERE tenant_id = ? AND kind = 'customer' AND deleted_at IS NULL",
     [tenantId],
   );
   const couponRows = await p.db.all(
@@ -131,14 +131,14 @@ export async function growthSummary(p, insights, tenantId, q) {
     range: b.range,
     kpis: b.kpis,
     series: b.series.map((s) => ({ d: s.d, net: s.net, orders: s.orders })),
-    customersTracked: custRows.length,
+    customersTracked: Number(custCountRow?.n ?? 0),
     coupons: couponRows.map((r) => ({ id: r.id, ...jparse(r.data) })),
   };
 }
 
 /** Events & Catering bookings summary. */
 export async function eventsSummary(p, insights, tenantId) {
-  const brandRow = await p.db.first('SELECT id, name FROM tenants WHERE id = ?', [tenantId]);
+  const brandRow = await p.tenants.require(tenantId);
   const rows = await p.db.all(
     "SELECT id, outlet_id, data, updated_at FROM entities WHERE tenant_id = ? AND kind = 'event_booking' AND deleted_at IS NULL ORDER BY updated_at DESC LIMIT 100",
     [tenantId],

@@ -1,6 +1,6 @@
 import { notFound, validation } from '../kernel/errors.js';
 import { parse, s, sanitizeText } from '../kernel/validate.js';
-import { newId, toIso } from '../kernel/util.js';
+import { istDate, newId, toIso } from '../kernel/util.js';
 
 const annSchema = s.obj({
   tenantId: s.str({ min: 1, max: 40, re: /^(\*|[A-Za-z0-9_-]+)$/ }),
@@ -213,7 +213,7 @@ export class Playbooks {
   }
 
   async #matches(trigger, tenantId, ctx) {
-    const day = toIso(this.p.now() - 2 * 86_400_000).slice(0, 10);
+    const day = istDate(this.p.now() - 2 * 86_400_000);
     if (trigger.type === 'alert') {
       const row = await this.p.db.first(
         `SELECT message FROM alerts WHERE tenant_id = ? AND status = 'open' AND day >= ? AND kind LIKE ? ${trigger.severity ? 'AND severity = ?' : ''} LIMIT 1`,
@@ -246,7 +246,7 @@ export class Playbooks {
     if (!pbs.length) return 0;
     let portfolio;
     const ctx = { portfolio: async () => (portfolio ??= await this.p.insights.portfolio({ days: '28' })) };
-    const day = toIso(this.p.now()).slice(0, 10);
+    const day = istDate(this.p.now());
     const tenants = await this.p.db.all(
       `SELECT id FROM tenants WHERE status IN ('active', 'trial', 'past_due') AND demo = 0`,
     );

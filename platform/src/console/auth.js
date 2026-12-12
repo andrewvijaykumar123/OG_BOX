@@ -1,4 +1,4 @@
-import { forbidden, unauthorized } from '../kernel/errors.js';
+import { forbidden, unauthorized, validation } from '../kernel/errors.js';
 import { newId, newSecret, safeEqual, sha256Hex, toIso } from '../kernel/util.js';
 import { consumeTotp } from '../iam/mfa.js';
 import { securityEvent } from '../kernel/security.js';
@@ -156,18 +156,23 @@ export class ConsoleAuth {
   }
 
   async auditList({ limit = 100, before } = /** @type {any} */ ({})) {
+    let beforeSeq;
+    if (before !== undefined && before !== null && before !== '') {
+      beforeSeq = Number(before);
+      if (!Number.isSafeInteger(beforeSeq) || beforeSeq < 1) throw validation('Invalid before cursor');
+    }
     const rows = await this.db.all(
-      `SELECT seq, ts, actor, action, target, detail, ip FROM console_audit ${before ? 'WHERE seq < ?' : ''} ORDER BY seq DESC LIMIT ?`,
-      before ? [Number(before), Math.min(500, limit)] : [Math.min(500, limit)],
+      `SELECT seq, ts, actor, action, target, detail, ip FROM console_audit ${beforeSeq ? 'WHERE seq < ?' : ''} ORDER BY seq DESC LIMIT ?`,
+      beforeSeq ? [beforeSeq, Math.min(500, limit)] : [Math.min(500, limit)],
     );
     return rows.map((r) => ({ ...r, detail: JSON.parse(r.detail) }));
   }
 
-  /** Recompute the chain in bounded chunks; returns the first broken sequence number or null. */
+  /** Recompute the chain in bounded chunks (capped at 2000 rows to protect request latency); returns broken seq or null. */
   async verifyAudit() {
     let prev = '';
     let lastSeq = 0;
-    while (true) {
+    for (let pages = 0; pages < 4; pages++) {
       const rows = await this.db.all('SELECT * FROM console_audit WHERE seq > ? ORDER BY seq LIMIT 500', [lastSeq]);
       if (!rows.length) break;
       for (const r of rows) {

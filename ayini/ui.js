@@ -92,19 +92,37 @@ export function toast(msg, kind = '') {
   if (!box) document.body.append((box = Object.assign(document.createElement('div'), { className: 'toasts', role: 'status' })));
   const t = Object.assign(document.createElement('div'), { className: `toast ${kind}`, textContent: msg });
   box.append(t);
-  setTimeout(() => t.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(10px)' }], { duration: 300 }).finished.then(() => t.remove()), 4200);
+  setTimeout(() => t.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(10px)' }], { duration: 300 }).finished.then(() => t.remove()).catch(() => t.remove()), 4200);
+}
+
+const activeOverlays = [];
+export function closeAllOverlays() {
+  while (activeOverlays.length) activeOverlays[activeOverlays.length - 1]();
 }
 
 export function modal(content, { wide = false } = {}) {
   const scrim = Object.assign(document.createElement('div'), { className: 'scrim' });
-  scrim.innerHTML = `<div class="modal" role="dialog" aria-modal="true" ${wide ? 'style="width:min(820px,100%)"' : ''}>${str(content)}</div>`;
+  scrim.innerHTML = `<div class="modal" role="dialog" aria-modal="true" tabindex="-1" ${wide ? 'style="width:min(820px,100%)"' : ''}>${str(content)}</div>`;
+  const dlg = $('.modal', scrim);
+  const h = $('h2, h3', dlg);
+  if (h) {
+    if (!h.id) h.id = `dlg-${Math.random().toString(36).slice(2, 8)}`;
+    dlg.setAttribute('aria-labelledby', h.id);
+  }
   const prev = document.activeElement;
+  let closed = false;
   const close = () => {
+    if (closed) return;
+    closed = true;
+    const idx = activeOverlays.indexOf(close);
+    if (idx !== -1) activeOverlays.splice(idx, 1);
     scrim.remove();
     removeEventListener('keydown', onKey);
     prev?.focus?.();
   };
+  activeOverlays.push(close);
   const onKey = (e) => {
+    if (activeOverlays[activeOverlays.length - 1] !== close) return;
     if (e.key === 'Escape') return close();
     if (e.key !== 'Tab') return;
     const focusables = $$('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])', scrim);
@@ -116,8 +134,8 @@ export function modal(content, { wide = false } = {}) {
   addEventListener('keydown', onKey);
   scrim.addEventListener('pointerdown', (e) => e.target === scrim && close());
   document.body.append(scrim);
-  $('input,select,button', scrim)?.focus();
-  return { el: $('.modal', scrim), close };
+  ($('input:not([type="hidden"]),select,textarea', scrim) || dlg)?.focus();
+  return { el: dlg, close };
 }
 
 /** Step-up confirmation (password, plus TOTP when the account has MFA). Resolves with the confirm object or null. */
@@ -198,16 +216,19 @@ export function seg(el, options, value, onPick) {
   requestAnimationFrame(place);
   document.fonts?.ready?.then(place).catch(() => {});
   if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(place); ro.observe(el); }
-  el.onclick = (e) => {
-    const b = e.target.closest('button');
-    if (!b) return;
+  const set = (v) => {
     $$('button', el).forEach((x) => {
-      const on = x === b;
+      const on = x.dataset.v === v;
       x.classList.toggle('on', on);
       x.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
     place();
-    onPick(b.dataset.v);
+  };
+  el.onclick = (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (onPick(b.dataset.v, () => set(b.dataset.v)) === false) return;
+    set(b.dataset.v);
   };
   return () => ro?.disconnect();
 }

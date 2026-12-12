@@ -575,7 +575,7 @@ const worker = {
         if (syncBody.action === 'store' && syncBody.patch && typeof syncBody.patch === 'object') {
           await fs.patch('config/store', syncBody.patch);
         } else if (syncBody.action === 'menu' && syncBody.patch && typeof syncBody.patch === 'object') {
-          await fs.patch('config/menu', syncBody.patch);
+          await fs.patch('config/menu', syncBody.patch, true);
         } else if (syncBody.action === 'announcements' && syncBody.data && typeof syncBody.data === 'object') {
           await fs.patch('config/announcements', syncBody.data);
         } else {
@@ -607,7 +607,7 @@ const worker = {
         const who = { claims, admin };
         const [status, out] = path === '/coupon/release' ? await releaseCoupon(body, who, env, deps) : await handleCoupon(path, body, who, env, deps);
         if (path === '/order' && status === 200 && out && out.id) {
-          pushToPlatform(env, ctx, { type: 'order_placed', id: out.id, total: out.total, disc: out.disc || 0, svc: body.svc || 'dine', pay: body.pay || 'counter', items: body.items || [], ts: Date.now() });
+          pushToPlatform(env, ctx, { type: 'order_placed', id: out.id, total: out.total, disc: out.disc || 0, svc: body.svc || 'dine', pay: body.pay || 'counter', items: body.it || body.items || [], ts: Date.now() });
         }
         return new Response(JSON.stringify(out), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
       } catch (e) {
@@ -623,8 +623,8 @@ const worker = {
       try {
         const [status, text] = await handlePush(path, body, { token, claims, admin, ua: req.headers.get('User-Agent') || '' }, env);
         if (status < 300) {
-          if (path === '/push/status' && body.id && body.s) pushToPlatform(env, ctx, { type: body.k === 'event' ? 'event_status' : 'order_status', id: body.id, status: body.s, ts: Date.now() });
-          else if (path === '/push/notify' && body.id) pushToPlatform(env, ctx, { type: body.k === 'cancel' ? 'order_status' : (body.k === 'event' ? 'event_booking' : 'order_placed'), id: body.id, status: body.k === 'cancel' ? 'rejected' : 'pending', ts: Date.now() });
+          if (path === '/push/status' && body.id && body.s) pushToPlatform(env, ctx, { type: body.k === 'event' ? 'event_status' : 'order_status', id: body.id, status: body.s, total: body.total, ts: Date.now() });
+          else if (path === '/push/notify' && body.id) pushToPlatform(env, ctx, { type: body.k === 'cancel' ? 'order_status' : (body.k === 'event' ? 'event_booking' : 'order_placed'), id: body.id, status: body.k === 'cancel' ? 'rejected' : 'pending', total: body.total, disc: body.disc, svc: body.svc, pay: body.pay, items: body.it || body.items, ts: body.ts || Date.now() });
         }
         return reply(status, text);
       } catch (e) { return reply(502, 'Push failed'); }

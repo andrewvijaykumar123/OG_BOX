@@ -16,7 +16,7 @@ const field = (label, input) => `<div class="field"><label>${esc(label)}</label>
 const mode = (key, v) => `<select class="in" data-mode="${key}" aria-label="${key} mode">${[['off', 'Off'], ['observe', 'Observe only'], ['enforce', 'Enforce']].map(([m, l]) => `<option value="${m}" ${(v?.mode ?? 'off') === m ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
 
 /** Small modal form. Resolves with the entered values, or null when cancelled. */
-function ask(title, intro, fields, action = 'Continue') {
+function ask(title, intro, fields, action = 'Continue', validate) {
   return new Promise((resolve) => {
     const input = (f) =>
       f.type === 'textarea'
@@ -25,8 +25,8 @@ function ask(title, intro, fields, action = 'Continue') {
           ? `<select class="in" name="${f.name}" aria-label="${esc(f.label)}">${f.options.map(([v, l]) => `<option value="${esc(v)}" ${v === f.value ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`
           : f.type === 'checkbox'
             ? `<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="${f.name}" ${f.value ? 'checked' : ''}> ${esc(f.label)}</label>`
-            : `<input class="in" name="${f.name}" type="${f.type ?? 'text'}" aria-label="${esc(f.label)}" ${f.required ? 'required' : ''} ${f.min !== undefined ? `min="${f.min}"` : ''} value="${esc(f.value ?? '')}" placeholder="${esc(f.placeholder ?? '')}" autocomplete="off">`;
-    const m = modal(html`<h2>${title}</h2><p class="mute">${intro}</p><form style="margin-top:14px" autocomplete="off">${raw(fields.map((f) => (f.type === 'checkbox' ? `<div class="field">${input(f)}</div>` : field(f.label, input(f)))).join(''))}<div class="acts"><button type="button" class="btn" data-x>Cancel</button><button class="btn pri">${action}</button></div></form>`);
+            : `<input class="in" name="${f.name}" type="${f.type ?? 'text'}" aria-label="${esc(f.label)}" ${f.required ? 'required' : ''} ${f.min !== undefined ? `min="${f.min}"` : ''} ${f.step !== undefined ? `step="${f.step}"` : ''} value="${esc(f.value ?? '')}" placeholder="${esc(f.placeholder ?? '')}" autocomplete="off">`;
+    const m = modal(html`<h2>${title}</h2><p class="mute">${intro}</p><form style="margin-top:14px" autocomplete="off">${raw(fields.map((f) => (f.type === 'checkbox' ? `<div class="field">${input(f)}</div>` : field(f.label, input(f)))).join(''))}<p class="err" data-ask-err role="alert"></p><div class="acts"><button type="button" class="btn" data-x>Cancel</button><button class="btn pri">${action}</button></div></form>`);
     let done = false;
     const fin = (v) => { if (!done) { done = true; m.close(); resolve(v); } };
     $('[data-x]', m.el).onclick = () => fin(null);
@@ -36,6 +36,11 @@ function ask(title, intro, fields, action = 'Continue') {
       for (const f of fields) {
         const el = $(`[name="${f.name}"]`, m.el);
         out[f.name] = f.type === 'checkbox' ? el.checked : f.type === 'number' ? Number(el.value) : f.type === 'password' ? el.value : el.value.trim();
+      }
+      const err = validate?.(out);
+      if (err) {
+        $('[data-ask-err]', m.el).textContent = err;
+        return;
       }
       fin(out);
     };
@@ -77,9 +82,12 @@ views.control = async ({ root, params, query, setTitle, rerender }) => {
   const patch = (section, value, label, reason) =>
     secured({ title: label, body: 'Applies to this brand within seconds and is recorded in the audit log and policy history.', action: 'Save' }, (confirm) =>
       api(`/brands/${encodeURIComponent(id)}/controls`, { method: 'POST', body: { patch: { [section]: value }, reason, confirm } })).then((r) => r && !r.pending && rerender());
+  let tabSeq = 0;
   const paint = () => {
+    const seq = ++tabSeq;
+    body.innerHTML = '<div class="skel" style="height:220px"></div>';
     const tabFn = { life: lifecycle, ent: entitlements, pol: guardrails, cfg: config, sec: security, br: branches, menu, sup: supportTab }[tab];
-    Promise.resolve(tabFn(body, { id, t, c, me, patch, rerender })).then(() => wireFx(body)).catch((e) => toast(e.message, 'bad'));
+    Promise.resolve(tabFn(body, { id, t, c, me, patch, rerender })).then(() => { if (seq === tabSeq) wireFx(body); }).catch((e) => { if (seq === tabSeq) toast(e.message, 'bad'); });
   };
   seg($('[data-tabs]', root), tabs, tab, (v) => { tab = v; history.replaceState(null, '', `#/brands/${id}/control?tab=${v}`); paint(); });
   paint();
@@ -192,14 +200,15 @@ async function config(box, { id, c, patch }) {
       for (const o of m.outlets) {
         const channels = ticked(box, `bc-${o.id}`);
         const flags = Object.fromEntries(
-          $(`[data-bf="${o.id}"]`, box).value
+          $(`[data-bf="${CSS.escape(o.id)}"]`, box).value
             .split(',')
             .map((x) => x.trim())
             .filter(Boolean)
             .map((entry) => {
               const [k, rawV] = entry.split('=').map((s) => s.trim());
               return [k, rawV === undefined ? true : !/^(off|false|0)$/i.test(rawV)];
-            }),
+            })
+            .filter(([k]) => k),
         );
         if (channels.length || Object.keys(flags).length) branches[o.id] = { flags, kill: { channels } };
       }
@@ -242,14 +251,21 @@ async function menu(box, { id, rerender }) {
       api(`/brands/${encodeURIComponent(id)}/menu/publish`, { method: 'POST', body: { publication: { changes, canary: ticked(box, 'can'), note: $('[data-note]', box).value }, confirm } }));
     if (r) rerender();
   };
-  $('[data-pub]', box).onclick = () => publish($$('[data-np]', box).filter((x) => x.value !== '').map((x) => ({ itemId: x.dataset.np, price: Math.round(Number(x.value) * 100) })));
+  $('[data-pub]', box).onclick = () => {
+    const els = $$('[data-np]', box).filter((x) => x.value !== '');
+    for (const x of els) {
+      const n = Number(x.value);
+      if (!Number.isFinite(n) || n < 0) return toast('Prices must be 0 or greater', 'bad');
+    }
+    publish(els.map((x) => ({ itemId: x.dataset.np, price: Math.round(Number(x.value) * 100) })));
+  };
   $('[data-new]', box).onclick = async () => {
-    const f = await ask('New menu item', 'Added at the price below. In a canary, other branches get it after promotion.', [{ name: 'name', label: 'Name', required: true }, { name: 'price', label: 'Price (₹)', type: 'number', min: 0, required: true }, { name: 'station', label: 'Kitchen station', value: 'kitchen', required: true }, { name: 'rateBps', label: 'GST slab', type: 'select', value: '500', options: [['0', '0% (Exempt)'], ['500', '5% GST'], ['1200', '12% GST'], ['1800', '18% GST']] }]);
+    const f = await ask('New menu item', 'Added at the price below. In a canary, other branches get it after promotion.', [{ name: 'name', label: 'Name', required: true }, { name: 'price', label: 'Price (₹)', type: 'number', min: 0, step: 'any', required: true }, { name: 'station', label: 'Kitchen station', value: 'kitchen', required: true }, { name: 'rateBps', label: 'GST slab', type: 'select', value: '500', options: [['0', '0% (Exempt)'], ['500', '5% GST'], ['1200', '12% GST'], ['1800', '18% GST']] }], 'Save', (out) => (!Number.isFinite(out.price) || out.price < 0 ? 'Enter a valid non-negative price' : null));
     if (f) publish([{ price: Math.round(f.price * 100), item: { name: f.name, station: f.station, rateBps: Number(f.rateBps ?? 500), hsn: '996331' } }]);
   };
   $$('[data-op]', box).forEach((b) => (b.onclick = async () => {
     const r = await secured({ title: `${b.dataset.op === 'promote' ? 'Promote' : 'Roll back'} publication?`, body: b.dataset.op === 'promote' ? 'The new prices go live at every remaining branch.' : 'Prices return to what they were before this publication.', danger: b.dataset.op === 'rollback', action: b.dataset.op === 'promote' ? 'Promote' : 'Roll back' }, (confirm) =>
-      api(`/brands/${encodeURIComponent(id)}/menu/${b.dataset.pid}/${b.dataset.op}`, { method: 'POST', body: { confirm } }));
+      api(`/brands/${encodeURIComponent(id)}/menu/${encodeURIComponent(b.dataset.pid)}/${encodeURIComponent(b.dataset.op)}`, { method: 'POST', body: { confirm } }));
     if (r) rerender();
   }));
 }
@@ -323,7 +339,7 @@ views.comms = async ({ root, setTitle, rerender }) => {
   const brandName = (tid) => (tid === '*' ? 'All brands' : b.brands.find((x) => x.id === tid)?.name ?? tid);
   const sev = { info: 'info', warning: 'warn', critical: 'bad' };
   const trig = (x) => ({ alert: `Alert ${x.kind ? `“${x.kind}”` : ''}${x.severity ? ` (${x.severity})` : ''}`, health_below: `Health below ${x.score}`, invoice_overdue: `Invoice overdue ${x.days ?? 0}+ days`, quota: `Orders at ${x.pct}% of limit` })[x.type];
-  mount(root, html`<div class="view"><div class="card rise"><h3>Announcements <span class="sp"></span><button class="btn pri" data-ann>＋ New</button></h3>${raw(a.items.length ? a.items.map((x) => `<div class="alert ${x.severity}"><span class="ic">${x.kind === 'maintenance' ? '🛠' : '📣'}</span><p><b>${esc(x.title)}</b> <span class="chip ${x.live ? 'ok' : ''}">${x.cancelled ? 'cancelled' : x.live ? 'live' : 'scheduled/ended'}</span> ${x.blocksWrites ? '<span class="chip warn">pauses writes</span>' : ''}<br><small>${esc(brandName(x.tenantId))} · ${when(x.startsAt)} → ${when(x.endsAt)}</small></p>${!x.cancelled && x.endsAt > new Date().toISOString() ? `<button class="btn" data-cancel="${esc(x.id)}">Cancel</button>` : ''}</div>`).join('') : '<p class="mute">No announcements.</p>')}</div>
+  mount(root, html`<div class="view"><div class="card rise"><h3>Announcements <span class="sp"></span><button class="btn pri" data-ann>＋ New</button></h3>${raw(a.items.length ? a.items.map((x) => `<div class="alert ${x.severity}"><span class="ic">${x.kind === 'maintenance' ? '🛠' : '📣'}</span><p><b>${esc(x.title)}</b> <span class="chip ${x.live ? 'ok' : ''}">${x.cancelled ? 'cancelled' : x.live ? 'live' : 'scheduled/ended'}</span> ${x.blocksWrites ? '<span class="chip warn">pauses writes</span>' : ''}<br><small>${esc(brandName(x.tenantId))} · ${when(x.startsAt)} → ${when(x.endsAt)}</small></p>${!x.cancelled && Date.parse(x.endsAt) > Date.now() ? `<button class="btn" data-cancel="${esc(x.id)}">Cancel</button>` : ''}</div>`).join('') : '<p class="mute">No announcements.</p>')}</div>
     ${raw(can('playbooks') ? `<div class="card rise" style="margin-top:16px"><h3>Playbooks <span class="sp"></span><button class="btn pri" data-pb>＋ New</button></h3><p class="mute" style="margin-bottom:8px">A trigger plus an action, checked hourly, at most once per brand per day. New playbooks start as a <b>dry run</b>: they record what they would do and change nothing.</p>${pb.items.length ? pb.items.map((p) => `<div class="alert info"><span class="ic">⚙</span><p><b>${esc(p.name)}</b> <span class="chip ${p.dryRun ? 'warn' : 'ok'}">${p.dryRun ? 'dry run' : 'live'}</span> ${p.enabled ? '' : '<span class="chip">off</span>'}<br><small>${esc(brandName(p.tenantId))} · when ${esc(trig(p.trigger))} → ${esc(p.action.type)}</small></p><span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-pbop="dry" data-id="${esc(p.id)}" data-v="${p.dryRun ? 0 : 1}">${p.dryRun ? 'Go live' : 'Back to dry run'}</button><button class="btn" data-pbop="on" data-id="${esc(p.id)}" data-v="${p.enabled ? 0 : 1}">${p.enabled ? 'Turn off' : 'Turn on'}</button><button class="btn bad" data-pbop="del" data-id="${esc(p.id)}">Delete</button></span></div>`).join('') : '<p class="mute">No playbooks yet.</p>'}</div>
     <div class="card rise" style="margin-top:16px"><h3>Recent runs</h3>${pb.runs.length ? pb.runs.slice(0, 15).map((r) => `<div class="alert info"><span class="ic">•</span><p>${esc(r.result)}<br><small>${esc(r.playbook ?? '')} · ${esc(r.brand)} · ${when(r.ts)}${r.dryRun ? ' · dry run' : ''}</small></p></div>`).join('') : '<p class="mute">Nothing has fired yet.</p>'}</div>` : '')}</div>`);
   const brandOptions = [['*', 'All brands'], ...b.brands.map((x) => [x.id, x.name])];
@@ -340,7 +356,13 @@ views.comms = async ({ root, setTitle, rerender }) => {
       { name: 'name', label: 'Name', required: true }, { name: 'tenantId', label: 'Applies to', type: 'select', options: brandOptions, value: '*' },
       { name: 'type', label: 'Trigger', type: 'select', value: 'alert', options: [['alert', 'An open alert'], ['health_below', 'Health score below'], ['invoice_overdue', 'Invoice overdue'], ['quota', 'Order quota reached']] },
       { name: 'param', label: 'Trigger value (alert: critical/warning/info · score 1-100 · days · percent)', value: 'critical' },
-      { name: 'action', label: 'Action', type: 'select', value: 'announce', options: [['announce', 'Show a banner to the brand'], ['restrict', 'Make the brand read-only'], ['note', 'Only record it']] }, { name: 'title', label: 'Banner title (for banners)', value: 'Please review your account' }]);
+      { name: 'action', label: 'Action', type: 'select', value: 'announce', options: [['announce', 'Show a banner to the brand'], ['restrict', 'Make the brand read-only'], ['note', 'Only record it']] }, { name: 'title', label: 'Banner title (for banners)', value: 'Please review your account' }], 'Save', (out) => {
+        if (out.type === 'alert') return null;
+        const rawP = out.param === 'critical' ? '60' : out.param;
+        const n = Number(rawP);
+        if (!Number.isFinite(n) || n < 0) return 'Enter a valid numeric trigger value';
+        return null;
+      });
     if (!f) return;
     const defParam = f.type === 'alert' ? 'critical' : f.type === 'health_below' ? '60' : f.type === 'invoice_overdue' ? '7' : '90';
     const rawParam = f.type !== 'alert' && f.param === 'critical' ? defParam : f.param;
@@ -351,15 +373,18 @@ views.comms = async ({ root, setTitle, rerender }) => {
   root.addEventListener('click', async (e) => {
     const c = e.target.closest('[data-cancel]');
     const o = e.target.closest('[data-pbop]');
+    const btn = c || o;
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
     try {
-      if (c) { await api(`/announcements/${c.dataset.cancel}/cancel`, { method: 'POST', body: {} }); rerender(); }
+      if (c) { await api(`/announcements/${encodeURIComponent(c.dataset.cancel)}/cancel`, { method: 'POST', body: {} }); rerender(); }
       if (o) {
-        const id = o.dataset.id;
-        if (o.dataset.pbop === 'del') await api(`/playbooks/${id}/delete`, { method: 'POST', body: {} });
-        else await api(`/playbooks/${id}/update`, { method: 'POST', body: o.dataset.pbop === 'dry' ? { dryRun: o.dataset.v === '1' } : { enabled: o.dataset.v === '1' } });
+        const pid = encodeURIComponent(o.dataset.id);
+        if (o.dataset.pbop === 'del') await api(`/playbooks/${pid}/delete`, { method: 'POST', body: {} });
+        else await api(`/playbooks/${pid}/update`, { method: 'POST', body: o.dataset.pbop === 'dry' ? { dryRun: o.dataset.v === '1' } : { enabled: o.dataset.v === '1' } });
         rerender();
       }
-    } catch (err) { toast(err.message, 'bad'); }
+    } catch (err) { btn.disabled = false; toast(err.message, 'bad'); }
   });
 };
 
@@ -377,10 +402,12 @@ views.team = async ({ root, setTitle, rerender }) => {
   const act = async (fn) => { try { await fn(); rerender(); } catch (e) { toast(e.message, 'bad'); } };
   $('[data-mc]', root)?.addEventListener('click', async () => { const r = await secured({ title: `Turn maker-checker ${me.makerChecker ? 'off' : 'on'}?`, body: 'Applies to every console action that needs approval.' }, (confirm) => api('/settings/maker-checker', { method: 'POST', body: { on: !me.makerChecker, confirm } })); if (r) rerender(); });
   $('[data-new]', root)?.addEventListener('click', async () => {
-    const f = await ask('Add operator', 'They sign in at this page with their own password. Use 12 or more characters.', [{ name: 'username', label: 'Username (lowercase)', required: true }, { name: 'role', label: 'Role', type: 'select', options: u.roles.map((r) => [r, r]), value: 'analyst' }, { name: 'password', label: 'Initial password', type: 'password', required: true }, { name: 'mfa', label: 'Require two-step verification (shows the secret once)', type: 'checkbox' }], 'Add');
+    const f = await ask('Add operator', 'They sign in at this page with their own password. Use 12 or more characters.', [{ name: 'username', label: 'Username (lowercase)', required: true }, { name: 'role', label: 'Role', type: 'select', options: u.roles.map((r) => [r, r]), value: 'analyst' }, { name: 'password', label: 'Initial password', type: 'password', required: true }, { name: 'mfa', label: 'Require two-step verification (shows the secret once)', type: 'checkbox' }], 'Add', (out) => {
+      if (!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(out.username)) return 'Username must be 3-30 lowercase letters, numbers, ., _ or -';
+      if (out.password.length < 12) return 'Password must be at least 12 characters';
+      return null;
+    });
     if (!f) return;
-    if (!/^[a-z0-9][a-z0-9._-]{1,39}$/.test(f.username)) return toast('Username must be 2-40 lowercase letters, numbers, ., _ or -', 'bad');
-    if (f.password.length < 12) return toast('Password must be at least 12 characters', 'bad');
     const r = await secured({ title: 'Add operator?', body: f.username }, (confirm) => api('/users', { method: 'POST', body: { user: f, confirm } }));
     if (r?.totpSecret) {
       const m = modal(html`<h2>Two-step secret</h2><p class="mute">Add this to an authenticator app now. It is not shown again.</p><p class="num" style="font-size:18px;word-break:break-all;margin:14px 0">${r.totpSecret}</p><div class="acts"><button type="button" class="btn pri" data-ok>Done</button></div>`);
@@ -389,11 +416,10 @@ views.team = async ({ root, setTitle, rerender }) => {
     } else if (r) rerender();
   });
   $$('[data-edit]', root).forEach((b) => (b.onclick = async () => {
-    const f = await ask('Edit operator', 'Changes sign them out immediately.', [{ name: 'role', label: 'Role', type: 'select', options: u.roles.map((r) => [r, r]), value: b.dataset.role }, { name: 'active', label: 'Active', type: 'checkbox', value: b.dataset.active === '1' }, { name: 'password', label: 'New password (leave blank to keep)', type: 'password' }], 'Save');
+    const f = await ask('Edit operator', 'Changes sign them out immediately.', [{ name: 'role', label: 'Role', type: 'select', options: u.roles.map((r) => [r, r]), value: b.dataset.role }, { name: 'active', label: 'Active', type: 'checkbox', value: b.dataset.active === '1' }, { name: 'password', label: 'New password (leave blank to keep)', type: 'password' }], 'Save', (out) => (out.password && out.password.length < 12 ? 'Password must be at least 12 characters' : null));
     if (!f) return;
-    if (f.password && f.password.length < 12) return toast('Password must be at least 12 characters', 'bad');
     const user = { role: f.role, active: f.active, ...(f.password ? { password: f.password } : {}) };
-    const r = await secured({ title: 'Apply changes?', body: 'The operator is signed out.' }, (confirm) => api(`/users/${b.dataset.edit}`, { method: 'POST', body: { user, confirm } }));
+    const r = await secured({ title: 'Apply changes?', body: 'The operator is signed out.' }, (confirm) => api(`/users/${encodeURIComponent(b.dataset.edit)}`, { method: 'POST', body: { user, confirm } }));
     if (r?.totpSecret) {
       const m = modal(html`<h2>Two-step secret</h2><p class="mute">Share this secret for the new owner's authenticator app. It is not shown again.</p><p class="num" style="font-size:18px;word-break:break-all;margin:14px 0">${r.totpSecret}</p><div class="acts"><button type="button" class="btn pri" data-ok>Done</button></div>`);
       $('[data-ok]', m.el).onclick = m.close;
@@ -402,10 +428,15 @@ views.team = async ({ root, setTitle, rerender }) => {
   }));
   $$('[data-dec]', root).forEach((b) => (b.onclick = async () => {
     const approve = b.dataset.dec === '1';
-    if (await secured({ title: approve ? 'Approve and run this action?' : 'Reject this request?', body: 'The decision is recorded in the audit log.', danger: !approve, action: approve ? 'Approve' : 'Reject' }, (confirm) => api(`/approvals/${b.dataset.id}/decide`, { method: 'POST', body: { approve, confirm } }))) rerender();
+    const r = await secured({ title: approve ? 'Approve and run this action?' : 'Reject this request?', body: 'The decision is recorded in the audit log.', danger: !approve, action: approve ? 'Approve' : 'Reject' }, (confirm) => api(`/approvals/${encodeURIComponent(b.dataset.id)}/decide`, { method: 'POST', body: { approve, confirm } }));
+    if (r?.result?.totpSecret) {
+      const m = modal(html`<h2>Two-step secret</h2><p class="mute">Share this secret for the new owner's authenticator app. It is not shown again.</p><p class="num" style="font-size:18px;word-break:break-all;margin:14px 0">${r.result.totpSecret}</p><div class="acts"><button type="button" class="btn pri" data-ok>Done</button></div>`);
+      $('[data-ok]', m.el).onclick = m.close;
+    }
+    if (r) rerender();
   }));
   $('[data-pw]', root)?.addEventListener('click', async () => {
-    const f = await ask('Change password', 'The break-glass account changes its password with the admin script instead.', [{ name: 'current', label: 'Current password', type: 'password', required: true }, { name: 'next', label: 'New password (12+ characters)', type: 'password', required: true }], 'Change');
+    const f = await ask('Change password', 'The break-glass account changes its password with the admin script instead.', [{ name: 'current', label: 'Current password', type: 'password', required: true }, { name: 'next', label: 'New password (12+ characters)', type: 'password', required: true }], 'Change', (out) => (out.next.length < 12 ? 'New password must be at least 12 characters' : null));
     if (f) act(async () => { await api('/me/password', { method: 'POST', body: f }); toast('Password changed', 'ok'); });
   });
 };

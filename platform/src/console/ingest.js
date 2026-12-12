@@ -103,11 +103,20 @@ export async function ingestEvent(p, body) {
     throw validation('tenantId, outletId, and event are required');
   const id = String(event.id ?? '').slice(0, 60);
   if (!id) throw validation('event.id is required');
-  const ts = Number(event.ts) || p.now();
+  const tenant = await p.db.first(`SELECT 1 AS ok FROM tenants WHERE id = ? AND status NOT IN ('archived', 'erased')`, [tenantId]);
+  if (!tenant) throw validation('Unknown or inactive tenantId');
+  const outlet = await p.db.first(`SELECT 1 AS ok FROM entities WHERE tenant_id = ? AND kind = 'outlet' AND id = ? AND deleted_at IS NULL`, [tenantId, outletId]);
+  if (!outlet) throw validation('Unknown outletId');
+  const rawTs = event.ts !== undefined ? Number(event.ts) : p.now();
+  const ts = Number.isFinite(rawTs) && rawTs > 0 ? rawTs : p.now();
   const istDay = new Date(ts + 330 * 60000).toISOString().slice(0, 10);
   const now = toIso(p.now());
   const kind = event.type === 'event_booking' || event.type === 'event_status' ? 'event_booking' : 'order';
   const extId = `EXT-${id}`;
+  const rawTotal = event.total !== undefined ? Number(event.total) : undefined;
+  const rawDisc = event.disc !== undefined ? Number(event.disc) : undefined;
+  if (rawTotal !== undefined && (!Number.isFinite(rawTotal) || rawTotal < 0)) throw validation('Invalid event.total');
+  if (rawDisc !== undefined && (!Number.isFinite(rawDisc) || rawDisc < 0)) throw validation('Invalid event.disc');
   const existing = await p.db.first(
     'SELECT version, data FROM entities WHERE tenant_id = ? AND kind = ? AND id = ?',
     [tenantId, kind, extId],
@@ -121,8 +130,8 @@ export async function ingestEvent(p, body) {
     status: event.status || prev.status || 'pending',
     channel: event.svc || prev.channel || 'dine',
     payMode: event.pay || prev.payMode || 'counter',
-    total: event.total !== undefined ? Math.round(Number(event.total) * 100) : (prev.total ?? 0),
-    discount: event.disc !== undefined ? Math.round(Number(event.disc) * 100) : (prev.discount ?? 0),
+    total: rawTotal !== undefined ? Math.round(rawTotal * 100) : (prev.total ?? 0),
+    discount: rawDisc !== undefined ? Math.round(rawDisc * 100) : (prev.discount ?? 0),
     items: Array.isArray(event.items) ? event.items : (prev.items ?? []),
     placedAt: prev.placedAt || ts,
     updatedAt: ts,
@@ -130,52 +139,71 @@ export async function ingestEvent(p, body) {
   const stmts = [
     existing
       ? {
-          sql: 'UPDATE entities SET version = version + 1, data = ?, updated_at = ? WHERE tenant_id = ? AND kind = ? AND id = ?',
-          params: [JSON.stringify(merged), now, tenantId, kind, extId],
+          sql: 'UPDATE entities SET version = version + 1, data = ?, updated_at = ? WHERE tenant_id = ? AND kind = ? AND id = ? AND version = ?',
+          params: [JSON.stringify(merged), now, tenantId, kind, extId, existing.version],
         }
       : {
           sql: 'INSERT INTO entities (tenant_id, kind, id, outlet_id, version, data, created_at, updated_at) VALUES (?,?,?, ?,1,?,?,?)',
           params: [tenantId, kind, extId, outletId, JSON.stringify(merged), now, now],
         },
   ];
-  if (kind === 'order' && (merged.status === 'completed' || merged.status === 'rejected') && prev.status !== merged.status) {
-    const isOk = merged.status === 'completed';
-    const dOrd = isOk ? 1 : 0;
-    const dCan = isOk ? 0 : 1;
-    const dNet = isOk ? merged.total : 0;
-    stmts.push({
-      sql: `INSERT INTO metrics_daily (tenant_id, outlet_id, business_date, orders, cancelled, gross, discounts, net_sales, tax, takings, refunds, items, cust_new, cust_repeat, prep_n, prep_sum, prep_ok, by_channel, by_hour, by_method, top_items, updated_at)
-            VALUES (?,?,?,?,?,?,?, ?,?,?,?,?,?,?,?,?,?, '{}','{}','{}','{}',?)
-            ON CONFLICT(tenant_id, outlet_id, business_date) DO UPDATE SET
-              orders = orders + excluded.orders,
-              cancelled = cancelled + excluded.cancelled,
-              gross = gross + excluded.gross,
-              discounts = discounts + excluded.discounts,
-              net_sales = net_sales + excluded.net_sales,
-              takings = takings + excluded.takings,
-              updated_at = excluded.updated_at`,
-      params: [
-        tenantId,
-        outletId,
-        merged.businessDate,
-        dOrd,
-        dCan,
-        dNet + (isOk ? merged.discount : 0),
-        isOk ? merged.discount : 0,
-        dNet,
-        0,
-        dNet,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        now,
-      ],
-    });
+  if (kind === 'order' && prev.status !== merged.status) {
+    const wasCompleted = prev.status === 'completed';
+    const isCompleted = merged.status === 'completed';
+    const isRejected = merged.status === 'rejected' || merged.status === 'cancelled';
+    const wasRejected = prev.status === 'rejected' || prev.status === 'cancelled';
+    let dOrd = 0;
+    let dCan = 0;
+    let dNet = 0;
+    let dDisc = 0;
+    if (!wasCompleted && isCompleted) {
+      dOrd = 1;
+      dNet = merged.total;
+      dDisc = merged.discount;
+    } else if (wasCompleted && isRejected) {
+      dOrd = -1;
+      dCan = 1;
+      dNet = -(prev.total ?? 0);
+      dDisc = -(prev.discount ?? 0);
+    } else if (!wasRejected && isRejected) {
+      dCan = 1;
+    }
+    if (dOrd || dCan || dNet || dDisc) {
+      stmts.push({
+        sql: `INSERT INTO metrics_daily (tenant_id, outlet_id, business_date, orders, cancelled, gross, discounts, net_sales, tax, takings, refunds, items, cust_new, cust_repeat, prep_n, prep_sum, prep_ok, by_channel, by_hour, by_method, top_items, updated_at)
+              VALUES (?,?,?,?,?,?,?, ?,?,?,?,?,?,?,?,?,?, '{}','{}','{}','{}',?)
+              ON CONFLICT(tenant_id, outlet_id, business_date) DO UPDATE SET
+                orders = MAX(0, orders + excluded.orders),
+                cancelled = MAX(0, cancelled + excluded.cancelled),
+                gross = MAX(0, gross + excluded.gross),
+                discounts = MAX(0, discounts + excluded.discounts),
+                net_sales = MAX(0, net_sales + excluded.net_sales),
+                takings = MAX(0, takings + excluded.takings),
+                updated_at = excluded.updated_at`,
+        params: [
+          tenantId,
+          outletId,
+          merged.businessDate,
+          dOrd,
+          dCan,
+          dNet + dDisc,
+          dDisc,
+          dNet,
+          0,
+          dNet,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          now,
+        ],
+      });
+    }
   }
-  await p.db.batch(stmts);
+  const res = await p.db.batch(stmts);
+  if (existing && res?.[0]?.changes === 0) throw validation('Concurrent event update; retry');
   return { ok: true, id: extId, status: merged.status };
 }

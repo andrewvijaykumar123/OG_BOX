@@ -53,7 +53,9 @@ export class D1Db {
 }
 
 const normParams = (params = []) =>
-  /** @type {any[]} */ (params.map((p) => (p === undefined ? null : typeof p === 'boolean' ? (p ? 1 : 0) : p)));
+  /** @type {any[]} */ (
+    params.map((p) => (p === undefined || (typeof p === 'number' && !Number.isFinite(p)) ? null : typeof p === 'boolean' ? (p ? 1 : 0) : p))
+  );
 
 /** Adapter over a Turso / libSQL database via HTTP (`@libsql/client/web`). */
 export class TursoDb {

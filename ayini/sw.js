@@ -1,4 +1,4 @@
-const CACHE = 'ayini-shell-v3';
+const CACHE = 'ayini-shell-v4';
 const ASSETS = [
   '/',
   '/index.html',
@@ -23,7 +23,10 @@ const ASSETS = [
 
 self.addEventListener('install', (e) => {
   e.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(ASSETS).catch(() => {})).then(() => self.skipWaiting()),
+    caches
+      .open(CACHE)
+      .then((c) => Promise.allSettled(ASSETS.map((u) => c.add(u).catch(() => {}))))
+      .then(() => self.skipWaiting()),
   );
 });
 
@@ -50,6 +53,6 @@ self.addEventListener('fetch', (e) => {
         }
         return res;
       })
-      .catch(() => caches.match(request).then((m) => m || caches.match('/index.html'))),
+      .catch(() => caches.match(request).then((m) => m || (request.mode === 'navigate' ? caches.match('/index.html') : Response.error()))),
   );
 });

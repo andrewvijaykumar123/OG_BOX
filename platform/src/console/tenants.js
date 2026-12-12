@@ -1,6 +1,6 @@
 import { conflict, notFound, validation } from '../kernel/errors.js';
 import { parse, s, sanitizeText } from '../kernel/validate.js';
-import { newId, toIso } from '../kernel/util.js';
+import { istDate, newId, toIso } from '../kernel/util.js';
 import { makeCtx } from '../iam/rbac.js';
 import { PLANS, TRANSITIONS } from './plans.js';
 
@@ -215,10 +215,15 @@ export class Tenants {
       'usage_daily',
       'alerts',
       'tenant_controls',
+      'control_history',
       'policy_events',
       'announcements',
       'menu_publications',
       'support_grants',
+      'support_log',
+      'playbook_runs',
+      'playbooks',
+      'console_approvals',
     ])
       await this.p.db.run(`DELETE FROM ${tb} WHERE tenant_id = ?`, [id]);
     await this.p.db.run(
@@ -243,17 +248,25 @@ export class Tenants {
 
   async flush() {
     if (!this.pending.size) return;
-    const day = toIso(this.p.now()).slice(0, 10);
+    const day = istDate(this.p.now());
     const batch = [...this.pending];
-    await this.p.db.batch(
-      batch.map(([tenantId, n]) => ({
-        sql: 'INSERT INTO usage_daily (tenant_id, day, api_calls) VALUES (?, ?, ?) ON CONFLICT (tenant_id, day) DO UPDATE SET api_calls = api_calls + excluded.api_calls',
-        params: [tenantId, day, n],
-      })),
-    );
     this.pending.clear();
     this.pendingN = 0;
     this.flushedAt = this.p.now();
+    try {
+      await this.p.db.batch(
+        batch.map(([tenantId, n]) => ({
+          sql: 'INSERT INTO usage_daily (tenant_id, day, api_calls) VALUES (?, ?, ?) ON CONFLICT (tenant_id, day) DO UPDATE SET api_calls = api_calls + excluded.api_calls',
+          params: [tenantId, day, n],
+        })),
+      );
+    } catch (e) {
+      for (const [tenantId, n] of batch) {
+        this.pending.set(tenantId, (this.pending.get(tenantId) ?? 0) + n);
+        this.pendingN += n;
+      }
+      throw e;
+    }
   }
 
   /** Plan limits against a month's usage for every tenant. @param {string} month YYYY-MM */
@@ -264,12 +277,23 @@ export class Tenants {
       `SELECT t.id, t.name, t.plan, t.status,
         COALESCE((SELECT SUM(orders) FROM metrics_daily m WHERE m.tenant_id = t.id AND m.business_date BETWEEN ? AND ?), 0) AS orders,
         COALESCE((SELECT SUM(api_calls) FROM usage_daily u WHERE u.tenant_id = t.id AND u.day BETWEEN ? AND ?), 0) AS api_calls,
-        (SELECT COUNT(*) FROM entities e WHERE e.tenant_id = t.id AND e.kind = 'outlet' AND e.deleted_at IS NULL) AS outlets
+        (SELECT COUNT(*) FROM entities e WHERE e.tenant_id = t.id AND e.kind = 'outlet' AND e.deleted_at IS NULL) AS outlets,
+        (SELECT overrides FROM tenant_controls tc WHERE tc.tenant_id = t.id) AS ctrl_ov
        FROM tenants t ORDER BY orders DESC`,
       [from, to, from, to],
     );
     return rows.map((r) => {
       const plan = PLANS[r.plan] ?? PLANS.growth;
+      let ov = {};
+      if (r.ctrl_ov) {
+        try {
+          ov = JSON.parse(r.ctrl_ov)?.limits ?? {};
+        } catch {
+          ov = {};
+        }
+      }
+      const outletLimit = ov.outlets ?? plan.outlets;
+      const orderLimit = ov.ordersPerMonth ?? plan.ordersPerMonth;
       return {
         id: r.id,
         name: r.name,
@@ -278,9 +302,9 @@ export class Tenants {
         outlets: r.outlets,
         orders: r.orders,
         apiCalls: r.api_calls,
-        outletLimit: plan.outlets,
-        orderLimit: plan.ordersPerMonth,
-        orderUsageBps: Math.round((r.orders * 10000) / plan.ordersPerMonth),
+        outletLimit,
+        orderLimit,
+        orderUsageBps: orderLimit ? Math.round((r.orders * 10000) / orderLimit) : 0,
         mrrMinor: ['active', 'past_due', 'restricted'].includes(r.status) ? plan.priceMinor : 0,
       };
     });

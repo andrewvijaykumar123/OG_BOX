@@ -1,6 +1,6 @@
 import { AppError, forbidden, notFound, validation } from '../kernel/errors.js';
 import { parse, s, sanitizeText } from '../kernel/validate.js';
-import { newId, toIso } from '../kernel/util.js';
+import { istDate, newId, toIso } from '../kernel/util.js';
 import { BLOCKED_STATES, CHANNELS, FEATURES, PAY_MODES, PLANS } from './plans.js';
 
 const ID = /^[A-Za-z0-9_-]{1,40}$/;
@@ -387,7 +387,7 @@ export class Control {
   }
 
   async #note(tenantId, kind, severity, message, outletId = '', detail = {}) {
-    const day = toIso(this.p.now()).slice(0, 10);
+    const day = istDate(this.p.now());
     await this.p.db
       .run(
         'INSERT OR IGNORE INTO alerts (id, tenant_id, outlet_id, kind, severity, day, message, data, created_at) VALUES (?,?,?,?,?,?,?,?,?)',
@@ -407,7 +407,7 @@ export class Control {
   }
 
   async #breach(ctx, name, mode, message, detail, outletId = '') {
-    const day = toIso(this.p.now()).slice(0, 10);
+    const day = istDate(this.p.now());
     const key = `${ctx.tenantId}:${name}:${day}`;
     const n = (this.events.get(key) ?? 0) + 1;
     this.events.set(key, n);
@@ -491,9 +491,11 @@ export class Control {
   }
 
   async rollback(tenantId, version, { actor, reason }) {
+    const v = Number(version);
+    if (!Number.isSafeInteger(v) || v < 1) throw validation('Valid version is required');
     const h = await this.p.db.first('SELECT doc FROM control_history WHERE tenant_id = ? AND version = ?', [
       tenantId,
-      Number(version),
+      v,
     ]);
     if (!h) throw notFound('Control version');
     const cur = await this.doc(tenantId);

@@ -68,10 +68,12 @@ function branchTable(rows, { link, showBrand = true, limit } = {}) {
     html: html`<div class="scroll" tabindex="0" role="region" aria-label="Data table"><table class="tbl"><thead><tr><th class="l">Branch</th>${raw(Object.entries(cols).map(([k, l]) => `<th data-s="${k}" tabindex="0" role="button" aria-sort="none">${l}</th>`).join(''))}</tr></thead><tbody>${raw(body(limit ? sorted.slice(0, limit) : sorted))}</tbody></table></div>`,
     wire(el) {
       let dir = 1;
+      let lastCol = null;
       const sortBy = (th) => {
         const k = th.dataset.s;
         const val = (r) => (k === 'health' ? r.health.score : r[k] ?? -1);
-        dir = -dir;
+        dir = lastCol === k ? -dir : 1;
+        lastCol = k;
         $$('th[data-s]', el).forEach((h) => h.setAttribute('aria-sort', h === th ? (dir > 0 ? 'descending' : 'ascending') : 'none'));
         sorted.sort((a, b) => dir * (val(b) - val(a)));
         $('tbody', el).innerHTML = body(limit ? sorted.slice(0, limit) : sorted);
@@ -211,17 +213,21 @@ views.brand = async ({ root, days, params, setTitle, mfa, rerender, onClean }) =
   mixCards(root, d);
   wireFx(root);
   $('[data-plan]', root)?.addEventListener('click', async () => {
-    const me = await api('/me');
-    const m = modal(html`<h2>Change plan</h2><p class="mute">${b.name} is on ${b.plan}.</p><div class="grid" style="margin-top:14px">${raw(Object.entries(me.plans).map(([key, p]) => `<button class="btn ${key === b.plan ? 'pri' : ''}" data-p="${key}" style="justify-content:space-between"><b>${esc(p.name)}</b><span>${p.outlets} branches · ${num(p.ordersPerMonth)} orders/mo · ${inrFull(p.priceMinor)}</span></button>`).join(''))}</div>`);
-    $$('[data-p]', m.el).forEach((btn) => (btn.onclick = async () => {
-      m.close();
-      const c = await confirmDialog({ title: 'Confirm plan change', body: `Switch ${b.name} to ${btn.dataset.p}.`, mfa });
-      if (!c) return;
-      try { const r = await api(`/brands/${encodeURIComponent(id)}/plan`, { method: 'POST', body: { plan: btn.dataset.p, confirm: c } }); toast(r.pending ? 'Sent for approval by a second owner' : 'Plan updated', 'ok'); rerender(); } catch (e) { toast(e.message, 'bad'); }
-    }));
+    try {
+      const me = await api('/me');
+      const m = modal(html`<h2>Change plan</h2><p class="mute">${b.name} is on ${b.plan}.</p><div class="grid" style="margin-top:14px">${raw(Object.entries(me.plans).map(([key, p]) => `<button class="btn ${key === b.plan ? 'pri' : ''}" data-p="${key}" style="justify-content:space-between"><b>${esc(p.name)}</b><span>${p.outlets} branches · ${num(p.ordersPerMonth)} orders/mo · ${inrFull(p.priceMinor)}</span></button>`).join(''))}</div>`);
+      $$('[data-p]', m.el).forEach((btn) => (btn.onclick = async () => {
+        m.close();
+        const c = await confirmDialog({ title: 'Confirm plan change', body: `Switch ${b.name} to ${btn.dataset.p}.`, mfa });
+        if (!c) return;
+        try { const r = await api(`/brands/${encodeURIComponent(id)}/plan`, { method: 'POST', body: { plan: btn.dataset.p, confirm: c } }); toast(r.pending ? 'Sent for approval by a second owner' : 'Plan updated', 'ok'); rerender(); } catch (e) { toast(e.message, 'bad'); }
+      }));
+    } catch (e) { toast(e.message, 'bad'); }
   });
-  $('[data-rebuild]', root)?.addEventListener('click', async () => {
-    try { const r = await api(`/brands/${encodeURIComponent(id)}/rebuild`, { method: 'POST', body: { from: d.range.from, to: d.range.to } }); toast(`Rebuilt ${r.days} branch-days`, 'ok'); rerender(); } catch (e) { toast(e.message, 'bad'); }
+  $('[data-rebuild]', root)?.addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    btn.disabled = true;
+    try { const r = await api(`/brands/${encodeURIComponent(id)}/rebuild`, { method: 'POST', body: { from: d.range.from, to: d.range.to } }); toast(`Rebuilt ${r.days} branch-days`, 'ok'); rerender(); } catch (err) { btn.disabled = false; toast(err.message, 'bad'); }
   });
 };
 
@@ -230,11 +236,11 @@ views.branch = async ({ root, days, params, setTitle, onClean }) => {
   mount(root, html`<div class="skel" style="height:420px"></div>`);
   const d = await api(`/brands/${encodeURIComponent(id)}/branches/${encodeURIComponent(oid)}?${q(days)}`);
   const b = d.branch, p = b.health.parts;
-  setTitle(b.name, `${d.brand.name} · ${b.city}`, [['Brands', '#/brands'], [d.brand.name, `#/brands/${id}`]]);
+  setTitle(b.name, `${d.brand.name} · ${b.city || 'Main'}`, [['Brands', '#/brands'], [d.brand.name, `#/brands/${id}`]]);
   const vs = (bps, label) => html`<span class="chip ${bps >= 0 ? 'ok' : 'bad'}">${label} ${bps >= 0 ? '+' : ''}${(bps / 100).toFixed(1)}%</span>`;
   mount(root, html`<div class="view">
     <div class="card rise" style="display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-bottom:16px">${raw(ring(b.health.score, 64))}
-      <div style="flex:1;min-width:220px"><b style="font-size:18px">Rank ${d.rank.position} of ${d.rank.of} in ${d.brand.name}</b><div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap">${vs(d.vsBrand.netBps ?? 0, 'sales vs brand avg')} ${vs(d.vsBrand.aovBps ?? 0, 'avg bill')} <span class="chip ${d.vsBrand.repeatBps >= 0 ? 'ok' : 'bad'}">repeat ${d.vsBrand.repeatBps >= 0 ? '+' : ''}${(d.vsBrand.repeatBps / 100).toFixed(1)} pts</span></div></div></div>
+      <div style="flex:1;min-width:220px"><b style="font-size:18px">Rank ${d.rank.position} of ${d.rank.of} in ${d.brand.name}</b><div style="margin-top:6px;display:flex;gap:8px;flex-wrap:wrap">${vs(d.vsBrand.netBps ?? 0, 'sales vs brand avg')} ${vs(d.vsBrand.aovBps ?? 0, 'avg bill')} <span class="chip ${d.vsBrand.repeatBps == null ? '' : d.vsBrand.repeatBps >= 0 ? 'ok' : 'bad'}">repeat ${d.vsBrand.repeatBps == null ? '—' : `${d.vsBrand.repeatBps >= 0 ? '+' : ''}${(d.vsBrand.repeatBps / 100).toFixed(1)} pts`}</span></div></div></div>
     <div class="grid g-kpi">
       ${kpi({ label: 'Net sales', value: b.net, fmt: 'inr', d: b.growthBps, series: d.series.map((x) => x.net), hero: true }, 0)}
       ${kpi({ label: 'Orders', value: b.orders, d: d.prev.orders ? Math.round(((b.orders - d.prev.orders) * 10000) / d.prev.orders) : null, series: d.series.map((x) => x.orders), color: '#22d3ee' }, 1)}
@@ -259,8 +265,10 @@ views.compare = async ({ root, days, query, setTitle, onClean }) => {
   }
   let ids = (query.get('ids') ?? list.slice(0, 3).map((b) => b.id).join(',')).split(',').filter(Boolean);
   let stopChart = null;
-  onClean?.(() => stopChart?.());
+  let cmpSeq = 0;
+  onClean?.(() => { cmpSeq++; stopChart?.(); });
   const paint = async () => {
+    const mySeq = ++cmpSeq;
     if (ids.length < 2) {
       stopChart?.();
       stopChart = null;
@@ -269,6 +277,11 @@ views.compare = async ({ root, days, query, setTitle, onClean }) => {
     }
     try {
       const r = await api(`/compare?ids=${encodeURIComponent(ids.join(','))}&${q(days)}`);
+      if (mySeq !== cmpSeq) return;
+      if (!r.brands?.length || !r.brands[0]?.series?.length) {
+        $('[data-cmp]', root).innerHTML = '<div class="card"><p class="mute">No comparison data for the selected brands in this range.</p></div>';
+        return;
+      }
       const rows = [['Net sales', 'net', inr, true], ['Orders', 'orders', num, true], ['Average bill', 'aov', inr, true], ['Growth', 'growthBps', pct, true], ['Repeat customers', 'repeatBps', pct, true], ['Kitchen on time', 'prepOnTimeBps', pct, true], ['Refund rate', 'refundBps', pct, false], ['Discount rate', 'discountBps', pct, false], ['Health', 'health', (v) => v, true]];
       const val = (b, key) => (key === 'health' ? b.health.score : b[key] ?? 0);
       const cell = (b, [, key, f, hi]) => {
@@ -315,7 +328,7 @@ views.alerts = async ({ root, setTitle, rerender, refreshAlertBadge }) => {
     if (!ack || ack.disabled) return;
     ack.disabled = true;
     try {
-      await api(`/alerts/${ack.dataset.ack}/ack`, { method: 'POST', body: {} });
+      await api(`/alerts/${encodeURIComponent(ack.dataset.ack)}/ack`, { method: 'POST', body: {} });
       const idx = data.findIndex((a) => a.id === ack.dataset.ack);
       if (idx >= 0) data.splice(idx, 1);
       paint();
@@ -365,12 +378,14 @@ views.audit = async ({ root, setTitle }) => {
   const first = await api('/audit', { fresh: true });
   let entries = first.entries;
   const paint = () => {
-    $('[data-list]', root).innerHTML = entries.map((e) => `<div class="alert info"><span class="ic">${e.action.startsWith('login.f') || e.action.includes('locked') ? '⚠' : '•'}</span><p><b>${esc(e.action)}</b> ${e.target ? `on <code>${esc(e.target)}</code>` : ''}<br><small>${esc(e.actor)} · ${new Date(e.ts).toLocaleString('en-IN')}${e.ip ? ` · ${esc(e.ip)}` : ''}${Object.keys(e.detail).length ? ` · ${esc(JSON.stringify(e.detail))}` : ''}</small></p></div>`).join('');
+    $('[data-list]', root).innerHTML = entries.length
+      ? entries.map((e) => `<div class="alert info"><span class="ic">${e.action.startsWith('login.f') || e.action.includes('locked') ? '⚠' : '•'}</span><p><b>${esc(e.action)}</b> ${e.target ? `on <code>${esc(e.target)}</code>` : ''}<br><small>${esc(e.actor)} · ${new Date(e.ts).toLocaleString('en-IN')}${e.ip ? ` · ${esc(e.ip)}` : ''}${Object.keys(e.detail).length ? ` · ${esc(JSON.stringify(e.detail))}` : ''}</small></p></div>`).join('')
+      : '<p class="mute">No audit entries yet.</p>';
   };
-  mount(root, html`<div class="view"><div class="card" style="margin-bottom:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="chip ${first.brokenAt ? 'bad' : 'ok'}"><span class="dot"></span>${first.brokenAt ? `Chain broken at #${first.brokenAt}` : 'Chain verified'}</span><span class="mute">Each entry's checksum covers the one before it; the table cannot be edited or deleted.</span></div><div class="card"><div data-list></div><button class="btn" data-more style="margin-top:12px">Load older</button></div></div>`);
+  mount(root, html`<div class="view"><div class="card" style="margin-bottom:16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="chip ${first.brokenAt ? 'bad' : 'ok'}"><span class="dot"></span>${first.brokenAt ? `Chain broken at #${first.brokenAt}` : 'Chain verified'}</span><span class="mute">Each entry's checksum covers the one before it; the table cannot be edited or deleted.</span></div><div class="card"><div data-list></div>${raw(entries.length >= 100 ? '<button class="btn" data-more style="margin-top:12px">Load older</button>' : '')}</div></div>`);
   paint();
   const moreBtn = $('[data-more]', root);
-  moreBtn.onclick = async () => {
+  if (moreBtn) moreBtn.onclick = async () => {
     moreBtn.disabled = true;
     try {
       const r = await api(`/audit?before=${entries.at(-1)?.seq ?? 0}`);
@@ -390,7 +405,7 @@ views.settings = async ({ root, setTitle, openThemePicker, triggerInstall, hasIn
   const me = await api('/me');
   mount(root, html`<div class="view grid g-2"><div class="card"><h3>Appearance</h3><p class="mute" style="margin-bottom:12px">Choose a console theme. Changes apply immediately.</p><button class="btn pri" data-theme-pick>Choose theme</button><p class="mute" style="margin-top:12px">Animations respect your system's reduced-motion setting.</p></div>
     <div class="card"><h3>Session</h3><p>Signed in as <b>${me.actor}</b></p><p class="mute">Two-step verification: ${me.mfa ? 'on' : 'off'}. Idle sessions end after 30 minutes; every session ends after 8 hours.</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="btn bad" data-out>Sign out</button>${hasInstall?.() ? raw('<button class="btn" data-install-app>Install Ayini app</button>') : ''}</div></div>
-    <div class="card"><h3>Keyboard</h3><p><kbd>⌘</kbd> / <kbd>Ctrl</kbd> + <kbd>K</kbd> command palette<br><br><kbd>g</kbd> then <kbd>o</kbd> overview · <kbd>b</kbd> brands · <kbd>a</kbd> alerts</p></div></div>`);
+    <div class="card"><h3>Keyboard</h3><p><kbd>⌘</kbd> / <kbd>Ctrl</kbd> + <kbd>K</kbd> command palette<br><br><kbd>g</kbd> then <kbd>o</kbd> overview · <kbd>b</kbd> brands · <kbd>a</kbd> alerts · <kbd>c</kbd> compare · <kbd>u</kbd> usage</p></div></div>`);
   $('[data-theme-pick]', root).onclick = openThemePicker;
   $('[data-install-app]', root)?.addEventListener('click', triggerInstall);
   $('[data-out]', root).onclick = signOut;

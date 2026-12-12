@@ -89,10 +89,20 @@ export function makeFs(env) {
       if (!r.ok) throw new Error(`Firestore ${r.status}`);
       return decode(await r.json());
     },
-    async patch(path, data) {
+    async patch(path, data, deep = false) {
       const keys = Object.keys(data);
       if (!keys.length) return true;
-      const mask = keys.map((k) => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&');
+      const paths = [];
+      for (const k of keys) {
+        const v = data[k];
+        if (deep && v && typeof v === 'object' && !Array.isArray(v)) {
+          for (const sub of Object.keys(v)) paths.push(`${k}.${sub}`);
+        } else {
+          paths.push(k);
+        }
+      }
+      if (!paths.length) return true;
+      const mask = paths.map((k) => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&');
       const r = await call(`${FS_URL}/${path}?${mask}`, { method: 'PATCH', body: JSON.stringify({ fields: fieldsOf(data) }) });
       if (!r.ok) throw new Error(`Firestore PATCH ${r.status}`);
       return true;

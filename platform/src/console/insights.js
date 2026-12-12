@@ -1,4 +1,5 @@
 import { notFound, validation } from '../kernel/errors.js';
+import { istDate } from '../kernel/util.js';
 import { PLANS } from './tenants.js';
 
 const DAY = 86_400_000;
@@ -71,6 +72,8 @@ function kpis(t) {
     cancelBps: ratio(t.cancelled, t.cancelled + t.orders),
     repeatBps: ratio(t.custRepeat, cust),
     customers: cust,
+    custNew: t.custNew,
+    custRepeat: t.custRepeat,
     prepAvgMin: t.prepN ? Math.round(t.prepSum / t.prepN) / 10 : null,
     prepOnTimeBps: t.prepN ? ratio(t.prepOk, t.prepN) : null,
   };
@@ -124,7 +127,7 @@ export class Insights {
   }
 
   async asOf() {
-    return (await this.p.db.first('SELECT MAX(business_date) AS d FROM metrics_daily'))?.d ?? iso(this.p.now());
+    return (await this.p.db.first('SELECT MAX(business_date) AS d FROM metrics_daily'))?.d ?? istDate(this.p.now());
   }
 
   #range(q, asOf) {
@@ -170,7 +173,7 @@ export class Insights {
   }
 
   async #tenants() {
-    return new Map((await this.p.db.all('SELECT * FROM tenants')).map((t) => [t.id, t]));
+    return new Map((await this.p.db.all("SELECT * FROM tenants WHERE status NOT IN ('archived', 'erased')")).map((t) => [t.id, t]));
   }
 
   /** Mixes and the weekday x hour heat map from the current-period rows only. */
@@ -187,7 +190,10 @@ export class Insights {
       }
       for (const [k, v] of Object.entries(jparse(r.by_method))) method[k] = (method[k] ?? 0) + v;
       const wk = new Date(`${r.business_date}T00:00:00Z`).getUTCDay();
-      for (const [h, n] of Object.entries(jparse(r.by_hour))) heat[wk][Number(h)] += n;
+      for (const [h, n] of Object.entries(jparse(r.by_hour))) {
+        const hh = Number(h);
+        if (Number.isInteger(hh) && hh >= 0 && hh < 24) heat[wk][hh] += n;
+      }
       for (const [id, [q, g, n]] of Object.entries(jparse(r.top_items))) {
         const x = (items[id] ??= { q: 0, g: 0, n });
         x.q += q;
@@ -262,8 +268,9 @@ export class Insights {
       })
       .sort((a, b) => b.net - a.net);
     const branches = [...byO.entries()]
+      .filter(([id]) => dir.has(id))
       .map(([id, c]) => {
-        const o = dir.get(id) ?? { name: id, tenantId: '' };
+        const o = dir.get(id);
         const kk = kpis(c);
         const g = delta(c.net, byOp.get(id)?.net ?? 0);
         return {
@@ -315,7 +322,7 @@ export class Insights {
     };
   }
 
-  async brand(tenantId, q = {}) {
+  async brand(tenantId, q = {}, opts = {}) {
     const t = (await this.#tenants()).get(tenantId);
     if (!t) throw notFound('Brand');
     const asOf = await this.asOf();
@@ -351,7 +358,7 @@ export class Insights {
     });
     branches.sort((a, b) => b.net - a.net);
     const totalItemsNet = Object.values(mix.items).reduce((a, x) => a + x.g, 0);
-    const topItems = Object.entries(mix.items)
+    const allSortedItems = Object.entries(mix.items)
       .map(([id, x]) => ({
         id,
         name: names.get(id) ?? x.n ?? id,
@@ -359,8 +366,8 @@ export class Insights {
         gross: x.g,
         shareBps: ratio(x.g, totalItemsNet),
       }))
-      .sort((a, b) => b.gross - a.gross)
-      .slice(0, 12);
+      .sort((a, b) => b.gross - a.gross);
+    const topItems = opts.allItems ? allSortedItems : allSortedItems.slice(0, 12);
     const alerts = await this.p.db.all(
       "SELECT id, outlet_id, kind, severity, day, message FROM alerts WHERE tenant_id = ? AND status = 'open' ORDER BY day DESC LIMIT 20",
       [tenantId],
@@ -490,18 +497,35 @@ export class Insights {
 
   /** Real-time intraday operations pulse for today (IST), plus 4-week same-weekday baseline. */
   async livePulse() {
-    const today = new Date(this.p.now() + 330 * 60000).toISOString().slice(0, 10);
+    const today = istDate(this.p.now());
     const liveRows = await this.p.db.all(
-      "SELECT tenant_id, outlet_id, id, data, updated_at FROM entities WHERE kind = 'order' AND deleted_at IS NULL AND json_extract(data, '$.businessDate') = ? ORDER BY updated_at DESC LIMIT 200",
+      "SELECT tenant_id, outlet_id, id, data, updated_at FROM entities WHERE kind = 'order' AND deleted_at IS NULL AND tenant_id IN (SELECT id FROM tenants WHERE status NOT IN ('archived', 'erased')) AND json_extract(data, '$.businessDate') = ? ORDER BY updated_at DESC LIMIT 200",
       [today],
     );
     const counts = { pending: 0, accepted: 0, cooking: 0, ready: 0, out: 0, completed: 0, rejected: 0 };
+    const statusMap = {
+      open: 'pending',
+      placed: 'pending',
+      pending: 'pending',
+      accepted: 'accepted',
+      preparing: 'cooking',
+      cooking: 'cooking',
+      ready: 'ready',
+      served: 'ready',
+      out_for_delivery: 'out',
+      out: 'out',
+      completed: 'completed',
+      cancelled: 'rejected',
+      rejected: 'rejected',
+    };
     let net = 0;
     const orders = liveRows.map((r) => {
       const d = jparse(r.data);
-      const st = d.status || 'pending';
+      const rawSt = d.status || 'pending';
+      const st = statusMap[rawSt] || 'pending';
       counts[st] = (counts[st] || 0) + 1;
-      if (st === 'completed') net += Number(d.total || 0);
+      const amt = Number(d.total ?? d.totals?.payable ?? 0);
+      if (st === 'completed') net += amt;
       return {
         id: d.externalId || r.id,
         tenantId: r.tenant_id,
@@ -509,18 +533,25 @@ export class Insights {
         status: st,
         channel: d.channel || 'dine',
         payMode: d.payMode || 'counter',
-        total: Number(d.total || 0),
+        total: amt,
         placedAt: d.placedAt || Date.parse(r.updated_at),
         updatedAt: d.updatedAt || Date.parse(r.updated_at),
       };
     });
     const rollupToday = await this.p.db.first(
-      'SELECT COALESCE(SUM(orders),0) AS orders, COALESCE(SUM(net_sales),0) AS net, COALESCE(SUM(cancelled),0) AS cancelled FROM metrics_daily WHERE business_date = ?',
+      "SELECT COALESCE(SUM(orders),0) AS orders, COALESCE(SUM(net_sales),0) AS net, COALESCE(SUM(cancelled),0) AS cancelled FROM metrics_daily WHERE business_date = ? AND tenant_id IN (SELECT id FROM tenants WHERE status NOT IN ('archived', 'erased'))",
       [today],
     );
     const baselineDays = [1, 2, 3, 4].map((w) => addDays(today, -7 * w));
     const base = await this.p.db.first(
-      `SELECT COALESCE(AVG(net_sales),0) AS avgNet, COALESCE(AVG(orders),0) AS avgOrders FROM metrics_daily WHERE business_date IN (?,?,?,?)`,
+      `SELECT COALESCE(AVG(dayNet),0) AS avgNet, COALESCE(AVG(dayOrders),0) AS avgOrders
+       FROM (
+         SELECT business_date, SUM(net_sales) AS dayNet, SUM(orders) AS dayOrders
+         FROM metrics_daily
+         WHERE business_date IN (?,?,?,?)
+           AND tenant_id IN (SELECT id FROM tenants WHERE status NOT IN ('archived', 'erased'))
+         GROUP BY business_date
+       )`,
       baselineDays,
     );
     return {

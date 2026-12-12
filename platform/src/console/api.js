@@ -23,7 +23,7 @@ const ID = '[A-Za-z0-9_-]{1,40}';
 
 async function pushRelaySync(cfg, tenantId, action, payload) {
   if (!cfg.relaySyncUrl || !cfg.relaySyncSecret) return;
-  if (tenantId && tenantId !== 'ogbox') return;
+  if (tenantId && tenantId !== 'ogbox' && tenantId !== '*') return;
   const body = JSON.stringify({ action, ...payload });
   const ts = Date.now();
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(cfg.relaySyncSecret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -59,18 +59,35 @@ export function createConsoleApi(p, cfg = {}) {
   const approvals = p.approvals2;
   const ok = (data, extra = {}) =>
     new Response(JSON.stringify(data), { status: 200, headers: { ...HEADERS, ...extra } });
-  const cached = (data) => ok(data, { 'cache-control': 'private, max-age=30' });
+  const cached = (data) => ok(data, { 'cache-control': 'no-store' });
   const confirm = async (ctx, body) => {
     await auth.confirm(ctx.session, { password: body?.confirm?.password, code: body?.confirm?.code }, ctx.ip);
   };
 
+  const syncControlPatch = (tenantId, patch) => {
+    if (!patch) return null;
+    const storePatch = {};
+    if (Array.isArray(patch.disabledOutlets)) storePatch.open = patch.disabledOutlets.length === 0;
+    const kc = patch.config?.kill?.channels;
+    if (Array.isArray(kc)) storePatch.del = !kc.includes('deliver');
+    return Object.keys(storePatch).length ? pushRelaySync(cfg, tenantId, 'store', { patch: storePatch }) : null;
+  };
   const exec = {
     'tenant.state': async (d, who) => tenants.setState(d.id, d.state, d.reason, who.requestedBy),
     'tenant.plan': async (d, who) => tenants.setPlan(d.id, d.plan, who.requestedBy),
     'tenant.erase': async (d, who) => tenants.erase(d.id, d.slug, 30, who.requestedBy),
-    'control.update': async (d, who) => control.update(d.id, d.patch, { actor: who.requestedBy, reason: d.reason }),
-    'control.rollback': async (d, who) =>
-      control.rollback(d.id, d.version, { actor: who.requestedBy, reason: d.reason }),
+    'control.update': async (d, who) => {
+      const res = await control.update(d.id, d.patch, { actor: who.requestedBy, reason: d.reason });
+      void syncControlPatch(d.id, d.patch);
+      return res;
+    },
+    'control.rollback': async (d, who) => {
+      const res = await control.rollback(d.id, d.version, { actor: who.requestedBy, reason: d.reason });
+      const kc = res?.doc?.config?.kill?.channels;
+      const dis = res?.doc?.disabledOutlets;
+      void syncControlPatch(d.id, { config: { kill: { channels: kc } }, disabledOutlets: dis });
+      return res;
+    },
   };
   for (const [name, fn] of Object.entries(exec)) approvals.register(name, fn);
   const sensitive = async (c, action, tenantId, payload) => {
@@ -265,14 +282,7 @@ export function createConsoleApi(p, cfg = {}) {
     tenantRoute('GET', '/controls', 'read', async (c) => control.view(c.m.id)),
     tenantRoute('POST', '/controls', 'control', async (c) => {
       const r = await sensitive(c, 'control.update', c.m.id, { id: c.m.id, patch: c.body?.patch, reason: c.body?.reason });
-      const kc = c.body?.patch?.config?.killChannels || [];
-      const dis = c.body?.patch?.disabledOutlets;
-      if (r && !r.pending && c.body?.patch) {
-        const storePatch = {};
-        if (Array.isArray(dis)) storePatch.open = dis.length === 0;
-        if (Array.isArray(kc)) storePatch.del = !kc.includes('deliver');
-        if (Object.keys(storePatch).length) void pushRelaySync(cfg, c.m.id, 'store', { patch: storePatch });
-      }
+      if (r && !r.pending && c.body?.patch) c.waitUntil(syncControlPatch(c.m.id, c.body.patch));
       return r;
     }),
     tenantRoute('POST', '/controls/rollback', 'control', (c) =>
@@ -289,9 +299,13 @@ export function createConsoleApi(p, cfg = {}) {
         if (r && r.status === 'published' && Array.isArray(c.body?.publication?.changes)) {
           const px = {};
           for (const ch of c.body.publication.changes) {
-            if (ch.itemId && Number.isFinite(ch.price)) px[ch.itemId] = [`${Date.now()}:${Math.round(ch.price / 100)}`];
+            if (!Number.isFinite(ch.price)) continue;
+            const slug = ch.item?.name
+              ? String(ch.item.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
+              : ch.itemId;
+            if (slug) px[slug] = [`${Date.now()}:${Math.round(ch.price / 100)}`];
           }
-          if (Object.keys(px).length) void pushRelaySync(cfg, c.m.id, 'menu', { patch: { px } });
+          if (Object.keys(px).length) c.waitUntil(pushRelaySync(cfg, c.m.id, 'menu', { patch: { px } }));
         }
         return r;
       },
@@ -352,7 +366,7 @@ export function createConsoleApi(p, cfg = {}) {
       perm: 'comms',
       h: async (c) => {
         const r = await p.announcements.create(c.body?.announcement, c.session.actor);
-        void pushRelaySync(cfg, r.tenantId || 'ogbox', 'announcements', { data: { active: r } });
+        c.waitUntil(pushRelaySync(cfg, r.tenantId || 'ogbox', 'announcements', { data: { active: r } }));
         return r;
       },
     },
@@ -362,7 +376,7 @@ export function createConsoleApi(p, cfg = {}) {
       perm: 'comms',
       h: async (c) => {
         const r = await p.announcements.cancel(c.m.id, c.session.actor);
-        void pushRelaySync(cfg, 'ogbox', 'announcements', { data: { active: null } });
+        c.waitUntil(pushRelaySync(cfg, r?.tenantId || 'ogbox', 'announcements', { data: { active: null } }));
         return r;
       },
     },
@@ -520,7 +534,7 @@ export function createConsoleApi(p, cfg = {}) {
     },
   ];
 
-  return async function handle(req) {
+  return async function handle(req, execCtx) {
     const url = new URL(req.url);
     const origin = req.headers.get('origin');
     const cors = origin && origins.has(origin) ? { 'access-control-allow-origin': origin, vary: 'Origin' } : {};
@@ -560,6 +574,10 @@ export function createConsoleApi(p, cfg = {}) {
         m: route.re.exec(path)?.groups ?? {},
         body: undefined,
         session: null,
+        waitUntil: (pr) => {
+          if (!pr) return;
+          if (execCtx?.waitUntil) execCtx.waitUntil(Promise.resolve(pr).catch(() => {}));
+        },
       };
       if (route.auth !== false) {
         const bearer = /^Bearer (\S+)$/.exec(req.headers.get('authorization') ?? '')?.[1];

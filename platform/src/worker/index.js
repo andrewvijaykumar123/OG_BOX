@@ -168,8 +168,9 @@ export function build(env, extra = /** @type {any} */ ({})) {
     ready,
     api: async (req, execCtx) => {
       await ready();
-      const res = new URL(req.url).pathname.startsWith('/v1/console/') ? await consoleApi(req) : await api(req, execCtx);
-      if (req.method !== 'GET' && execCtx?.waitUntil) execCtx.waitUntil(platform.events.drain().catch(() => {}));
+      const res = new URL(req.url).pathname.startsWith('/v1/console/') ? await consoleApi(req, execCtx) : await api(req, execCtx);
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && execCtx?.waitUntil)
+        execCtx.waitUntil(platform.bus.drainAll().catch(() => {}));
       return res;
     },
   };

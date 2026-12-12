@@ -284,23 +284,55 @@ export class ConsoleApprovals {
     }
     if (a.requested_by === session.actor) throw forbidden('A different owner must decide this request');
     const status = approve ? 'approved' : 'rejected';
-    const upd = await this.p.db.run(
-      `UPDATE console_approvals SET status = ?, decided_by = ?, decided_at = ?, note = ? WHERE id = ? AND status = 'pending'`,
+    if (!approve) {
+      const upd = await this.p.db.run(
+        `UPDATE console_approvals SET status = 'rejected', decided_by = ?, decided_at = ?, note = ? WHERE id = ? AND status = 'pending'`,
+        [session.actor, toIso(this.p.now()), sanitizeText(note ?? '', 200), id],
+      );
+      if (upd.changes !== 1) throw validation('This request was decided by someone else');
+      await this.p.console.audit(session.actor, 'approval.rejected', a.tenant_id, {
+        id,
+        action: a.action,
+        requestedBy: a.requested_by,
+      });
+      return { status: 'rejected' };
+    }
+    const claim = await this.p.db.run(
+      `UPDATE console_approvals SET status = 'executing' WHERE id = ? AND status = 'pending'`,
+      [id],
+    );
+    if (claim.changes !== 1) throw validation('This request was decided by someone else');
+    const run = this.executors.get(a.action);
+    if (!run) {
+      await this.p.db.run(`UPDATE console_approvals SET status = 'failed', note = ? WHERE id = ?`, ['Unknown action', id]);
+      throw validation('This action can no longer be run');
+    }
+    const payload = JSON.parse(a.payload);
+    let result;
+    try {
+      result = await run(payload, { requestedBy: a.requested_by, approvedBy: session.actor });
+    } catch (e) {
+      await this.p.db.run(`UPDATE console_approvals SET status = 'failed', decided_by = ?, decided_at = ?, note = ? WHERE id = ?`, [
+        session.actor,
+        toIso(this.p.now()),
+        sanitizeText(String(e?.message ?? e), 200),
+        id,
+      ]);
+      throw e;
+    }
+    await this.p.db.run(
+      `UPDATE console_approvals SET status = ?, decided_by = ?, decided_at = ?, note = ? WHERE id = ?`,
       [status, session.actor, toIso(this.p.now()), sanitizeText(note ?? '', 200), id],
     );
-    if (upd.changes !== 1) throw validation('This request was decided by someone else');
     await this.p.console.audit(session.actor, `approval.${status}`, a.tenant_id, {
       id,
       action: a.action,
       requestedBy: a.requested_by,
     });
-    if (!approve) return { status };
-    const run = this.executors.get(a.action);
-    if (!run) throw validation('This action can no longer be run');
-    return {
-      status,
-      result: await run(JSON.parse(a.payload), { requestedBy: a.requested_by, approvedBy: session.actor }),
-    };
+    if ((a.action === 'user.create' || a.action === 'user.owner') && payload.totp) {
+      result = { ...(result && typeof result === 'object' ? result : {}), totpSecret: payload.totp };
+    }
+    return { status, result };
   }
 }
 

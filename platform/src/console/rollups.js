@@ -37,7 +37,9 @@ export class Rollups {
     const off = (outlet.data.utcOffsetMin ?? 330) * 60_000;
     const base = { outletId, where: { businessDate: date } };
     const orders = await repo.listAll(ctx, 'order', { ...base, where: { businessDate: date, status: 'completed' } });
-    const cancelled = await repo.count(ctx, 'order', { ...base, where: { businessDate: date, status: 'cancelled' } });
+    const cancelled =
+      (await repo.count(ctx, 'order', { ...base, where: { businessDate: date, status: 'cancelled' } })) +
+      (await repo.count(ctx, 'order', { ...base, where: { businessDate: date, status: 'rejected' } }));
     const refunds = (await repo.listAll(ctx, 'refund', base)).filter((r) => r.data.status !== 'failed');
     const payments = await repo.listAll(ctx, 'payment', {
       ...base,
@@ -50,47 +52,66 @@ export class Rollups {
     const prep = { n: 0, sum: 0, ok: 0 };
     const customers = new Set();
     for (const o of orders) {
-      const live = o.data.lines.filter((l) => l.state !== 'void');
-      const gross =
-        live.reduce((a, l) => a + l.unitPrice * l.qty, 0) + (o.data.charges ?? []).reduce((a, c) => a + c.amount, 0);
-      const t = o.data.totals;
+      const isExt = !Array.isArray(o.data.lines);
+      const live = isExt ? (o.data.items ?? []) : o.data.lines.filter((l) => l.state !== 'void');
+      const t = isExt
+        ? {
+            discount: Number(o.data.discount ?? 0) || 0,
+            taxable: Number(o.data.total ?? 0) || 0,
+            tax: 0,
+            payable: Number(o.data.total ?? 0) || 0,
+          }
+        : o.data.totals;
+      const gross = isExt
+        ? t.taxable + t.discount
+        : live.reduce((a, l) => a + l.unitPrice * l.qty, 0) + (o.data.charges ?? []).reduce((a, c) => a + c.amount, 0);
       m.gross += gross;
       m.discounts += t.discount;
       m.net += t.taxable;
       m.tax += t.tax;
       m.takings += t.payable;
-      const c = (byChannel[o.data.channel] ??= { o: 0, n: 0 });
+      const c = (byChannel[o.data.channel || 'dine'] ??= { o: 0, n: 0 });
       c.o++;
       c.n += t.taxable;
       const at = o.data.placedAt ?? o.createdAt;
-      bump(byHour, new Date(Date.parse(at) + off).getUTCHours());
+      const atMs = typeof at === 'number' ? at : Date.parse(at);
+      if (Number.isFinite(atMs)) bump(byHour, new Date(atMs + off).getUTCHours());
       for (const l of live) {
-        m.items += l.qty;
-        const x = (topItems[l.itemId] ??= [0, 0]);
-        x[0] += l.qty;
-        x[1] += l.unitPrice * l.qty;
+        const qty = Number(l.qty ?? l.q ?? 1) || 0;
+        const unitPrice = Number(l.unitPrice ?? l.p ?? 0) || 0;
+        const itemId = l.itemId || l.id || l.name || 'unknown';
+        m.items += qty;
+        const x = (topItems[itemId] ??= [0, 0]);
+        x[0] += qty;
+        x[1] += unitPrice * qty;
       }
       if (o.data.placedAt && o.data.readyAt) {
-        const mins = (Date.parse(o.data.readyAt) - Date.parse(o.data.placedAt)) / 60_000;
-        prep.n++;
-        prep.sum += Math.round(mins * 10);
-        if (mins <= PREP_TARGET_MIN) prep.ok++;
+        const readyMs = typeof o.data.readyAt === 'number' ? o.data.readyAt : Date.parse(o.data.readyAt);
+        const mins = Number.isFinite(atMs) && Number.isFinite(readyMs) ? (readyMs - atMs) / 60_000 : NaN;
+        if (Number.isFinite(mins) && mins >= 0) {
+          prep.n++;
+          prep.sum += Math.round(mins * 10);
+          if (mins <= PREP_TARGET_MIN) prep.ok++;
+        }
       }
       if (o.data.customerId) customers.add(o.data.customerId);
     }
     let repeat = 0;
     if (customers.size) {
       const cids = [...customers];
-      const ph = cids.map(() => '?').join(',');
-      const prevRows = await db.all(
-        `SELECT DISTINCT json_extract(data, '$.customerId') AS cid FROM entities
-         WHERE tenant_id = ? AND kind = 'order' AND deleted_at IS NULL
-           AND json_extract(data, '$.status') = 'completed'
-           AND json_extract(data, '$.businessDate') < ?
-           AND json_extract(data, '$.customerId') IN (${ph})`,
-        [tenantId, date, ...cids],
-      );
-      repeat = prevRows.length;
+      for (let i = 0; i < cids.length; i += 90) {
+        const chunk = cids.slice(i, i + 90);
+        const ph = chunk.map(() => '?').join(',');
+        const prevRows = await db.all(
+          `SELECT DISTINCT json_extract(data, '$.customerId') AS cid FROM entities
+           WHERE tenant_id = ? AND kind = 'order' AND deleted_at IS NULL
+             AND json_extract(data, '$.status') = 'completed'
+             AND json_extract(data, '$.businessDate') < ?
+             AND json_extract(data, '$.customerId') IN (${ph})`,
+          [tenantId, date, ...chunk],
+        );
+        repeat += prevRows.length;
+      }
     }
     const byMethod = {};
     for (const p of payments) bump(byMethod, p.data.method, p.data.amount);

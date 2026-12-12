@@ -70,8 +70,17 @@ export async function api(path, { method = 'GET', body, fresh = false } = {}) {
       headers: { ...(session ? { authorization: `Bearer ${session.token}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
+    if (res.status === 204) return null;
     const type = res.headers.get('content-type') ?? '';
-    const data = type.includes('json') ? await res.json() : await res.blob();
+    let data;
+    if (type.includes('json')) {
+      data = await res.json().catch(() => null);
+    } else if (!res.ok) {
+      const txt = await res.text().catch(() => '');
+      data = txt ? { error: { message: txt.slice(0, 200) } } : null;
+    } else {
+      data = await res.blob();
+    }
     if (!res.ok) {
       if (res.status === 401 && session && path !== '/auth/login') {
         auth.clear();

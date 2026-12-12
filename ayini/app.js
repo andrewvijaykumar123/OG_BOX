@@ -2,7 +2,7 @@ import { api, auth, can, login, logout } from './api.js';
 import { views, onboard } from './views.js';
 import './control.js';
 import { openAskAyini } from './intel.js';
-import { $, $$, html, raw, esc, mount, theme, toggleTheme, setTheme, THEMES, toast, modal, save, seg } from './ui.js';
+import { $, $$, html, raw, esc, mount, theme, toggleTheme, setTheme, THEMES, toast, modal, save, seg, closeAllOverlays } from './ui.js';
 
 theme();
 if ('serviceWorker' in navigator) {
@@ -77,9 +77,13 @@ let cleanup = null;
 
 /* ---------- login ---------- */
 function renderLogin() {
+  routeSeq++;
+  closeAllOverlays();
+  cleanup?.();
+  cleanup = null;
   mount(app, html`${ambient}<main class="login">
     <section class="hero"><div class="logo" style="padding:0">${raw(LOGO)}<div><b style="font-size:24px">Ayini</b><small>A Cornerstone Tech Product</small></div></div>
-      <h1>See every brand.<br>Understand every <em>branch</em>.</h1>
+      <h1>See every brand. <br>Understand every <em>branch</em>.</h1>
       <p>One platform for restaurant groups: live performance, health scores, anomaly alerts and forecasts across all brands and locations.</p>
       <div class="floaters" aria-hidden="true"><div class="card"><span class="mute" style="font-size:11px">Portfolio Rollups</span><div style="font-size:18px;font-weight:600;margin-top:4px">Live · Multi-branch</div></div>
         <div class="card"><span class="mute" style="font-size:11px">Guardrails &amp; SLA</span><div class="up" style="font-size:18px;font-weight:600;margin-top:4px">Policy-enforced</div></div>
@@ -88,19 +92,33 @@ function renderLogin() {
     <section class="form"><form class="box" novalidate>
       <h2>Welcome back</h2><p class="mute" style="margin-bottom:22px">Sign in to the Ayini console</p>
       <div class="field"><label for="u">Username</label><input id="u" class="in" name="u" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></div>
-      <div class="field"><label for="p">Password</label><input id="p" class="in" type="password" name="p" autocomplete="current-password" required></div>
+      <div class="field"><label for="p">Password</label><div class="pw-wrap"><input id="p" class="in" type="password" name="p" autocomplete="current-password" required><button type="button" class="pw-toggle" data-pw-toggle aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
       <div class="field" data-mfa hidden><label for="c">Authenticator code</label><input id="c" class="in num" name="c" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></div>
-      <p class="err" data-err role="alert"></p>
+      <p class="err" id="login-err" data-err role="alert"></p>
       <button class="btn pri" style="width:100%;justify-content:center;padding:13px">Sign in</button>
       <p class="mute" style="font-size:11px;margin-top:16px;text-align:center">Sessions end after 30 minutes idle. All activity is audited.</p></form></section></main>`);
   const form = $('form.box');
+  $('[data-pw-toggle]', form).onclick = (e) => {
+    const btn = e.currentTarget;
+    const show = form.p.type === 'password';
+    form.p.type = show ? 'text' : 'password';
+    btn.setAttribute('aria-pressed', show ? 'true' : 'false');
+    btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+  };
+  [form.u, form.p, form.c].forEach((inp) => inp.addEventListener('input', () => {
+    inp.removeAttribute('aria-invalid');
+    inp.removeAttribute('aria-describedby');
+  }));
   form.onsubmit = async (e) => {
     e.preventDefault();
     const u = form.u.value.trim();
     const p = form.p.value;
     if (!u || !p) {
       $('[data-err]').textContent = 'Enter your username and password.';
-      (!u ? form.u : form.p).focus();
+      const target = !u ? form.u : form.p;
+      target.setAttribute('aria-invalid', 'true');
+      target.setAttribute('aria-describedby', 'login-err');
+      target.focus();
       return;
     }
     const btn = $('button', form);
@@ -127,18 +145,33 @@ function renderLogin() {
 }
 
 /* ---------- shell ---------- */
+let netClean = null;
 function signOut() {
+  routeSeq++;
+  closeAllOverlays();
+  netClean?.();
+  netClean = null;
   logout().finally(() => {
     cleanup?.();
+    cleanup = null;
     renderLogin();
   });
 }
+
+const rangeQuery = () => {
+  const c = sessionStorage.getItem('ayini.customRange');
+  if (c) {
+    const [from, to] = c.split(':');
+    if (from && to) return { qs: `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`, label: `${from} to ${to}`, tag: `${from}_${to}` };
+  }
+  return { qs: `days=${days}`, label: `Last ${days} days`, tag: `${days}d` };
+};
 
 function renderShell() {
   const navItems = visibleNav();
   mount(app, html`${ambient}<div class="shell ${localStorage.getItem('ayini.slim') ? 'slim' : ''}">
     <aside class="side"><div class="logo">${raw(LOGO)}<div><b>Ayini</b><small>A Cornerstone Tech Product</small></div></div>
-      <nav class="nav" aria-label="Main">${raw(navItems.map(([k, l], i) => `<a href="#/${k}" data-nav="${k}" data-mob="${i < 4 ? '1' : '0'}" aria-label="${l}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg><span>${l}</span>${k === 'alerts' ? '<em class="badge" data-badge hidden></em>' : ''}</a>`).join(''))}${raw(navItems.length > 4 ? '<button type="button" class="nav-more" data-more aria-label="More pages"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg><span>More</span></button>' : '')}</nav>
+      <nav class="nav" aria-label="Main">${raw(navItems.map(([k, l], i) => `<a href="#/${k}" data-nav="${k}" data-mob="${i < 4 ? '1' : '0'}" aria-label="${l}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg><span>${l}</span>${k === 'alerts' ? '<em class="badge" data-badge hidden></em>' : ''}</a>`).join(''))}${raw(navItems.length > 4 ? '<button type="button" class="nav-more" data-more aria-label="More pages"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg><span>More</span><em class="badge" data-mob-badge hidden></em></button>' : '')}</nav>
       <div class="side-foot"><button class="btn" data-slim><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span>Collapse</span></button></div></aside>
     <main class="main"><div class="offline-bar" data-offline hidden role="status">You are offline. Showing cached views where available; live actions require a connection.</div><header class="top"><div><div class="crumbs" data-crumbs></div><h1 data-title>Overview</h1><div class="mute" data-sub style="font-size:12px"></div></div><span class="sp"></span>
       <div data-range></div>
@@ -148,21 +181,32 @@ function renderShell() {
       <button class="btn icon" data-cmdk aria-label="Search (Ctrl K)" title="Search · Ctrl K"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
       <button class="btn icon" data-theme-btn aria-label="Choose theme" title="Choose theme"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg></button></header>
       <div data-view></div></main></div>`);
+  netClean?.();
   const syncNet = () => { const ob = $('[data-offline]'); if (ob) ob.hidden = navigator.onLine !== false; };
   syncNet();
   addEventListener('online', syncNet);
   addEventListener('offline', syncNet);
-  seg($('[data-range]'), [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '12M'], ['custom', 'Custom']], sessionStorage.getItem('ayini.customRange') ? 'custom' : String(days), (v) => {
+  netClean = () => { removeEventListener('online', syncNet); removeEventListener('offline', syncNet); };
+  seg($('[data-range]'), [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '12M'], ['custom', 'Custom']], sessionStorage.getItem('ayini.customRange') ? 'custom' : String(days), (v, confirmRange) => {
     if (v === 'custom') {
-      const m = modal(html`<h2>Custom date range</h2><form data-f style="margin-top:12px"><div class="grid g-2"><div class="field"><label for="dr-f">From</label><input id="dr-f" class="in" type="date" name="from" required></div><div class="field"><label for="dr-t">To</label><input id="dr-t" class="in" type="date" name="to" required></div></div><div class="acts"><button type="button" class="btn" data-x>Cancel</button><button class="btn pri">Apply</button></div></form>`);
+      const prevRange = (sessionStorage.getItem('ayini.customRange') || '').split(':');
+      const todayIso = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10);
+      const m = modal(html`<h2>Custom date range</h2><form data-f style="margin-top:12px"><div class="grid g-2"><div class="field"><label for="dr-f">From</label><input id="dr-f" class="in" type="date" name="from" max="${todayIso}" value="${esc(prevRange[0] || '')}" required></div><div class="field"><label for="dr-t">To</label><input id="dr-t" class="in" type="date" name="to" max="${todayIso}" value="${esc(prevRange[1] || todayIso)}" required></div></div><p class="err" data-dr-err role="alert"></p><div class="acts"><button type="button" class="btn" data-x>Cancel</button><button class="btn pri">Apply</button></div></form>`);
       $('[data-x]', m.el).onclick = m.close;
       $('[data-f]', m.el).onsubmit = (e) => {
         e.preventDefault();
-        sessionStorage.setItem('ayini.customRange', `${e.target.from.value}:${e.target.to.value}`);
+        const from = e.target.from.value;
+        const to = e.target.to.value;
+        if (!from || !to || from > to) {
+          $('[data-dr-err]', m.el).textContent = 'Start date must be on or before end date.';
+          return;
+        }
+        sessionStorage.setItem('ayini.customRange', `${from}:${to}`);
+        confirmRange();
         m.close();
         route();
       };
-      return;
+      return false;
     }
     sessionStorage.removeItem('ayini.customRange');
     days = Number(v);
@@ -193,10 +237,12 @@ function renderShell() {
 export function refreshAlertBadge() {
   api('/alerts')
     .then((r) => {
-      const b = $('[data-badge]');
-      if (!b) return;
-      b.hidden = !r.alerts.length;
-      b.textContent = r.alerts.length || '';
+      const n = r.alerts.length;
+      [$('[data-badge]'), $('[data-mob-badge]')].forEach((b) => {
+        if (!b) return;
+        b.hidden = !n;
+        b.textContent = n || '';
+      });
     })
     .catch(() => {});
 }
@@ -205,6 +251,7 @@ let routeSeq = 0;
 async function route() {
   const view = $('[data-view]');
   if (!view) return;
+  closeAllOverlays();
   const seq = ++routeSeq;
   cleanup?.();
   cleanup = null;
@@ -216,16 +263,20 @@ async function route() {
   const key = name === 'brands' ? (params.length === 0 ? 'brands' : params.length === 1 ? 'brand' : params[1] === 'control' ? 'control' : 'branch') : name || 'overview';
   const ROUTE_PERM = { billing: 'billing', finance: 'billing', comms: 'comms', audit: 'audit', control: 'read' };
   const fn = views[key];
+  let activeMobHidden = false;
   $$('[data-nav]').forEach((a) => {
     const on = a.dataset.nav === (name || 'overview');
     a.classList.toggle('on', on);
-    if (on) a.setAttribute('aria-current', 'page');
-    else a.removeAttribute('aria-current');
+    if (on) {
+      a.setAttribute('aria-current', 'page');
+      if (a.dataset.mob === '0') activeMobHidden = true;
+    } else a.removeAttribute('aria-current');
   });
+  $('[data-more]')?.classList.toggle('on', activeMobHidden);
   $('[data-range]').style.display = ['live', 'events', 'alerts', 'audit', 'settings', 'usage', 'control', 'billing', 'comms', 'team'].includes(key) ? 'none' : '';
   if (!fn || (ROUTE_PERM[key] && !can(ROUTE_PERM[key]))) {
-    location.hash = '/overview';
-    return;
+    history.replaceState(null, '', '#/overview');
+    return route();
   }
   const setTitle = (t, sub = '', crumbs = []) => {
     if (seq !== routeSeq) return;
@@ -327,15 +378,17 @@ async function palette() {
 }
 
 async function download(what) {
+  const rq = rangeQuery();
   try {
-    save(await api(`/export/${what}.csv?days=${days}`, { fresh: true }), `ayini-${what}-${days}d.csv`);
+    save(await api(`/export/${what}.csv?${rq.qs}`, { fresh: true }), `ayini-${what}-${rq.tag}.csv`);
     toast('Export downloaded', 'ok');
   } catch (e) {
     toast(e.message, 'bad');
   }
 }
 function exportMenu() {
-  const m = modal(html`<h2>Export</h2><p class="mute">Last ${days} days. CSV opens in Excel and Google Sheets.</p><div class="grid" style="margin-top:14px">
+  const rq = rangeQuery();
+  const m = modal(html`<h2>Export</h2><p class="mute">${rq.label}. CSV opens in Excel and Google Sheets.</p><div class="grid" style="margin-top:14px">
     <button class="btn" data-e="brands">Brands summary (CSV)</button><button class="btn" data-e="branches">Branch performance (CSV)</button><button class="btn" data-e="daily">Daily portfolio sales (CSV)</button><button class="btn pri" data-e="pdf">Print / save current view as PDF</button></div>`);
   m.el.onclick = (e) => {
     const b = e.target.closest('[data-e]');
@@ -363,13 +416,14 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('hashchange', () => $('[data-view]') && route());
 addEventListener('ayini:logout', () => {
+  netClean?.();
+  netClean = null;
   toast('Session ended. Please sign in again.', 'bad');
   renderLogin();
 });
 setInterval(() => {
   if ($('[data-view]') && !auth.on) {
-    auth.clear();
-    renderLogin();
+    signOut();
     toast('Signed out after inactivity', 'bad');
   }
 }, 30_000);

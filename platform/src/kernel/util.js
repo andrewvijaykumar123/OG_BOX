@@ -1,5 +1,8 @@
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
+/** IST calendar date (`YYYY-MM-DD`) for the given epoch ms. */
+export const istDate = (ms = Date.now()) => new Date(ms + 330 * 60_000).toISOString().slice(0, 10);
+
 /** Random id without ambiguous characters, e.g. `ORD-7KQ2M9XPR4`. Uses the platform CSPRNG. */
 export function newId(prefix, len = 10) {
   const bytes = crypto.getRandomValues(new Uint8Array(len));

@@ -13,7 +13,7 @@ export async function runMaintenance(p) {
     retention: 0,
     alerts: 0,
   };
-  let tenants = (await p.db.all("SELECT id AS tenant_id FROM tenants WHERE status = 'active'")).map(
+  let tenants = (await p.db.all("SELECT id AS tenant_id FROM tenants WHERE status IN ('active', 'trial', 'past_due')")).map(
     (r) => r.tenant_id,
   );
   if (!tenants.length) {

@@ -47,7 +47,7 @@ test('ayini-sync buildDay normalizes phones, computes prep SLA, discounts, tax a
   assert.equal(day.byMethod.cod, 18000);
   assert.equal(day.byMethod.upi_qr, 10000);
   assert.equal(day.prepN, 2);
-  assert.equal(day.prepSum, 42);
+  assert.equal(day.prepSum, 420);
   assert.equal(day.prepOk, 1);
 });
 
@@ -99,4 +99,23 @@ test('Console real-time ingestEvent, livePulse, menuIntel, finance, tally, growt
   assert.equal(md.orders, 1);
   assert.equal(md.net_sales, 25000);
   assert.equal(md.discounts, 2500);
+
+  // 3. Verify Rollups.recompute handles EXT-* orders without crashing
+  const istToday = new Date(platform.now() + 330 * 60000).toISOString().slice(0, 10);
+  await platform.rollups.recompute('ogbox', 'OUT-MAIN', istToday);
+  const mdAfter = await platform.db.first("SELECT * FROM metrics_daily WHERE tenant_id = 'ogbox'");
+  assert.equal(mdAfter.orders, 1);
+  assert.equal(mdAfter.net_sales, 25000);
+
+  // 4. Verify livePulse & growthSummary expose custRepeat/custNew and accurate totals
+  const live = await platform.insights.livePulse();
+  assert.equal(live.todayOrders, 1);
+  assert.equal(live.todayNet, 25000);
+  const b = await platform.insights.brand('ogbox', { days: '30' });
+  assert.equal(typeof b.kpis.custRepeat, 'number');
+  assert.equal(typeof b.kpis.custNew, 'number');
+
+  // 5. Verify NaN guards on auditList & control.rollback
+  await assert.rejects(() => platform.console.auditList({ before: 'abc' }), /Invalid before/);
+  await assert.rejects(() => platform.control.rollback('ogbox', 'abc', { actor: 'test', reason: 'test' }), /Valid version/);
 });

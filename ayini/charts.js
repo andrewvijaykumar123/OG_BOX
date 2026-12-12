@@ -41,39 +41,43 @@ export function lineChart(el, o) {
   const id = `lc${++uid}`;
   const draw = () => {
     const W = el.clientWidth || 600;
-    const m = { l: 52, r: 12, t: 12, b: 26 };
-    const iw = W - m.l - m.r, ih = height - m.t - m.b;
     const all = o.series.flatMap((s) => [...s.values, ...(s.hi ?? [])]).filter((v) => v !== null && v !== undefined);
     const max = nice(Math.max(1, ...all) * 1.05);
+    const ax = o.axisFmt ?? o.fmt;
+    const maxLbl = Math.max(...[0, 1, 2, 3, 4].map((i) => String(ax(max * (1 - i / 4))).length));
+    const m = { l: Math.max(52, Math.min(92, maxLbl * 7 + 16)), r: 12, t: 12, b: 26 };
+    const iw = W - m.l - m.r, ih = height - m.t - m.b;
     const n = o.labels.length;
     const X = (i) => m.l + (n <= 1 ? iw / 2 : (i * iw) / (n - 1));
     const Y = (v) => m.t + ih - (v / max) * ih;
     let g = '';
     for (let i = 0; i <= 4; i++) {
       const y = m.t + (ih * i) / 4;
-      g += `<line class="grid-l" x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}"/><text x="${m.l - 8}" y="${y + 4}" text-anchor="end">${(o.axisFmt ?? o.fmt)(max * (1 - i / 4))}</text>`;
+      g += `<line class="grid-l" x1="${m.l}" x2="${W - m.r}" y1="${y}" y2="${y}"/><text x="${m.l - 8}" y="${y + 4}" text-anchor="end">${esc(String(ax(max * (1 - i / 4))))}</text>`;
     }
     const ticks = Math.min(6, n);
     for (let k = 0; k < ticks; k++) {
       const i = Math.round((k * (n - 1)) / Math.max(1, ticks - 1));
-      g += `<text x="${X(i)}" y="${height - 6}" text-anchor="${k === 0 ? 'start' : k === ticks - 1 ? 'end' : 'middle'}">${(o.xFmt ?? ((l) => l.slice(5)))(o.labels[i])}</text>`;
+      g += `<text x="${X(i)}" y="${height - 6}" text-anchor="${k === 0 ? 'start' : k === ticks - 1 ? 'end' : 'middle'}">${esc(String((o.xFmt ?? ((l) => l.slice(5)))(o.labels[i])))}</text>`;
     }
     let s = '';
     o.series.forEach((se, si) => {
       const pts = se.values.map((v, i) => (v === null || v === undefined ? null : [X(i), Y(v)])).filter(Boolean);
       if (!pts.length) return;
       const d = smooth(pts);
-      if (se.lo && se.hi) {
+      if (se.lo?.length && se.hi?.length) {
         const first = se.values.findIndex((v) => v !== null && v !== undefined);
-        const up = se.hi.map((v, i) => [X(i + first), Y(v)]);
-        const dn = se.lo.map((v, i) => [X(i + first), Y(v)]).reverse();
-        s += `<path d="${smooth(up)}L${dn[0][0]},${dn[0][1]}${smooth(dn).replace('M', 'L')}Z" fill="${se.color}" opacity=".14"/>`;
+        if (first >= 0) {
+          const up = se.hi.map((v, i) => [X(i + first), Y(v)]);
+          const dn = se.lo.map((v, i) => [X(i + first), Y(v)]).reverse();
+          s += `<path d="${smooth(up)}L${dn[0][0]},${dn[0][1]}${smooth(dn).replace('M', 'L')}Z" fill="${se.color}" opacity=".14"/>`;
+        }
       }
       if (se.area)
         s += `<defs><linearGradient id="${id}g${si}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${se.color}" stop-opacity=".42"/><stop offset="1" stop-color="${se.color}" stop-opacity="0"/></linearGradient></defs><path d="${d}L${pts.at(-1)[0]},${m.t + ih}L${pts[0][0]},${m.t + ih}Z" fill="url(#${id}g${si})" class="ar"/>`;
       s += `<path class="ln${se.dash ? ' ds' : ''}" d="${d}" fill="none" stroke="${se.color}" stroke-width="${se.dash ? 1.8 : 2.6}" stroke-linecap="round"${se.dash ? ' stroke-dasharray="5 6" opacity=".85"' : ''}/>`;
     });
-    el.innerHTML = `<svg viewBox="0 0 ${W} ${height}" height="${height}" role="img" aria-label="${o.series.map((x) => x.name).join(', ')} trend">${g}${s}<line class="cur" y1="${m.t}" y2="${m.t + ih}" stroke="var(--line-2)" opacity="0"/><g class="dots"></g></svg><div class="tip"></div>`;
+    el.innerHTML = `<svg viewBox="0 0 ${W} ${height}" height="${height}" style="touch-action:pan-y" role="img" aria-label="${esc(o.series.map((x) => x.name).join(', '))} trend">${g}${s}<line class="cur" y1="${m.t}" y2="${m.t + ih}" stroke="var(--line-2)" opacity="0"/><g class="dots"></g></svg><div class="tip"></div>`;
     const svg = el.querySelector('svg');
     if (!reduce()) {
       svg.querySelectorAll('.ln:not(.ds)').forEach((p) => {
@@ -93,7 +97,7 @@ export function lineChart(el, o) {
     const tip = el.querySelector('.tip');
     const cur = svg.querySelector('.cur');
     const dots = svg.querySelector('.dots');
-    svg.addEventListener('pointermove', (ev) => {
+    const onMove = (ev) => {
       if (!n) return;
       const r = svg.getBoundingClientRect();
       if (!r.width) return;
@@ -109,7 +113,9 @@ export function lineChart(el, o) {
       tip.classList.add('on');
       tip.style.left = `${Math.max(0, Math.min(r.width - tip.offsetWidth, (X(i) / W) * r.width + 14))}px`;
       tip.style.top = '8px';
-    });
+    };
+    svg.addEventListener('pointermove', onMove);
+    svg.addEventListener('pointerdown', onMove);
     svg.addEventListener('pointerleave', () => {
       cur.setAttribute('opacity', 0);
       dots.innerHTML = '';
@@ -200,14 +206,18 @@ export function bubbleMap(el, branches, { fmt }) {
   const render = () => {
     const W = el.clientWidth || 600, H = el.clientHeight || 340, pad = 44;
     const lats = pts.map((p) => p.lat), lngs = pts.map((p) => p.lng);
-    const [la0, la1] = [Math.min(...lats) - 0.6, Math.max(...lats) + 0.6], [lo0, lo1] = [Math.min(...lngs) - 0.6, Math.max(...lngs) + 0.6];
+    const spanLat = Math.max(...lats) - Math.min(...lats);
+    const spanLng = Math.max(...lngs) - Math.min(...lngs);
+    const padLat = pts.length === 1 ? 0.6 : Math.max(0.04, spanLat * 0.25);
+    const padLng = pts.length === 1 ? 0.6 : Math.max(0.04, spanLng * 0.25);
+    const [la0, la1] = [Math.min(...lats) - padLat, Math.max(...lats) + padLat], [lo0, lo1] = [Math.min(...lngs) - padLng, Math.max(...lngs) + padLng];
     const k = Math.min((W - pad * 2) / (lo1 - lo0), (H - pad * 2) / (la1 - la0));
     const X = (lng) => W / 2 + (lng - (lo0 + lo1) / 2) * k, Y = (lat) => H / 2 - (lat - (la0 + la1) / 2) * k;
-    const max = Math.max(...pts.map((p) => p.net), 1);
+    const max = Math.max(...pts.map((p) => Math.max(0, p.net)), 1);
     let g = '';
     for (let i = 1; i < 6; i++) g += `<line x1="${(W * i) / 6}" x2="${(W * i) / 6}" y1="0" y2="${H}" stroke="var(--line)" stroke-dasharray="2 8"/><line y1="${(H * i) / 6}" y2="${(H * i) / 6}" x1="0" x2="${W}" stroke="var(--line)" stroke-dasharray="2 8"/>`;
     const dots = pts.map((p, i) => {
-      const r = 6 + Math.sqrt(p.net / max) * 20;
+      const r = 6 + Math.sqrt(Math.max(0, p.net) / max) * 20;
       const lbl = `${p.brand ? p.brand + ' · ' : ''}${p.name} · ${fmt(p.net)}`;
       return `<g class="bn" data-i="${i}" tabindex="0" role="button" aria-label="${esc(lbl)}"><circle class="pulse" cx="${X(p.lng)}" cy="${Y(p.lat)}" r="${r}" fill="${p.color}" style="animation-delay:${i * 230}ms"/><circle class="node" cx="${X(p.lng)}" cy="${Y(p.lat)}" r="${r}" fill="${p.color}" fill-opacity=".55" stroke="${p.color}" stroke-width="2"/></g>`;
     }).join('');

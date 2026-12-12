@@ -25,22 +25,23 @@ function buildDay(LH, day, rows, seenBefore) {
     if (s !== 'completed') continue;
     const total = paise(o.total);
     const disc = paise(o.disc || 0);
-    const tax = o.gr ? Math.round((total * Number(o.gr)) / (o.gx ? 100 + Number(o.gr) : 100)) : 0;
+    const tax = o.gr ? Math.round((total * Number(o.gr)) / (100 + Number(o.gr))) : 0;
+    const net = Math.max(0, total - tax);
     r.orders++;
-    r.net += total;
+    r.net += net;
     r.discounts += disc;
     r.tax += tax;
     if (u && o.ts && u > o.ts) {
-      const mins = Math.round((u - o.ts) / 60000);
+      const mins = (u - o.ts) / 60000;
       if (mins >= 1 && mins <= 180) {
         r.prepN++;
-        r.prepSum += mins;
+        r.prepSum += Math.round(mins * 10);
         if (mins <= 20) r.prepOk++;
       }
     }
     const ch = (r.byChannel[o.svc] ||= { o: 0, n: 0 });
     ch.o++;
-    ch.n += total;
+    ch.n += net;
     bump(r.byHour, HOUR_OF(o.ts));
     const method = o.src === 'counter' ? (o.pm === 'upi' ? 'upi_qr' : o.pm) : o.pay === 'counter' ? (o.svc === 'deliver' ? 'cod' : 'counter') : 'upi_qr';
     bump(r.byMethod, method, total);
