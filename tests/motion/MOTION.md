@@ -46,6 +46,11 @@ motion layers: `motion-extra.js/css` and `cinematic.js/css` were removed and fol
 | Empty column breathing | `brand.css` (`ogBreath`) | CSS | transform | 2.8 s loop |
 | Order-tracker step pop | `LHM.pop` + `LHM.haptic` | status change while the orders drawer is open | transform | 520 ms |
 | Celebrate veil + second volley | `LHM.play(#ogflash)` + delayed `M.confetti` | `celebrate` | opacity, canvas | 700 ms |
+| Segmented filter gliders (`.diet`, `.seg`) | `LHM.glider` + `luxe.css` | filter click, tab switch, resize | transform, width/height¹ | `--spring` |
+| 3D hero prism core & orbital rings | `box.js` + `editorial.css` | continuous + pointer 3D tilt | transform, opacity | 4.6–22 s |
+| Signature & KPI spotlight / tilt | `LHM.tilt` + `luxe.css` | pointermove (fine pointers) | `--mx/--my/--rx/--ry` | `.25s` |
+| Cart-land shockwave ring | `LHM.sequence('cart-land')` + `brand.css` | fly finished | transform, opacity | 650 ms |
+| Lock screen conic rim & field stagger | `luxe.css` + `LHM.stagger` | console lock open | `--ang`, transform, opacity | `--spring-snap` |
 
 ¹ Layout-property transitions (ink and meter/bar width/height) are the documented exception, following the existing `nav-ink` precedent: one small, low-frequency element each, never on scroll or pointer paths.
 

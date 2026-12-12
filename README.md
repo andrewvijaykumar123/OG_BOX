@@ -26,7 +26,7 @@ og-box/
 │  ├─ wrangler.toml    Cloudflare Worker config (name: ogbox)
 │  ├─ worker/relay.js  Email relay + Web Push
 │  ├─ mailer/, tools/, e2e/  Scheduled mailer, VAPID keygen, tests
-└─ .github/workflows/deploy-cloudflare.yml  CI: deploy Pages + Worker
+└─ .github/workflows/  CI, gated deployment, scheduled mailer and daily report
 ```
 
 ## Ayini (multi-brand platform console)
@@ -44,13 +44,12 @@ See [docs/AYINI.md](docs/AYINI.md); deploy with `deploy-ayini.ps1`.
 
 ## 1. Firebase (new project, keep Laural's Haven separate)
 
-1. Create a **new** Firebase project (suggested id `ogbox-cafe`).
+1. Create the Firebase project **`ogbox-d0c4d`** (keep Laural's Haven separate).
 2. Enable **Authentication → Email/Password** and create the OG Box admin user(s).
-3. Create **Firestore** (production mode) and paste `admin/firestore.rules`, replacing the
-   `REPLACE_ADMIN_UID_1/2` placeholders with your admin users' UIDs (Console → Authentication → Users).
-4. Add the web app and copy its config into **both** `storefront/fb-config.js` and
-   `admin/fb-config.js` (replace `REPLACE_FIREBASE_API_KEY`, `REPLACE_SENDER_ID`, `REPLACE_APP_ID`).
-5. Authorise your Cloudflare Pages domains under Authentication → Settings → Authorized domains.
+3. Create **Firestore** (production mode) and publish `admin/firestore.rules`. The allowlist is by
+   email in `isAdmin()`/`isOwner()`; keep it identical to `ADMIN_EMAILS` in `admin/wrangler.toml`.
+4. Copy the web app config into **both** `storefront/fb-config.js` and `admin/fb-config.js`.
+5. Authorise `ogbox.pages.dev` and `ogbox-admin.pages.dev` under Authentication → Settings → Authorized domains.
 
 ## 2. Cloudflare Worker (email + push)
 
@@ -63,7 +62,9 @@ npx wrangler secret put GH_TOKEN           # fine-grained token for this repo (m
 npx wrangler secret put VAPID_PRIVATE_JWK  # the private JWK from gen-vapid
 npx wrangler deploy                        # -> https://ogbox.<account>.workers.dev
 ```
-Update `worker/relay.js` (`ADMIN_EMAIL`, `ORIGIN`) and `fb-config.js` (`LH_PUSH.url`, `LH_PUSH.key`).
+Update `ADMIN_EMAILS`, `ADMIN_ORIGINS` and `SHOP_ORIGINS` in `wrangler.toml`, and `LH_PUSH.url` /
+`LH_PUSH.key` in `fb-config.js`. Origins are allowlisted per route; never use `*`. `GET /health`
+reports the deployed version and which integrations are configured without exposing secrets.
 
 ### Emails (same setup as Laural's Haven, separate credentials)
 
@@ -121,9 +122,13 @@ Publish the updated `admin/firestore.rules` before switching either on (the cons
 ## 6. Tests
 
 ```bash
-cd storefront && npm test      # menu/invoice unit tests
-cd admin && node worker/test.js && node mailer/test.js
+npm test                    # syntax + storefront + mailer + Worker suites
+npm run test:ci             # exactly what GitHub Actions runs
+cd admin && node e2e/run.js # full browser suite (needs playwright-core and Microsoft Edge)
 ```
+
+CI runs on every push and pull request. Deployment to Cloudflare runs only after the same checks
+pass on `main`. The scheduled mailer has a 15-minute safety net and the report runs at 23:59 IST.
 
 > Note: `firebase config`, Gmail credential, VAPID keys and Cloudflare/GitHub tokens are
 > **placeholders/secrets** and must be set for the live app; the UI, PWA, menu and design

@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main, Main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Unit tests and syntax
+        run: npm run test:ci
+      - name: Actionable failure summary
+        if: failure()
+        run: echo "::error title=OG Box checks failed::Run 'npm run test:ci' locally. Do not deploy until the catalogue, mailer and Worker tests are green."
