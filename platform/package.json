@@ -24,7 +24,7 @@
     "check": "npm run format && npm run lint && npm run typecheck && npm test && npm run migrations:check && npm run secrets && npm run build"
   },
   "devDependencies": {
-    "@eslint/js": "^9.0.0",
+    "@eslint/js": "^10.0.1",
     "@types/node": "^22.0.0",
     "esbuild": "^0.28.2",
     "eslint": "^9.0.0",
