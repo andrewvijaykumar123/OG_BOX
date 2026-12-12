@@ -1,4 +1,4 @@
-const CACHE = 'ayini-shell-v1';
+const CACHE = 'ayini-shell-v3';
 const ASSETS = [
   '/',
   '/index.html',
@@ -9,11 +9,16 @@ const ASSETS = [
   '/ui.js',
   '/views.js',
   '/control.js',
+  '/intel.js',
   '/charts.js',
   '/manifest.webmanifest',
   '/assets/icon.svg',
   '/assets/icon-192.png',
   '/assets/icon-512.png',
+  '/assets/icon-maskable-512.png',
+  '/assets/apple-touch-icon.png',
+  '/assets/fonts/sora-normal-100-800.woff2',
+  '/assets/fonts/grotesk-normal-300-700.woff2',
 ];
 
 self.addEventListener('install', (e) => {

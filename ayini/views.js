@@ -5,7 +5,14 @@ import { html, raw, str, mount, esc, $, $$, inr, inrFull, num, pct, delta, dateL
 const rise = (i) => raw(`style="--i:${i}"`);
 const sevIcon = { critical: '⚠', warning: '!', info: '↗' };
 const chipFor = (s) => (s === 'active' ? 'ok' : ['suspended', 'erased'].includes(s) ? 'bad' : ['past_due', 'restricted'].includes(s) ? 'warn' : s === 'trial' ? 'info' : '');
-const q = (days) => `days=${days}`;
+const q = (days) => {
+  const c = sessionStorage.getItem('ayini.customRange');
+  if (c) {
+    const [from, to] = c.split(':');
+    if (from && to) return `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`;
+  }
+  return `days=${days}`;
+};
 const bars = (items, valueOf, labelOf, subOf) =>
   items
     .map((t, i) => `<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;font-size:13px"><span>${esc(labelOf(t))}</span><b class="num">${subOf(t)}</b></div><div class="bar"><i style="width:${(valueOf(t) / (valueOf(items[0]) || 1)) * 100}%;animation-delay:${i * 60}ms;background:${PALETTE[i % PALETTE.length]}"></i></div></div>`)
@@ -51,7 +58,7 @@ function branchTable(rows, { link, showBrand = true, limit } = {}) {
   const body = (list) =>
     list
       .map(
-        (b) => `<tr class="link" tabindex="0" data-go="${esc(link(b))}"><td><span class="nm">${esc(b.name)}</span><span class="sub">${esc(showBrand ? `${b.brand ?? ''} · ${b.city}` : b.city)}</span></td>
+        (b) => `<tr class="link" role="link" tabindex="0" data-go="${esc(link(b))}"><td><span class="nm">${esc(b.name)}</span><span class="sub">${esc(showBrand ? `${b.brand ?? ''} · ${b.city}` : b.city)}</span></td>
       <td class="num">${inrFull(b.net)}<div class="bar"><i style="width:${(b.net / max) * 100}%"></i></div></td><td class="num">${num(b.orders)}</td><td class="num">${inr(b.aov)}</td>
       <td>${str(delta(b.growthBps))}</td><td class="num">${pct(b.prepOnTimeBps, 0)}</td><td class="num">${pct(b.repeatBps, 0)}</td><td>${ring(b.health.score, 38)}</td></tr>`,
       )
@@ -210,11 +217,11 @@ views.brand = async ({ root, days, params, setTitle, mfa, rerender, onClean }) =
       m.close();
       const c = await confirmDialog({ title: 'Confirm plan change', body: `Switch ${b.name} to ${btn.dataset.p}.`, mfa });
       if (!c) return;
-      try { const r = await api(`/brands/${id}/plan`, { method: 'POST', body: { plan: btn.dataset.p, confirm: c } }); toast(r.pending ? 'Sent for approval by a second owner' : 'Plan updated', 'ok'); rerender(); } catch (e) { toast(e.message, 'bad'); }
+      try { const r = await api(`/brands/${encodeURIComponent(id)}/plan`, { method: 'POST', body: { plan: btn.dataset.p, confirm: c } }); toast(r.pending ? 'Sent for approval by a second owner' : 'Plan updated', 'ok'); rerender(); } catch (e) { toast(e.message, 'bad'); }
     }));
   });
   $('[data-rebuild]', root)?.addEventListener('click', async () => {
-    try { const r = await api(`/brands/${id}/rebuild`, { method: 'POST', body: { from: d.range.from, to: d.range.to } }); toast(`Rebuilt ${r.days} branch-days`, 'ok'); rerender(); } catch (e) { toast(e.message, 'bad'); }
+    try { const r = await api(`/brands/${encodeURIComponent(id)}/rebuild`, { method: 'POST', body: { from: d.range.from, to: d.range.to } }); toast(`Rebuilt ${r.days} branch-days`, 'ok'); rerender(); } catch (e) { toast(e.message, 'bad'); }
   });
 };
 
@@ -261,7 +268,7 @@ views.compare = async ({ root, days, query, setTitle, onClean }) => {
       return;
     }
     try {
-      const r = await api(`/compare?ids=${ids.join(',')}&${q(days)}`);
+      const r = await api(`/compare?ids=${encodeURIComponent(ids.join(','))}&${q(days)}`);
       const rows = [['Net sales', 'net', inr, true], ['Orders', 'orders', num, true], ['Average bill', 'aov', inr, true], ['Growth', 'growthBps', pct, true], ['Repeat customers', 'repeatBps', pct, true], ['Kitchen on time', 'prepOnTimeBps', pct, true], ['Refund rate', 'refundBps', pct, false], ['Discount rate', 'discountBps', pct, false], ['Health', 'health', (v) => v, true]];
       const val = (b, key) => (key === 'health' ? b.health.score : b[key] ?? 0);
       const cell = (b, [, key, f, hi]) => {
@@ -346,7 +353,7 @@ views.usage = async ({ root, setTitle }) => {
     ${kpi({ label: 'Orders this month', value: total.orders, sub: 'across all brands' }, 1)}
     ${kpi({ label: 'API calls', value: total.api, sub: 'metered, approximate' }, 2)}
     ${kpi({ label: 'Near plan limit', value: hot, sub: 'brands above 80% of orders' }, 3)}</div>
-    <div class="card rise" style="margin-top:16px"><h3>Usage by brand · ${d.month}</h3><div class="scroll" tabindex="0" role="region" aria-label="Data table"><table class="tbl"><thead><tr><th class="l">Brand</th><th>Plan</th><th>Branches</th><th>Orders vs limit</th><th>API calls</th><th>MRR</th></tr></thead><tbody>${raw(d.tenants.map((t) => `<tr class="link" tabindex="0" data-go="/brands/${esc(t.id)}"><td><span class="nm">${esc(t.name)}</span><span class="chip ${chipFor(t.status)}">${esc(t.status)}</span></td><td class="num">${esc(t.plan)}</td><td class="num">${t.outlets}/${t.outletLimit}</td><td><div class="num" style="font-size:12px">${num(t.orders)} / ${num(t.orderLimit)}</div><div class="bar"><i style="width:${Math.min(100, t.orderUsageBps / 100)}%;${t.orderUsageBps > 8000 ? 'background:#fb7185' : ''}"></i></div></td><td class="num">${num(t.apiCalls)}</td><td class="num">${inrFull(t.mrrMinor)}</td></tr>`).join(''))}</tbody></table></div></div>
+    <div class="card rise" style="margin-top:16px"><h3>Usage by brand · ${d.month}</h3><div class="scroll" tabindex="0" role="region" aria-label="Data table"><table class="tbl"><thead><tr><th class="l">Brand</th><th>Plan</th><th>Branches</th><th>Orders vs limit</th><th>API calls</th><th>MRR</th></tr></thead><tbody>${raw(d.tenants.map((t) => `<tr class="link" role="link" tabindex="0" data-go="/brands/${esc(encodeURIComponent(t.id))}"><td><span class="nm">${esc(t.name)}</span><span class="chip ${chipFor(t.status)}">${esc(t.status)}</span></td><td class="num">${esc(t.plan)}</td><td class="num">${t.outlets}/${t.outletLimit}</td><td><div class="num" style="font-size:12px">${num(t.orders)} / ${num(t.orderLimit)}</div><div class="bar"><i style="width:${Math.min(100, t.orderUsageBps / 100)}%;${t.orderUsageBps > 8000 ? 'background:#fb7185' : ''}"></i></div></td><td class="num">${num(t.apiCalls)}</td><td class="num">${inrFull(t.mrrMinor)}</td></tr>`).join(''))}</tbody></table></div></div>
     <div class="grid g-3" style="margin-top:16px">${raw(Object.values(d.plans).map((p, i) => `<div class="card hover rise" style="--i:${i}"><h3>${esc(p.name)}</h3><div class="num" style="font-size:28px;font-weight:600">${inrFull(p.priceMinor)}<span class="mute" style="font-size:13px"> /mo</span></div><p class="mute" style="margin-top:8px">Up to ${p.outlets} branches<br>${num(p.ordersPerMonth)} orders per month</p></div>`).join(''))}</div></div>`);
   root.addEventListener('click', (e) => { const tr = e.target.closest('tr[data-go]'); if (tr) location.hash = tr.dataset.go; });
   root.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { const tr = e.target.closest('tr[data-go]'); if (tr) { e.preventDefault(); location.hash = tr.dataset.go; } } });
@@ -398,17 +405,17 @@ export function onboard(mfa, done) {
   const paint = () => {
     if (st.step === 0)
       mount(body, html`<h2>Onboard a brand</h2><p class="mute">Step 1 of 3 · Brand and owner</p>${steps(0)}<form data-f>
-        <div class="field"><label>Brand name</label><input class="in" name="name" required minlength="2" value="${st.brand.name}"></div>
-        <div class="grid g-2"><div class="field"><label>Owner name</label><input class="in" name="ownerName" required value="${st.brand.ownerName}"></div><div class="field"><label>Owner email</label><input class="in" name="ownerEmail" type="email" required value="${st.brand.ownerEmail}"></div></div>
-        <div class="grid g-2"><div class="field"><label>Region</label><input class="in" name="region" value="${st.brand.region}"></div><div class="field"><label>Plan</label><select class="in" name="plan">${raw(['starter', 'growth', 'enterprise'].map((p) => `<option ${p === st.brand.plan ? 'selected' : ''}>${p}</option>`).join(''))}</select></div></div>
+        <div class="field"><label for="ob-name">Brand name</label><input id="ob-name" class="in" name="name" required minlength="2" value="${st.brand.name}"></div>
+        <div class="grid g-2"><div class="field"><label for="ob-oname">Owner name</label><input id="ob-oname" class="in" name="ownerName" required value="${st.brand.ownerName}"></div><div class="field"><label for="ob-oemail">Owner email</label><input id="ob-oemail" class="in" name="ownerEmail" type="email" required value="${st.brand.ownerEmail}"></div></div>
+        <div class="grid g-2"><div class="field"><label for="ob-reg">Region</label><input id="ob-reg" class="in" name="region" value="${st.brand.region}"></div><div class="field"><label for="ob-plan">Plan</label><select id="ob-plan" class="in" name="plan">${raw(['starter', 'growth', 'enterprise'].map((p) => `<option ${p === st.brand.plan ? 'selected' : ''}>${p}</option>`).join(''))}</select></div></div>
         <div class="acts"><button type="button" class="btn" data-x>Cancel</button><button class="btn pri">Next: branches →</button></div></form>`);
     else if (st.step === 1)
       mount(body, html`<h2>Branches</h2><p class="mute">Step 2 of 3 · Add each location (code is 2-4 capital letters or digits)</p>${steps(1)}<form data-f>
-        ${raw(st.branches.map((b, i) => `<div class="onboard-row"><div class="field" style="margin:0"><label>Name</label><input class="in" data-k="name" data-i="${i}" required value="${esc(b.name)}"></div><div class="field" style="margin:0"><label>Code</label><input class="in" data-k="code" data-i="${i}" required maxlength="4" pattern="[A-Z0-9]{2,4}" value="${esc(b.code)}"></div><div class="field" style="margin:0"><label>City</label><input class="in" data-k="city" data-i="${i}" required value="${esc(b.city)}"></div><button type="button" class="btn icon" data-del="${i}" aria-label="Remove branch">✕</button></div>`).join(''))}
+        ${raw(st.branches.map((b, i) => `<div class="onboard-row"><div class="field" style="margin:0"><label for="ob-bn-${i}">Name</label><input id="ob-bn-${i}" class="in" data-k="name" data-i="${i}" aria-label="Branch ${i + 1} name" required value="${esc(b.name)}"></div><div class="field" style="margin:0"><label for="ob-bc-${i}">Code</label><input id="ob-bc-${i}" class="in" data-k="code" data-i="${i}" aria-label="Branch ${i + 1} code" required maxlength="4" pattern="[A-Z0-9]{2,4}" value="${esc(b.code)}"></div><div class="field" style="margin:0"><label for="ob-bct-${i}">City</label><input id="ob-bct-${i}" class="in" data-k="city" data-i="${i}" aria-label="Branch ${i + 1} city" required value="${esc(b.city)}"></div><button type="button" class="btn icon" data-del="${i}" aria-label="Remove branch">✕</button></div>`).join(''))}
         <button type="button" class="btn" data-add>＋ Add branch</button><div class="acts"><button type="button" class="btn" data-back>Back</button><button class="btn pri">Next: review →</button></div></form>`);
     else
       mount(body, html`<h2>Review</h2><p class="mute">Step 3 of 3 · Confirm to create the tenant</p>${steps(2)}<div class="card"><b>${st.brand.name}</b> <span class="chip">${st.brand.plan}</span><p class="mute">${st.brand.ownerName} · ${st.brand.ownerEmail}</p>${raw(st.branches.map((b) => `<div style="display:flex;justify-content:space-between;padding:6px 0;border-top:1px solid var(--line)"><span>${esc(b.name)}</span><span class="mute">${esc(b.code)} · ${esc(b.city)}</span></div>`).join(''))}</div>
-        <form data-f><div class="field" style="margin-top:16px"><label>Confirm with your password</label><input class="in" type="password" name="pw" required autocomplete="current-password"></div>${mfa ? raw('<div class="field"><label>Authenticator code</label><input class="in num" name="code" inputmode="numeric" maxlength="6"></div>') : ''}<p class="err" data-err></p>
+        <form data-f><div class="field" style="margin-top:16px"><label for="ob-pw">Confirm with your password</label><input id="ob-pw" class="in" type="password" name="pw" required autocomplete="current-password"></div>${mfa ? raw('<div class="field"><label for="ob-code">Authenticator code</label><input id="ob-code" class="in num" name="code" inputmode="numeric" maxlength="6"></div>') : ''}<p class="err" data-err></p>
         <div class="acts"><button type="button" class="btn" data-back>Back</button><button class="btn pri">Create brand</button></div></form>`);
     wire();
   };

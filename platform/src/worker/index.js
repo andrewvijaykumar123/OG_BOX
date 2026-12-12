@@ -132,6 +132,8 @@ export function build(env, extra = /** @type {any} */ ({})) {
     ingestKey: env.INGEST_KEY,
     onSecurity,
     trustedIpSecret: env.TRUSTED_IP_SECRET,
+    relaySyncUrl: env.RELAY_SYNC_URL,
+    relaySyncSecret: env.PLATFORM_SYNC_SECRET,
     logger: (line) => console.log(JSON.stringify({ app: 'ayini', ...line })),
     onError: (e, info) => {
       const msg = String(e?.message ?? e);
@@ -166,7 +168,9 @@ export function build(env, extra = /** @type {any} */ ({})) {
     ready,
     api: async (req, execCtx) => {
       await ready();
-      return new URL(req.url).pathname.startsWith('/v1/console/') ? consoleApi(req) : api(req, execCtx);
+      const res = new URL(req.url).pathname.startsWith('/v1/console/') ? await consoleApi(req) : await api(req, execCtx);
+      if (req.method !== 'GET' && execCtx?.waitUntil) execCtx.waitUntil(platform.events.drain().catch(() => {}));
+      return res;
     },
   };
 }

@@ -89,6 +89,14 @@ export function makeFs(env) {
       if (!r.ok) throw new Error(`Firestore ${r.status}`);
       return decode(await r.json());
     },
+    async patch(path, data) {
+      const keys = Object.keys(data);
+      if (!keys.length) return true;
+      const mask = keys.map((k) => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&');
+      const r = await call(`${FS_URL}/${path}?${mask}`, { method: 'PATCH', body: JSON.stringify({ fields: fieldsOf(data) }) });
+      if (!r.ok) throw new Error(`Firestore PATCH ${r.status}`);
+      return true;
+    },
     async hasOrder(phones) {
       const r = await call(`${FS_URL}:runQuery`, { method: 'POST', body: JSON.stringify({ structuredQuery: { from: [{ collectionId: 'orders' }], where: { fieldFilter: { field: { fieldPath: 'p' }, op: 'IN', value: { arrayValue: { values: phones.map((p) => ({ stringValue: p })) } } } }, limit: 1 } }) });
       if (!r.ok) throw new Error(`Firestore ${r.status}`);

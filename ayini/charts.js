@@ -1,4 +1,5 @@
 /* Dependency-free SVG charts with entrance animation, hover tooltips and responsive sizing. */
+import { esc } from './ui.js';
 export const PALETTE = ['#7c5cff', '#22d3ee', '#ffb454', '#f472b6', '#34d399', '#60a5fa', '#fb7185', '#a3e635'];
 let uid = 0;
 const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -151,7 +152,7 @@ export function donut(el, { items, center, fmt }) {
       return a;
     })
     .join('');
-  el.innerHTML = `<div style="display:flex;gap:22px;align-items:center;flex-wrap:wrap;justify-content:center"><div style="position:relative;width:180px;height:180px"><svg viewBox="0 0 180 180" width="180" height="180" style="transform:rotate(-90deg)"><circle r="${R}" cx="90" cy="90" fill="none" stroke="var(--line)" stroke-width="22"/>${arcs}</svg><div style="position:absolute;inset:0;display:grid;place-content:center;text-align:center"><b class="num" style="font-size:22px">${esc(center.value)}</b><span class="mute" style="font-size:11px">${esc(center.label)}</span></div></div><div class="legend" style="flex-direction:column;gap:8px;min-width:150px">${items.map((it) => `<span><i style="background:${esc(it.color)}"></i>${esc(it.label)}<b class="num" style="margin-left:auto;color:var(--text);padding-left:14px">${esc(fmt(it.value, total))}</b></span>`).join('')}</div></div>`;
+  el.innerHTML = `<div style="display:flex;gap:22px;align-items:center;flex-wrap:wrap;justify-content:center"><div style="position:relative;width:180px;height:180px"><svg role="img" aria-label="${esc(center.label || 'Breakdown chart')}" viewBox="0 0 180 180" width="180" height="180" style="transform:rotate(-90deg)"><circle r="${R}" cx="90" cy="90" fill="none" stroke="var(--line)" stroke-width="22"/>${arcs}</svg><div style="position:absolute;inset:0;display:grid;place-content:center;text-align:center"><b class="num" style="font-size:22px">${esc(center.value)}</b><span class="mute" style="font-size:11px">${esc(center.label)}</span></div></div><div class="legend" style="flex-direction:column;gap:8px;min-width:150px">${items.map((it) => `<span><i style="background:${esc(it.color)}"></i>${esc(it.label)}<b class="num" style="margin-left:auto;color:var(--text);padding-left:14px">${esc(fmt(it.value, total))}</b></span>`).join('')}</div></div>`;
   if (!reduce())
     el.querySelectorAll('.arc').forEach((c, i) => {
       const da = c.getAttribute('stroke-dasharray');
@@ -187,7 +188,7 @@ export function radar(el, axes, color = '#7c5cff') {
   const poly = (v) => axes.map((a, i) => P(i, v ?? a.value).join(',')).join(' ');
   const rings = [0.25, 0.5, 0.75, 1].map((v) => `<polygon points="${poly(v)}" fill="none" stroke="var(--line)"/>`).join('');
   const labels = axes.map((a, i) => { const [x, y] = P(i, 1.3); return `<text x="${x}" y="${y + 4}" text-anchor="middle" style="font-size:11px">${esc(a.label)}</text>`; }).join('');
-  el.innerHTML = `<svg class="chart" viewBox="0 0 ${S} ${S}" width="100%" style="max-width:320px;margin:auto;display:block;overflow:visible">${rings}${axes.map((_, i) => `<line x1="${c}" y1="${c}" x2="${P(i, 1)[0]}" y2="${P(i, 1)[1]}" stroke="var(--line)"/>`).join('')}<polygon class="rd" points="${poly()}" fill="${color}" fill-opacity=".3" stroke="${color}" stroke-width="2"/>${labels}</svg>`;
+  el.innerHTML = `<svg class="chart" role="img" aria-label="Branch health breakdown radar" viewBox="0 0 ${S} ${S}" width="100%" style="max-width:320px;margin:auto;display:block;overflow:visible">${rings}${axes.map((_, i) => `<line x1="${c}" y1="${c}" x2="${P(i, 1)[0]}" y2="${P(i, 1)[1]}" stroke="var(--line)"/>`).join('')}<polygon class="rd" points="${poly()}" fill="${color}" fill-opacity=".3" stroke="${color}" stroke-width="2"/>${labels}</svg>`;
   const pg = el.querySelector('.rd');
   if (!reduce()) { pg.style.transformOrigin = 'center'; pg.style.transformBox = 'fill-box'; pg.animate([{ transform: 'scale(.2)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], { duration: 900, easing: 'cubic-bezier(.34,1.56,.64,1)' }); }
 }

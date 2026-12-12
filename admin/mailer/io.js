@@ -25,10 +25,29 @@ function connect() {
     config: async () => { const s = await db.doc('config/store').get(); return s.exists ? s.data() : {}; },
     menu: async () => { const s = await db.doc('config/menu').get(); return s.exists ? s.data() : null; },
     recentOrders: async (sinceMs) => mapOrders(await db.collection('orders').where('at', '>=', admin.firestore.Timestamp.fromMillis(sinceMs)).limit(1000).get()),
-    ordersBetween: async (a, b) => mapOrders(await db.collection('orders').where('at', '>=', admin.firestore.Timestamp.fromMillis(a)).where('at', '<', admin.firestore.Timestamp.fromMillis(b)).limit(2000).get()),
+    ordersBetween: async (a, b) => {
+      const out = [];
+      let q = db.collection('orders').where('at', '>=', admin.firestore.Timestamp.fromMillis(a)).where('at', '<', admin.firestore.Timestamp.fromMillis(b)).orderBy('at').limit(1000);
+      while (true) {
+        const snap = await q.get();
+        if (snap.empty) break;
+        out.push(...mapOrders(snap));
+        if (snap.size < 1000) break;
+        q = q.startAfter(snap.docs[snap.docs.length - 1]);
+      }
+      return out;
+    },
     phonesBetween: async (a, b) => {
-      const snap = await db.collection('orders').where('at', '>=', admin.firestore.Timestamp.fromMillis(a)).where('at', '<', admin.firestore.Timestamp.fromMillis(b)).select('p').limit(2000).get();
-      return snap.docs.map((d) => ({ id: d.id, data: d.data() }));
+      const out = [];
+      let q = db.collection('orders').where('at', '>=', admin.firestore.Timestamp.fromMillis(a)).where('at', '<', admin.firestore.Timestamp.fromMillis(b)).orderBy('at').select('p').limit(1000);
+      while (true) {
+        const snap = await q.get();
+        if (snap.empty) break;
+        for (const d of snap.docs) out.push({ id: d.id, data: d.data() });
+        if (snap.size < 1000) break;
+        q = q.startAfter(snap.docs[snap.docs.length - 1]);
+      }
+      return out;
     },
     status: async (id) => { const s = await db.doc(`status/${id}`).get(); return s.exists ? s.data() : null; },
     statusesFor: async (ids) => {

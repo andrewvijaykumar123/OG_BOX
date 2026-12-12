@@ -78,9 +78,9 @@ export async function ingestRollups(p, body) {
         int(r.items ?? 0, `${at}.items`),
         int(r.custNew ?? 0, `${at}.custNew`),
         int(r.custRepeat ?? 0, `${at}.custRepeat`),
-        0,
-        0,
-        0,
+        int(r.prepN ?? 0, `${at}.prepN`),
+        int(r.prepSum ?? 0, `${at}.prepSum`),
+        int(r.prepOk ?? 0, `${at}.prepOk`),
         JSON.stringify(byChannel),
         JSON.stringify(byHour),
         JSON.stringify(byMethod),
@@ -91,4 +91,91 @@ export async function ingestRollups(p, body) {
   });
   await p.db.batch(stmts);
   return { stored: stmts.length };
+}
+
+/**
+ * Accepts a real-time operational event from the OG Box Relay Worker (order placed, status change, event booking).
+ * Stores a live snapshot in `entities` (for Live Floor & Events views) and idempotently bumps `metrics_daily`.
+ */
+export async function ingestEvent(p, body) {
+  const { tenantId, outletId, event } = body ?? {};
+  if (typeof tenantId !== 'string' || typeof outletId !== 'string' || !event || typeof event !== 'object')
+    throw validation('tenantId, outletId, and event are required');
+  const id = String(event.id ?? '').slice(0, 60);
+  if (!id) throw validation('event.id is required');
+  const ts = Number(event.ts) || p.now();
+  const istDay = new Date(ts + 330 * 60000).toISOString().slice(0, 10);
+  const now = toIso(p.now());
+  const kind = event.type === 'event_booking' || event.type === 'event_status' ? 'event_booking' : 'order';
+  const extId = `EXT-${id}`;
+  const existing = await p.db.first(
+    'SELECT version, data FROM entities WHERE tenant_id = ? AND kind = ? AND id = ?',
+    [tenantId, kind, extId],
+  );
+  const prev = existing ? JSON.parse(existing.data) : {};
+  const merged = {
+    ...prev,
+    id: extId,
+    externalId: id,
+    businessDate: prev.businessDate || istDay,
+    status: event.status || prev.status || 'pending',
+    channel: event.svc || prev.channel || 'dine',
+    payMode: event.pay || prev.payMode || 'counter',
+    total: event.total !== undefined ? Math.round(Number(event.total) * 100) : (prev.total ?? 0),
+    discount: event.disc !== undefined ? Math.round(Number(event.disc) * 100) : (prev.discount ?? 0),
+    items: Array.isArray(event.items) ? event.items : (prev.items ?? []),
+    placedAt: prev.placedAt || ts,
+    updatedAt: ts,
+  };
+  const stmts = [
+    existing
+      ? {
+          sql: 'UPDATE entities SET version = version + 1, data = ?, updated_at = ? WHERE tenant_id = ? AND kind = ? AND id = ?',
+          params: [JSON.stringify(merged), now, tenantId, kind, extId],
+        }
+      : {
+          sql: 'INSERT INTO entities (tenant_id, kind, id, outlet_id, version, data, created_at, updated_at) VALUES (?,?,?, ?,1,?,?,?)',
+          params: [tenantId, kind, extId, outletId, JSON.stringify(merged), now, now],
+        },
+  ];
+  if (kind === 'order' && (merged.status === 'completed' || merged.status === 'rejected') && prev.status !== merged.status) {
+    const isOk = merged.status === 'completed';
+    const dOrd = isOk ? 1 : 0;
+    const dCan = isOk ? 0 : 1;
+    const dNet = isOk ? merged.total : 0;
+    stmts.push({
+      sql: `INSERT INTO metrics_daily (tenant_id, outlet_id, business_date, orders, cancelled, gross, discounts, net_sales, tax, takings, refunds, items, cust_new, cust_repeat, prep_n, prep_sum, prep_ok, by_channel, by_hour, by_method, top_items, updated_at)
+            VALUES (?,?,?,?,?,?,?, ?,?,?,?,?,?,?,?,?,?, '{}','{}','{}','{}',?)
+            ON CONFLICT(tenant_id, outlet_id, business_date) DO UPDATE SET
+              orders = orders + excluded.orders,
+              cancelled = cancelled + excluded.cancelled,
+              gross = gross + excluded.gross,
+              discounts = discounts + excluded.discounts,
+              net_sales = net_sales + excluded.net_sales,
+              takings = takings + excluded.takings,
+              updated_at = excluded.updated_at`,
+      params: [
+        tenantId,
+        outletId,
+        merged.businessDate,
+        dOrd,
+        dCan,
+        dNet + (isOk ? merged.discount : 0),
+        isOk ? merged.discount : 0,
+        dNet,
+        0,
+        dNet,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        now,
+      ],
+    });
+  }
+  await p.db.batch(stmts);
+  return { ok: true, id: extId, status: merged.status };
 }

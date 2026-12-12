@@ -128,9 +128,12 @@ export class Insights {
   }
 
   #range(q, asOf) {
-    const days = Math.max(1, Math.min(730, Number(q.days) || 30));
     const to = /^\d{4}-\d{2}-\d{2}$/.test(q.to ?? '') ? q.to : asOf;
-    const from = addDays(to, -(days - 1));
+    const validFrom = /^\d{4}-\d{2}-\d{2}$/.test(q.from ?? '') && q.from <= to ? q.from : null;
+    const days = validFrom
+      ? Math.max(1, Math.min(730, Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${validFrom}T00:00:00Z`)) / DAY) + 1))
+      : Math.max(1, Math.min(730, Number(q.days) || 30));
+    const from = validFrom ?? addDays(to, -(days - 1));
     return { days, from, to, prevFrom: addDays(from, -days), prevTo: addDays(from, -1) };
   }
 
@@ -483,5 +486,53 @@ export class Insights {
       };
     });
     return { range: r, brands: out };
+  }
+
+  /** Real-time intraday operations pulse for today (IST), plus 4-week same-weekday baseline. */
+  async livePulse() {
+    const today = new Date(this.p.now() + 330 * 60000).toISOString().slice(0, 10);
+    const liveRows = await this.p.db.all(
+      "SELECT tenant_id, outlet_id, id, data, updated_at FROM entities WHERE kind = 'order' AND deleted_at IS NULL AND json_extract(data, '$.businessDate') = ? ORDER BY updated_at DESC LIMIT 200",
+      [today],
+    );
+    const counts = { pending: 0, accepted: 0, cooking: 0, ready: 0, out: 0, completed: 0, rejected: 0 };
+    let net = 0;
+    const orders = liveRows.map((r) => {
+      const d = jparse(r.data);
+      const st = d.status || 'pending';
+      counts[st] = (counts[st] || 0) + 1;
+      if (st === 'completed') net += Number(d.total || 0);
+      return {
+        id: d.externalId || r.id,
+        tenantId: r.tenant_id,
+        outletId: r.outlet_id,
+        status: st,
+        channel: d.channel || 'dine',
+        payMode: d.payMode || 'counter',
+        total: Number(d.total || 0),
+        placedAt: d.placedAt || Date.parse(r.updated_at),
+        updatedAt: d.updatedAt || Date.parse(r.updated_at),
+      };
+    });
+    const rollupToday = await this.p.db.first(
+      'SELECT COALESCE(SUM(orders),0) AS orders, COALESCE(SUM(net_sales),0) AS net, COALESCE(SUM(cancelled),0) AS cancelled FROM metrics_daily WHERE business_date = ?',
+      [today],
+    );
+    const baselineDays = [1, 2, 3, 4].map((w) => addDays(today, -7 * w));
+    const base = await this.p.db.first(
+      `SELECT COALESCE(AVG(net_sales),0) AS avgNet, COALESCE(AVG(orders),0) AS avgOrders FROM metrics_daily WHERE business_date IN (?,?,?,?)`,
+      baselineDays,
+    );
+    return {
+      today,
+      counts,
+      activeCount: counts.pending + counts.accepted + counts.cooking + counts.ready + counts.out,
+      todayNet: Math.max(net, Number(rollupToday?.net || 0)),
+      todayOrders: Math.max(counts.completed, Number(rollupToday?.orders || 0)),
+      todayCancelled: Math.max(counts.rejected, Number(rollupToday?.cancelled || 0)),
+      baselineNet: Math.round(Number(base?.avgNet || 0)),
+      baselineOrders: Math.round(Number(base?.avgOrders || 0)),
+      orders: orders.slice(0, 30),
+    };
   }
 }

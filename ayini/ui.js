@@ -187,20 +187,27 @@ export function save(blob, name) {
 /** Segmented control with a sliding pill. */
 export function seg(el, options, value, onPick) {
   el.classList.add('seg');
-  el.innerHTML = `<span class="pill"></span>${options.map(([v, l]) => `<button data-v="${esc(v)}" class="${v === value ? 'on' : ''}">${esc(l)}</button>`).join('')}`;
+  el.innerHTML = `<span class="pill"></span>${options.map(([v, l]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${v === value ? 'true' : 'false'}" class="${v === value ? 'on' : ''}">${esc(l)}</button>`).join('')}`;
+  let ro = null;
   const place = () => {
+    if (!el.isConnected) { ro?.disconnect(); return; }
     const on = $('button.on', el);
     const pill = $('.pill', el);
     if (on && pill) { pill.style.left = `${on.offsetLeft}px`; pill.style.width = `${on.offsetWidth}px`; }
   };
   requestAnimationFrame(place);
   document.fonts?.ready?.then(place).catch(() => {});
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(place).observe(el);
+  if (typeof ResizeObserver !== 'undefined') { ro = new ResizeObserver(place); ro.observe(el); }
   el.onclick = (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    $$('button', el).forEach((x) => x.classList.toggle('on', x === b));
+    $$('button', el).forEach((x) => {
+      const on = x === b;
+      x.classList.toggle('on', on);
+      x.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
     place();
     onPick(b.dataset.v);
   };
+  return () => ro?.disconnect();
 }

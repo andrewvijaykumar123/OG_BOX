@@ -163,13 +163,20 @@ export class ConsoleAuth {
     return rows.map((r) => ({ ...r, detail: JSON.parse(r.detail) }));
   }
 
-  /** Recompute the chain; returns the first broken sequence number or null. */
+  /** Recompute the chain in bounded chunks; returns the first broken sequence number or null. */
   async verifyAudit() {
     let prev = '';
-    for (const r of await this.db.all('SELECT * FROM console_audit ORDER BY seq')) {
-      const sum = await sha256Hex([prev, r.ts, r.actor, r.action, r.target ?? '', r.detail].join('|'));
-      if (sum !== r.checksum) return r.seq;
-      prev = r.checksum;
+    let lastSeq = 0;
+    while (true) {
+      const rows = await this.db.all('SELECT * FROM console_audit WHERE seq > ? ORDER BY seq LIMIT 500', [lastSeq]);
+      if (!rows.length) break;
+      for (const r of rows) {
+        const sum = await sha256Hex([prev, r.ts, r.actor, r.action, r.target ?? '', r.detail].join('|'));
+        if (sum !== r.checksum) return r.seq;
+        prev = r.checksum;
+        lastSeq = r.seq;
+      }
+      if (rows.length < 500) break;
     }
     return null;
   }

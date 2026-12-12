@@ -1,6 +1,7 @@
 import { AppError, forbidden, notFound, toAppError, unauthorized, validation } from '../kernel/errors.js';
 import { newId, safeEqual } from '../kernel/util.js';
-import { ingestRollups } from './ingest.js';
+import { ingestEvent, ingestRollups } from './ingest.js';
+import { askAyini, eventsSummary, financeSummary, growthSummary, menuIntel, tallyExport } from './intel.js';
 import { narrate } from './anomaly.js';
 import { PLANS } from './tenants.js';
 import { ROLES, can } from './access.js';
@@ -20,6 +21,22 @@ const MAX_BODY = 64 * 1024;
 const MAX_INGEST = 1024 * 1024;
 const ID = '[A-Za-z0-9_-]{1,40}';
 
+async function pushRelaySync(cfg, tenantId, action, payload) {
+  if (!cfg.relaySyncUrl || !cfg.relaySyncSecret) return;
+  if (tenantId && tenantId !== 'ogbox') return;
+  const body = JSON.stringify({ action, ...payload });
+  const ts = Date.now();
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(cfg.relaySyncSecret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${ts}.${body}`));
+  const hex = [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  await fetch(`${String(cfg.relaySyncUrl).replace(/\/$/, '')}/platform-sync`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Platform-Sig': `t=${ts},v1=${hex}` },
+    body,
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => {});
+}
+
 const csvCell = (v) => {
   let t = v === null || v === undefined ? '' : String(v);
   if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; // blocks spreadsheet formula injection
@@ -34,7 +51,7 @@ const pct = (b) => (b === null || b === undefined ? '' : (b / 100).toFixed(2));
  * Ayini console API (`/v1/console/*`). Completely separate from the tenant API: it has its own principal, never builds a
  * tenant request context, and every response is `no-store`. Read endpoints serve rollups; changes are audited.
  * @param {any} p platform
- * @param {{ allowedOrigins?: string[], ingestKey?: string, logger?: (l: any) => void, onError?: (e: any, info: any) => void, onSecurity?: (l: any) => void, trustedIpSecret?: string }} [cfg]
+ * @param {{ allowedOrigins?: string[], ingestKey?: string, logger?: (l: any) => void, onError?: (e: any, info: any) => void, onSecurity?: (l: any) => void, trustedIpSecret?: string, relaySyncUrl?: string, relaySyncSecret?: string }} [cfg]
  */
 export function createConsoleApi(p, cfg = {}) {
   const origins = new Set(cfg.allowedOrigins ?? []);
@@ -72,6 +89,18 @@ export function createConsoleApi(p, cfg = {}) {
 
   /** @type {{ method: string, re: RegExp, auth?: boolean, max?: number, perm?: string, h: (c: any) => Promise<any> }[]} */
   const routes = [
+    {
+      method: 'POST',
+      re: /^\/ingest\/event$/,
+      auth: false,
+      max: MAX_INGEST,
+      h: async (c) => {
+        await p.limiter.hit(`console:ingest:${c.ip}`, 300, 60);
+        const key = cfg.ingestKey;
+        if (!key || !safeEqual(c.req.headers.get('x-ingest-key') ?? '', key)) throw unauthorized();
+        return ingestEvent(p, c.body);
+      },
+    },
     {
       method: 'POST',
       re: /^\/ingest$/,
@@ -156,6 +185,31 @@ export function createConsoleApi(p, cfg = {}) {
     },
     {
       method: 'GET',
+      re: /^\/live$/,
+      h: async () => insights.livePulse(),
+    },
+    {
+      method: 'POST',
+      re: /^\/ai\/query$/,
+      h: async (c) => askAyini(p, insights, c.body?.question, c.q),
+    },
+    tenantRoute('GET', '/menu-intel', 'read', async (c) => menuIntel(p, insights, c.m.id, c.q)),
+    tenantRoute('GET', '/finance', 'billing', async (c) => financeSummary(p, insights, c.m.id, c.q)),
+    tenantRoute('GET', '/growth', 'read', async (c) => growthSummary(p, insights, c.m.id, c.q)),
+    tenantRoute('GET', '/events', 'read', async (c) => eventsSummary(p, insights, c.m.id)),
+    tenantRoute('GET', '/exports/tally', 'export', async (c) => {
+      const xml = await tallyExport(p, insights, c.m.id, c.q);
+      return new Response(xml, {
+        status: 200,
+        headers: {
+          'content-type': 'application/xml; charset=utf-8',
+          'content-disposition': `attachment; filename="tally-${c.m.id}.xml"`,
+          'cache-control': 'no-store',
+        },
+      });
+    }),
+    {
+      method: 'GET',
       re: /^\/overview$/,
       h: async (c) => {
         const pf = await insights.portfolio(c.q);
@@ -209,9 +263,18 @@ export function createConsoleApi(p, cfg = {}) {
       });
     }),
     tenantRoute('GET', '/controls', 'read', async (c) => control.view(c.m.id)),
-    tenantRoute('POST', '/controls', 'control', (c) =>
-      sensitive(c, 'control.update', c.m.id, { id: c.m.id, patch: c.body?.patch, reason: c.body?.reason }),
-    ),
+    tenantRoute('POST', '/controls', 'control', async (c) => {
+      const r = await sensitive(c, 'control.update', c.m.id, { id: c.m.id, patch: c.body?.patch, reason: c.body?.reason });
+      const kc = c.body?.patch?.config?.killChannels || [];
+      const dis = c.body?.patch?.disabledOutlets;
+      if (r && !r.pending && c.body?.patch) {
+        const storePatch = {};
+        if (Array.isArray(dis)) storePatch.open = dis.length === 0;
+        if (Array.isArray(kc)) storePatch.del = !kc.includes('deliver');
+        if (Object.keys(storePatch).length) void pushRelaySync(cfg, c.m.id, 'store', { patch: storePatch });
+      }
+      return r;
+    }),
     tenantRoute('POST', '/controls/rollback', 'control', (c) =>
       sensitive(c, 'control.rollback', c.m.id, { id: c.m.id, version: c.body?.version, reason: c.body?.reason }),
     ),
@@ -220,7 +283,18 @@ export function createConsoleApi(p, cfg = {}) {
       'POST',
       '/menu/publish',
       'menu',
-      async (c) => (await confirm(c, c.body), menuPub.publish(c.m.id, c.body?.publication, c.session.actor)),
+      async (c) => {
+        await confirm(c, c.body);
+        const r = await menuPub.publish(c.m.id, c.body?.publication, c.session.actor);
+        if (r && r.status === 'published' && Array.isArray(c.body?.publication?.changes)) {
+          const px = {};
+          for (const ch of c.body.publication.changes) {
+            if (ch.itemId && Number.isFinite(ch.price)) px[ch.itemId] = [`${Date.now()}:${Math.round(ch.price / 100)}`];
+          }
+          if (Object.keys(px).length) void pushRelaySync(cfg, c.m.id, 'menu', { patch: { px } });
+        }
+        return r;
+      },
     ),
     tenantRoute('POST', `/menu/(?<pid>PUB-[A-Z0-9]+)/(?<op>promote|rollback)`, 'menu', async (c) => {
       await confirm(c, c.body);
@@ -276,13 +350,21 @@ export function createConsoleApi(p, cfg = {}) {
       method: 'POST',
       re: /^\/announcements$/,
       perm: 'comms',
-      h: async (c) => p.announcements.create(c.body?.announcement, c.session.actor),
+      h: async (c) => {
+        const r = await p.announcements.create(c.body?.announcement, c.session.actor);
+        void pushRelaySync(cfg, r.tenantId || 'ogbox', 'announcements', { data: { active: r } });
+        return r;
+      },
     },
     {
       method: 'POST',
       re: new RegExp(`^/announcements/(?<id>ANN-[A-Z0-9]+)/cancel$`),
       perm: 'comms',
-      h: async (c) => p.announcements.cancel(c.m.id, c.session.actor),
+      h: async (c) => {
+        const r = await p.announcements.cancel(c.m.id, c.session.actor);
+        void pushRelaySync(cfg, 'ogbox', 'announcements', { data: { active: null } });
+        return r;
+      },
     },
     {
       method: 'GET',

@@ -13,34 +13,52 @@ const IST_MS = 330 * 60000;
 const HOUR_OF = (ts) => new Date(ts + IST_MS).getUTCHours();
 const bump = (o, k, n = 1) => { o[k] = (o[k] || 0) + n; };
 
-/** Pure: build one day's rollup from [{ o: order, s: status }] and the set of phone numbers that ordered before that day. */
+const normPhone = (p) => String(p || '').replace(/\D/g, '').slice(-10);
+
+/** Pure: build one day's rollup from [{ o: order, s: status, u?: updatedMs }] and the set of phone numbers that ordered before that day. */
 function buildDay(LH, day, rows, seenBefore) {
-  const paise = (rupees) => Math.round(rupees * 100);
-  const r = { date: day, orders: 0, cancelled: 0, net: 0, items: 0, custNew: 0, custRepeat: 0, byChannel: {}, byHour: {}, byMethod: {}, topItems: {} };
+  const paise = (rupees) => Math.round((Number(rupees) || 0) * 100);
+  const r = { date: day, orders: 0, cancelled: 0, gross: 0, discounts: 0, net: 0, tax: 0, items: 0, custNew: 0, custRepeat: 0, prepN: 0, prepSum: 0, prepOk: 0, byChannel: {}, byHour: {}, byMethod: {}, topItems: {} };
   const phones = new Set();
-  for (const { o, s } of rows) {
+  for (const { o, s, u } of rows) {
     if (s === 'rejected') { r.cancelled++; continue; }
     if (s !== 'completed') continue;
     const total = paise(o.total);
+    const disc = paise(o.disc || 0);
+    const tax = o.gr ? Math.round((total * Number(o.gr)) / (o.gx ? 100 + Number(o.gr) : 100)) : 0;
     r.orders++;
     r.net += total;
+    r.discounts += disc;
+    r.tax += tax;
+    if (u && o.ts && u > o.ts) {
+      const mins = Math.round((u - o.ts) / 60000);
+      if (mins >= 1 && mins <= 180) {
+        r.prepN++;
+        r.prepSum += mins;
+        if (mins <= 20) r.prepOk++;
+      }
+    }
     const ch = (r.byChannel[o.svc] ||= { o: 0, n: 0 });
     ch.o++;
     ch.n += total;
     bump(r.byHour, HOUR_OF(o.ts));
-    bump(r.byMethod, o.src === 'counter' ? (o.pm === 'upi' ? 'upi_qr' : o.pm) : o.pay === 'counter' ? 'counter' : 'upi_qr', total);
+    const method = o.src === 'counter' ? (o.pm === 'upi' ? 'upi_qr' : o.pm) : o.pay === 'counter' ? (o.svc === 'deliver' ? 'cod' : 'counter') : 'upi_qr';
+    bump(r.byMethod, method, total);
+    let itemGross = 0;
     for (const [id, qty] of o.it) {
       const price = paise(LH.priceAt(id, o.ts));
       const t = (r.topItems[id] ||= [0, 0, ((LH.ITEMS.get && LH.ITEMS.get(id)) || {}).name || id]);
       t[0] += qty;
       t[1] += price * qty;
+      itemGross += price * qty;
       r.items += qty;
     }
-    if (o.p) phones.add(o.p);
+    r.gross += itemGross || total;
+    const np = normPhone(o.p);
+    if (np.length >= 10) phones.add(np);
   }
   for (const p of phones) seenBefore.has(p) ? r.custRepeat++ : r.custNew++;
   for (const p of phones) seenBefore.add(p);
-  r.gross = r.net;
   return r;
 }
 
@@ -53,7 +71,10 @@ async function run({ store, days, now = Date.now(), post, log = console.log }) {
   const first = lib.dayBounds(list[0]).start;
   const seen = new Set();
   const prevRaw = store.phonesBetween ? await store.phonesBetween(first - 120 * 86400000, first) : await store.ordersBetween(first - 120 * 86400000, first);
-  for (const x of prevRaw) if (x.data.p) seen.add(String(x.data.p).replace(/[^\d+]/g, '').slice(0, 15));
+  for (const x of prevRaw) {
+    const np = normPhone(x.data.p);
+    if (np.length >= 10) seen.add(np);
+  }
   const rows = [];
   for (const day of list) {
     const { start, end } = lib.dayBounds(day);
@@ -63,7 +84,8 @@ async function run({ store, days, now = Date.now(), post, log = console.log }) {
     const entries = [];
     for (const o of orders) {
       const st = stMap ? stMap.get(o.id) : await store.status(o.id);
-      entries.push({ o, s: (st && st.s) || 'pending' });
+      const u = st && st.u && st.u.toMillis ? st.u.toMillis() : Number(st && st.u) || 0;
+      entries.push({ o, s: (st && st.s) || 'pending', u });
     }
     rows.push(buildDay(LH, day, entries, seen));
   }

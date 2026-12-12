@@ -244,8 +244,8 @@ async function menu(box, { id, rerender }) {
   };
   $('[data-pub]', box).onclick = () => publish($$('[data-np]', box).filter((x) => x.value !== '').map((x) => ({ itemId: x.dataset.np, price: Math.round(Number(x.value) * 100) })));
   $('[data-new]', box).onclick = async () => {
-    const f = await ask('New menu item', 'Added at the price below. In a canary, other branches get it after promotion.', [{ name: 'name', label: 'Name', required: true }, { name: 'price', label: 'Price (₹)', type: 'number', min: 0, required: true }, { name: 'station', label: 'Kitchen station', value: 'kitchen', required: true }]);
-    if (f) publish([{ price: Math.round(f.price * 100), item: { name: f.name, station: f.station, rateBps: 500, hsn: '996331' } }]);
+    const f = await ask('New menu item', 'Added at the price below. In a canary, other branches get it after promotion.', [{ name: 'name', label: 'Name', required: true }, { name: 'price', label: 'Price (₹)', type: 'number', min: 0, required: true }, { name: 'station', label: 'Kitchen station', value: 'kitchen', required: true }, { name: 'rateBps', label: 'GST slab', type: 'select', value: '500', options: [['0', '0% (Exempt)'], ['500', '5% GST'], ['1200', '12% GST'], ['1800', '18% GST']] }]);
+    if (f) publish([{ price: Math.round(f.price * 100), item: { name: f.name, station: f.station, rateBps: Number(f.rateBps ?? 500), hsn: '996331' } }]);
   };
   $$('[data-op]', box).forEach((b) => (b.onclick = async () => {
     const r = await secured({ title: `${b.dataset.op === 'promote' ? 'Promote' : 'Roll back'} publication?`, body: b.dataset.op === 'promote' ? 'The new prices go live at every remaining branch.' : 'Prices return to what they were before this publication.', danger: b.dataset.op === 'rollback', action: b.dataset.op === 'promote' ? 'Promote' : 'Roll back' }, (confirm) =>
@@ -258,7 +258,7 @@ async function supportTab(box, { id, rerender }) {
   const enc = encodeURIComponent(id);
   const log = (await api(`/brands/${enc}/support/log`, { fresh: true })).items;
   let v = null;
-  try { v = await api(`/brands/${enc}/support/view`, { fresh: true }); if (v.active === false) v = null; } catch { /* no active grant */ }
+  try { v = await api(`/brands/${enc}/support/view`, { fresh: true }); if (v.active === false) v = null; } catch (e) { if (e.status !== 403 && e.status !== 404) throw e; }
   const logCard = `<div class="card rise" style="margin-top:16px"><h3>Visible to the brand</h3><p class="mute" style="margin-bottom:8px">The brand's owners can see every access below.</p>${log.length ? log.slice(0, 12).map((l) => `<div class="alert info"><span class="ic">•</span><p><b>${esc(l.action)}</b><br><small>${esc(l.actor)} · ${when(l.ts)}${l.detail?.reason ? ` · ${esc(l.detail.reason)}` : ''}</small></p></div>`).join('') : '<p class="mute">No support access so far.</p>'}</div>`;
   if (!v) {
     mount(box, html`<div class="card rise"><h3>Support access</h3><p class="mute">View how this brand is set up, read-only, for 5 to 30 minutes. A reason is required and the brand can see it.</p><form data-f style="margin-top:12px">${raw(field('Reason', '<input class="in" name="reason" required minlength="10" maxlength="200" aria-label="Reason" placeholder="e.g. Investigating missing menu item">') + field('Minutes', '<input class="in num" name="minutes" type="number" min="5" max="30" value="15" aria-label="Minutes">'))}<button class="btn pri" ${can('support') ? '' : 'disabled'}>Start support access</button></form></div>${raw(logCard)}`);
@@ -383,7 +383,8 @@ views.team = async ({ root, setTitle, rerender }) => {
     if (f.password.length < 12) return toast('Password must be at least 12 characters', 'bad');
     const r = await secured({ title: 'Add operator?', body: f.username }, (confirm) => api('/users', { method: 'POST', body: { user: f, confirm } }));
     if (r?.totpSecret) {
-      modal(html`<h2>Two-step secret</h2><p class="mute">Add this to an authenticator app now. It is not shown again.</p><p class="num" style="font-size:18px;word-break:break-all;margin:14px 0">${r.totpSecret}</p>`);
+      const m = modal(html`<h2>Two-step secret</h2><p class="mute">Add this to an authenticator app now. It is not shown again.</p><p class="num" style="font-size:18px;word-break:break-all;margin:14px 0">${r.totpSecret}</p><div class="acts"><button type="button" class="btn pri" data-ok>Done</button></div>`);
+      $('[data-ok]', m.el).onclick = m.close;
       rerender();
     } else if (r) rerender();
   });
@@ -394,7 +395,8 @@ views.team = async ({ root, setTitle, rerender }) => {
     const user = { role: f.role, active: f.active, ...(f.password ? { password: f.password } : {}) };
     const r = await secured({ title: 'Apply changes?', body: 'The operator is signed out.' }, (confirm) => api(`/users/${b.dataset.edit}`, { method: 'POST', body: { user, confirm } }));
     if (r?.totpSecret) {
-      modal(html`<h2>Two-step secret</h2><p class="mute">Share this secret for the new owner's authenticator app. It is not shown again.</p><p class="num" style="font-size:18px;word-break:break-all;margin:14px 0">${r.totpSecret}</p>`);
+      const m = modal(html`<h2>Two-step secret</h2><p class="mute">Share this secret for the new owner's authenticator app. It is not shown again.</p><p class="num" style="font-size:18px;word-break:break-all;margin:14px 0">${r.totpSecret}</p><div class="acts"><button type="button" class="btn pri" data-ok>Done</button></div>`);
+      $('[data-ok]', m.el).onclick = m.close;
     }
     if (r) rerender();
   }));

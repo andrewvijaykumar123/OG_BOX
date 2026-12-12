@@ -1,6 +1,7 @@
 import { api, auth, can, login, logout } from './api.js';
 import { views, onboard } from './views.js';
 import './control.js';
+import { openAskAyini } from './intel.js';
 import { $, $$, html, raw, esc, mount, theme, toggleTheme, setTheme, THEMES, toast, modal, save, seg } from './ui.js';
 
 theme();
@@ -52,7 +53,12 @@ export function openThemePicker() {
 const app = document.getElementById('app');
 const ICONS = {
   overview: '<rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/>',
+  live: '<circle cx="12" cy="12" r="3"/><path d="M5 12a7 7 0 0114 0M2 12a10 10 0 0120 0"/>',
   brands: '<path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/>',
+  menuIntel: '<path d="M4 6h16M4 12h10M4 18h7"/><circle cx="18" cy="15" r="3"/>',
+  finance: '<path d="M12 2v20M17 5H9.5a3.5 3.5 0 000 7h5a3.5 3.5 0 010 7H6"/>',
+  growth: '<path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/>',
+  events: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4"/>',
   compare: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
   alerts: '<path d="M6 8a6 6 0 0112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21a2 2 0 004 0"/>',
   usage: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
@@ -62,7 +68,7 @@ const ICONS = {
   audit: '<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>',
 };
-const ALL_NAV = [['overview', 'Overview', 'read'], ['brands', 'Brands', 'read'], ['compare', 'Compare', 'read'], ['alerts', 'Alerts', 'read'], ['usage', 'Plans & usage', 'read'], ['billing', 'Billing', 'billing'], ['comms', 'Communications', 'comms'], ['team', 'Team & approvals', 'read'], ['audit', 'Audit log', 'audit'], ['settings', 'Settings', 'read']];
+const ALL_NAV = [['overview', 'Overview', 'read'], ['live', 'Live pulse', 'read'], ['brands', 'Brands', 'read'], ['menuIntel', 'Menu intel', 'read'], ['finance', 'Finance & P&L', 'billing'], ['growth', 'Customers', 'read'], ['events', 'Events', 'read'], ['compare', 'Compare', 'read'], ['alerts', 'Alerts', 'read'], ['usage', 'Plans & usage', 'read'], ['billing', 'Billing', 'billing'], ['comms', 'Communications', 'comms'], ['team', 'Team & approvals', 'read'], ['audit', 'Audit log', 'audit'], ['settings', 'Settings', 'read']];
 const visibleNav = () => ALL_NAV.filter(([, , perm]) => can(perm)).map(([k, l]) => [k, l]);
 const LOGO = `<svg viewBox="0 0 48 48" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c5cff"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><path d="M24 3l18 10.5v21L24 45 6 34.5v-21z" fill="url(#lg)"/><path d="M15 33l9-18 9 18M18.5 27h11" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const ambient = raw('<div class="aurora" aria-hidden="true"><i></i><i></i><i></i></div><div class="grain" aria-hidden="true"></div>');
@@ -129,22 +135,41 @@ function signOut() {
 }
 
 function renderShell() {
+  const navItems = visibleNav();
   mount(app, html`${ambient}<div class="shell ${localStorage.getItem('ayini.slim') ? 'slim' : ''}">
     <aside class="side"><div class="logo">${raw(LOGO)}<div><b>Ayini</b><small>A Cornerstone Tech Product</small></div></div>
-      <nav class="nav" aria-label="Main">${raw(visibleNav().map(([k, l]) => `<a href="#/${k}" data-nav="${k}" aria-label="${l}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg><span>${l}</span>${k === 'alerts' ? '<em class="badge" data-badge hidden></em>' : ''}</a>`).join(''))}</nav>
+      <nav class="nav" aria-label="Main">${raw(navItems.map(([k, l], i) => `<a href="#/${k}" data-nav="${k}" data-mob="${i < 4 ? '1' : '0'}" aria-label="${l}"><svg viewBox="0 0 24 24">${ICONS[k]}</svg><span>${l}</span>${k === 'alerts' ? '<em class="badge" data-badge hidden></em>' : ''}</a>`).join(''))}${raw(navItems.length > 4 ? '<button type="button" class="nav-more" data-more aria-label="More pages"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg><span>More</span></button>' : '')}</nav>
       <div class="side-foot"><button class="btn" data-slim><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg><span>Collapse</span></button></div></aside>
-    <main class="main"><header class="top"><div><div class="crumbs" data-crumbs></div><h1 data-title>Overview</h1><div class="mute" data-sub style="font-size:12px"></div></div><span class="sp"></span>
+    <main class="main"><div class="offline-bar" data-offline hidden role="status">You are offline. Showing cached views where available; live actions require a connection.</div><header class="top"><div><div class="crumbs" data-crumbs></div><h1 data-title>Overview</h1><div class="mute" data-sub style="font-size:12px"></div></div><span class="sp"></span>
       <div data-range></div>
+      <button class="btn" data-ask aria-label="Ask Ayini" title="Ask Ayini AI Co-Pilot">Ask Ayini</button>
       <button class="btn" data-install hidden aria-label="Install app" title="Install Ayini app"><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Install</button>
-      <button class="btn" data-export><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Export</button>
+      ${can('export') ? raw('<button class="btn" data-export><svg viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Export</button>') : ''}
       <button class="btn icon" data-cmdk aria-label="Search (Ctrl K)" title="Search · Ctrl K"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
       <button class="btn icon" data-theme-btn aria-label="Choose theme" title="Choose theme"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5"/></svg></button></header>
       <div data-view></div></main></div>`);
-  seg($('[data-range]'), [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '12M']], String(days), (v) => {
+  const syncNet = () => { const ob = $('[data-offline]'); if (ob) ob.hidden = navigator.onLine !== false; };
+  syncNet();
+  addEventListener('online', syncNet);
+  addEventListener('offline', syncNet);
+  seg($('[data-range]'), [['7', '7D'], ['30', '30D'], ['90', '90D'], ['365', '12M'], ['custom', 'Custom']], sessionStorage.getItem('ayini.customRange') ? 'custom' : String(days), (v) => {
+    if (v === 'custom') {
+      const m = modal(html`<h2>Custom date range</h2><form data-f style="margin-top:12px"><div class="grid g-2"><div class="field"><label for="dr-f">From</label><input id="dr-f" class="in" type="date" name="from" required></div><div class="field"><label for="dr-t">To</label><input id="dr-t" class="in" type="date" name="to" required></div></div><div class="acts"><button type="button" class="btn" data-x>Cancel</button><button class="btn pri">Apply</button></div></form>`);
+      $('[data-x]', m.el).onclick = m.close;
+      $('[data-f]', m.el).onsubmit = (e) => {
+        e.preventDefault();
+        sessionStorage.setItem('ayini.customRange', `${e.target.from.value}:${e.target.to.value}`);
+        m.close();
+        route();
+      };
+      return;
+    }
+    sessionStorage.removeItem('ayini.customRange');
     days = Number(v);
     sessionStorage.setItem('ayini.days', v);
     route();
   });
+  $('[data-ask]')?.addEventListener('click', () => openAskAyini(days));
   $('[data-theme-btn]').onclick = openThemePicker;
   $('[data-install]').onclick = triggerInstall;
   updateInstallBtn();
@@ -154,7 +179,12 @@ function renderShell() {
     s.classList.contains('slim') ? localStorage.setItem('ayini.slim', '1') : localStorage.removeItem('ayini.slim');
   };
   $('[data-cmdk]').onclick = palette;
-  $('[data-export]').onclick = exportMenu;
+  $('[data-export]')?.addEventListener('click', exportMenu);
+  $('[data-more]')?.addEventListener('click', () => {
+    const rest = navItems.slice(4);
+    const m = modal(html`<h2>More pages</h2><div class="grid g-2" style="margin-top:14px">${raw(rest.map(([k, l]) => `<a class="btn" href="#/${k}" data-mnav style="justify-content:flex-start"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8">${ICONS[k]}</svg>${esc(l)}</a>`).join(''))}</div><div class="acts"><button type="button" class="btn" data-done>Close</button></div>`);
+    m.el.onclick = (e) => { if (e.target.closest('[data-mnav],[data-done]')) m.close(); };
+  });
   refreshAlertBadge();
   if (!location.hash) history.replaceState(null, '', '#/overview');
   route();
@@ -184,10 +214,16 @@ async function route() {
   const [path, qs = ''] = location.hash.replace(/^#\/?/, '').split('?');
   const [name, ...params] = path.split('/').filter(Boolean);
   const key = name === 'brands' ? (params.length === 0 ? 'brands' : params.length === 1 ? 'brand' : params[1] === 'control' ? 'control' : 'branch') : name || 'overview';
+  const ROUTE_PERM = { billing: 'billing', finance: 'billing', comms: 'comms', audit: 'audit', control: 'read' };
   const fn = views[key];
-  $$('[data-nav]').forEach((a) => a.classList.toggle('on', a.dataset.nav === (name || 'overview')));
-  $('[data-range]').style.display = ['alerts', 'audit', 'settings', 'usage', 'control', 'billing', 'comms', 'team'].includes(key) ? 'none' : '';
-  if (!fn) {
+  $$('[data-nav]').forEach((a) => {
+    const on = a.dataset.nav === (name || 'overview');
+    a.classList.toggle('on', on);
+    if (on) a.setAttribute('aria-current', 'page');
+    else a.removeAttribute('aria-current');
+  });
+  $('[data-range]').style.display = ['live', 'events', 'alerts', 'audit', 'settings', 'usage', 'control', 'billing', 'comms', 'team'].includes(key) ? 'none' : '';
+  if (!fn || (ROUTE_PERM[key] && !can(ROUTE_PERM[key]))) {
     location.hash = '/overview';
     return;
   }
@@ -242,14 +278,15 @@ async function palette() {
     ...brands.map((b) => ({ l: `Brand · ${b.name}`, go: () => (location.hash = `/brands/${b.id}`) })),
     ...(can('control') ? brands.map((b) => ({ l: `Control centre · ${b.name}`, go: () => (location.hash = `/brands/${b.id}/control`) })) : []),
     ...(can('onboard') ? [{ l: 'Onboard a new brand', go: () => onboard(auth.mfa, route) }] : []),
+    { l: 'Ask Ayini (AI Co-Pilot)', go: () => openAskAyini(days) },
     { l: 'Choose theme', go: openThemePicker },
     { l: 'Toggle light / dark theme', go: toggleTheme },
-    { l: 'Export branches (CSV)', go: () => download('branches') },
+    ...(can('export') ? [{ l: 'Export branches (CSV)', go: () => download('branches') }] : []),
     { l: 'Print / save as PDF', go: () => print() },
     { l: 'Sign out', go: signOut },
   ];
   const scrim = Object.assign(document.createElement('div'), { className: 'scrim' });
-  scrim.innerHTML = '<div class="cmdk" role="dialog" aria-modal="true" aria-label="Command palette"><input placeholder="Search brands, pages and actions…" aria-label="Search"><ul></ul></div>';
+  scrim.innerHTML = '<div class="cmdk" role="dialog" aria-modal="true" aria-label="Command palette"><input placeholder="Search brands, pages and actions…" aria-label="Search" aria-autocomplete="list" aria-controls="cmdk-list"><ul id="cmdk-list" role="listbox"></ul></div>';
   document.body.append(scrim);
   const prev = document.activeElement;
   const input = $('input', scrim), ul = $('ul', scrim);
@@ -257,7 +294,7 @@ async function palette() {
   const paint = () => {
     shown = items.filter((i) => i.l.toLowerCase().includes(input.value.toLowerCase())).slice(0, 12);
     sel = Math.min(sel, Math.max(0, shown.length - 1));
-    ul.innerHTML = shown.map((i, n) => `<li class="${n === sel ? 'on' : ''}" data-n="${n}">${esc(i.l)}</li>`).join('') || '<li>No matches</li>';
+    ul.innerHTML = shown.map((i, n) => `<li role="option" aria-selected="${n === sel}" class="${n === sel ? 'on' : ''}" data-n="${n}">${esc(i.l)}</li>`).join('') || '<li role="option" aria-disabled="true">No matches</li>';
   };
   const onDocKey = (e) => {
     if (e.key === 'Escape') close();

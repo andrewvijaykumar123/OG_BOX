@@ -11,7 +11,7 @@
    token, this repo only, Actions: read and write; needed only for POST /). For push: a KV namespace bound as PUSH and the secret
    VAPID_PRIVATE_JWK (the private JWK printed by tools/gen-vapid.mjs); /push/* answers 501 until both exist. */
 import { connect } from 'cloudflare:sockets';
-import { handleCoupon, releaseCoupon } from './coupons.js';
+import { handleCoupon, releaseCoupon, makeFs } from './coupons.js';
 
 const PROJECT_ID = 'ogbox-d0c4d';
 const REPO = 'andrewvijaykumar123/OG_BOX';
@@ -509,6 +509,34 @@ async function handlePush(path, body, who, env) {
   return [404, 'Not found'];
 }
 
+async function verifyPlatformSig(req, rawBody, secret) {
+  if (!secret) return false;
+  const hdr = req.headers.get('X-Platform-Sig') || '';
+  const m = hdr.match(/^t=(\d+),v1=([0-9a-f]{64})$/i);
+  if (!m) return false;
+  const ts = Number(m[1]);
+  if (Math.abs(Date.now() - ts) > 300000) return false;
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${ts}.${rawBody}`));
+  const hex = [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  if (hex.length !== m[2].length) return false;
+  let diff = 0;
+  for (let i = 0; i < hex.length; i++) diff |= hex.charCodeAt(i) ^ m[2].charCodeAt(i);
+  return diff === 0;
+}
+
+function pushToPlatform(env, ctx, event) {
+  if (!env.PLATFORM_URL || !env.AYINI_INGEST_KEY) return;
+  const base = String(env.PLATFORM_URL).replace(/\/$/, '');
+  const p = fetch(`${base}/v1/console/ingest/event`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-ingest-key': env.AYINI_INGEST_KEY },
+    body: JSON.stringify({ tenantId: env.AYINI_TENANT || 'ogbox', outletId: env.AYINI_OUTLET || 'OUT-MAIN', event }),
+    signal: AbortSignal.timeout(5000),
+  }).catch(() => {});
+  if (ctx && ctx.waitUntil) ctx.waitUntil(p);
+}
+
 const worker = {
   async fetch(req, env, ctx) {
     const origin = req.headers.get('Origin');
@@ -537,6 +565,28 @@ const worker = {
     }
     if (req.method !== 'POST') return reply(405, 'Method not allowed');
 
+    if (path === '/platform-sync') {
+      const rawBody = await req.text();
+      if (!(await verifyPlatformSig(req, rawBody, env.PLATFORM_SYNC_SECRET))) return reply(401, 'Unauthorized');
+      let syncBody;
+      try { syncBody = JSON.parse(rawBody); } catch (e) { return reply(400, 'Bad JSON'); }
+      const fs = makeFs(env);
+      try {
+        if (syncBody.action === 'store' && syncBody.patch && typeof syncBody.patch === 'object') {
+          await fs.patch('config/store', syncBody.patch);
+        } else if (syncBody.action === 'menu' && syncBody.patch && typeof syncBody.patch === 'object') {
+          await fs.patch('config/menu', syncBody.patch);
+        } else if (syncBody.action === 'announcements' && syncBody.data && typeof syncBody.data === 'object') {
+          await fs.patch('config/announcements', syncBody.data);
+        } else {
+          return reply(400, 'Invalid sync action');
+        }
+        return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { ...cors, 'Content-Type': 'application/json' } });
+      } catch (e) {
+        return reply(502, `Sync failed: ${String((e && e.message) || e).slice(0, 100)}`);
+      }
+    }
+
     const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
     let claims = null;
     try { claims = await verifyUser(token); } catch (e) { claims = null; }
@@ -556,6 +606,9 @@ const worker = {
         const deps = { log: (event, extra) => secLog(event, { uid: claims.sub, ...extra }) };
         const who = { claims, admin };
         const [status, out] = path === '/coupon/release' ? await releaseCoupon(body, who, env, deps) : await handleCoupon(path, body, who, env, deps);
+        if (path === '/order' && status === 200 && out && out.id) {
+          pushToPlatform(env, ctx, { type: 'order_placed', id: out.id, total: out.total, disc: out.disc || 0, svc: body.svc || 'dine', pay: body.pay || 'counter', items: body.items || [], ts: Date.now() });
+        }
         return new Response(JSON.stringify(out), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
       } catch (e) {
         const msg = String((e && e.message) || e).slice(0, 120);
@@ -569,6 +622,10 @@ const worker = {
     if (path.startsWith('/push/')) {
       try {
         const [status, text] = await handlePush(path, body, { token, claims, admin, ua: req.headers.get('User-Agent') || '' }, env);
+        if (status < 300) {
+          if (path === '/push/status' && body.id && body.s) pushToPlatform(env, ctx, { type: body.k === 'event' ? 'event_status' : 'order_status', id: body.id, status: body.s, ts: Date.now() });
+          else if (path === '/push/notify' && body.id) pushToPlatform(env, ctx, { type: body.k === 'cancel' ? 'order_status' : (body.k === 'event' ? 'event_booking' : 'order_placed'), id: body.id, status: body.k === 'cancel' ? 'rejected' : 'pending', ts: Date.now() });
+        }
         return reply(status, text);
       } catch (e) { return reply(502, 'Push failed'); }
     }

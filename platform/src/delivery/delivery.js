@@ -76,15 +76,26 @@ export class Delivery {
     };
   }
 
-  /** Delivery fee, ETA and distance for a destination using the outlet's zones (nearest zone that covers it). */
+  /** Delivery fee, ETA and distance for a destination using continuous perKm tiers or outlet zones. */
   async quote(ctx, outletId, dest) {
     const outlet = await this.repo.require(ctx, 'outlet', outletId);
     const loc = outlet.data.location;
     if (!loc) throw conflict('Outlet location is not configured');
     const km = distanceKm(loc.latE6, loc.lngE6, dest.latE6, dest.lngE6);
+    const cfg = await this.#cfg(ctx, outletId);
+    const pk = outlet.data.perKm;
+    if (pk && Array.isArray(pk.tiers) && pk.tiers.length) {
+      const maxKm = pk.tiers[pk.tiers.length - 1].maxKm;
+      if (km > maxKm) throw conflict('Address is outside the delivery area', { km: Math.round(km * 10) / 10 });
+      let fee = 0, prev = Number(pk.freeKm ?? 0);
+      for (const t of pk.tiers) {
+        if (km > prev) fee += Math.round((Math.min(km, t.maxKm) - prev) * Number(t.perKmMinor ?? 0));
+        prev = Math.max(prev, t.maxKm);
+      }
+      return { fee, etaMin: cfg.prepMin + etaMinutes(km, cfg.speedKmh), km10: Math.round(km * 10), zone: 'per-km' };
+    }
     const zone = [...(outlet.data.zones ?? [])].sort((a, b) => a.maxKm - b.maxKm).find((z) => km <= z.maxKm);
     if (!zone) throw conflict('Address is outside the delivery area', { km: Math.round(km * 10) / 10 });
-    const cfg = await this.#cfg(ctx, outletId);
     return {
       fee: zone.feeMinor,
       etaMin: cfg.prepMin + etaMinutes(km, cfg.speedKmh),
