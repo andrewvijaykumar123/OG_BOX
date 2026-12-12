@@ -27,3 +27,10 @@ jobs:
       - name: Actionable failure summary
         if: failure()
         run: echo "::error title=OG Box checks failed::Run 'npm run test:ci' locally. Do not deploy until the catalogue, mailer and Worker tests are green."
+      - name: Alert on CI failure
+        if: failure() && github.ref == 'refs/heads/main'
+        run: node tools/alert-mail.mjs --subject "[ALERT] OG Box CI Failed on main" --body "Commit: ${{ github.sha }}\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        env:
+          ZOHO_API_KEY: ${{ secrets.ZOHO_API_KEY }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL || 'andrewvijaykumars@cornerstonetech.co.in' }}

@@ -27,7 +27,12 @@ service cloud.firestore {
 
     function deliveryOn() {
       let path = /databases/$(database)/documents/config/store;
-      return !exists(path) || get(path).data.get('del', false) == true;
+      return exists(path) && get(path).data.get('del', false) == true;
+    }
+
+    function ownsParent(collection, id) {
+      let path = /databases/$(database)/documents/$(collection)/$(id);
+      return exists(path) && get(path).data.uid == request.auth.uid;
     }
 
     // Cafe is at 12.890399143749113, 80.17425983123947. Flat-earth distance in km (1 deg lat = 110.63 km, 1 deg lng = 108.55 km here).
@@ -57,7 +62,7 @@ service cloud.firestore {
         && d.lat >= -90 && d.lat <= 90 && d.lng >= -180 && d.lng <= 180
         && shopKm(d) <= 15.1
         && d.fee is int && d.fee >= 0 && d.fee <= 500 && d.fee >= minFee(shopKm(d))
-        && d.p.matches('^[+0-9]{10,16}$');
+        && d.p.matches('^\\+?[0-9]{10,15}$');
     }
 
     function validOrder(d, id) {
@@ -67,7 +72,7 @@ service cloud.firestore {
         && d.uid == request.auth.uid
         && d.at == request.time
         && d.n is string && d.n.size() > 0 && d.n.size() <= 40 && d.n.matches('[^<>]*')
-        && d.p is string && d.p.matches('^[+0-9]{7,16}$')
+        && d.p is string && d.p.matches('^\\+?[0-9]{7,15}$')
         && (!('em' in d) || (d.em is string && d.em.size() <= 80 && d.em.matches('^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$')))
         && (!('nt' in d) || (d.nt is string && d.nt.size() <= 140 && d.nt.matches('[^<>]*')))
         && (!('tbl' in d) || (d.tbl is string && d.tbl.size() <= 8 && d.tbl.matches('[^<>]*')))
@@ -117,7 +122,8 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create: if signedIn() && id.matches('(OG|LH)-[A-Z0-9]{6,10}')
         && ((storeOpen() && validOrder(request.resource.data, id)) || validCounterOrder(request.resource.data, id));
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isOwner();
     }
 
     // Coupons: managed by the owner, readable by admins. coupons holds the limits and the usage counter; couponsPublic is the customer-facing
@@ -165,7 +171,8 @@ service cloud.firestore {
     match /feedback/{id} {
       allow read: if isAdmin();
       allow create: if signedIn() && id.matches('(OG|LH)-[A-Z0-9]{6,10}') && validFeedback(request.resource.data, id);
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isOwner();
     }
 
     // Event bookings (parties, celebrations, meetups): open only while the admin has switched them on (config/events.on).
@@ -200,12 +207,13 @@ service cloud.firestore {
       allow get: if signedIn() && resource.data.uid == request.auth.uid;
       allow read: if isAdmin();
       allow create: if signedIn() && eventsOn() && id.matches('EV-[A-Z0-9]{6,10}') && validEvent(request.resource.data, id);
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isOwner();
     }
 
     // Booking status, readable by id only (no listing), like status/{id} for orders.
     match /evstatus/{id} {
-      allow get: if signedIn();
+      allow get: if isAdmin() || (signedIn() && ownsParent('events', id));
       allow list: if isAdmin();
       allow write: if isAdmin();
     }
@@ -246,25 +254,27 @@ service cloud.firestore {
       allow get: if signedIn() && resource.data.uid == request.auth.uid;
       allow read: if isAdmin();
       allow create: if signedIn() && perksOn('park') && id.matches('PK-[A-Z0-9]{6,10}') && validParking(request.resource.data, id);
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isOwner();
     }
 
     match /kids/{id} {
       allow get: if signedIn() && resource.data.uid == request.auth.uid;
       allow read: if isAdmin();
       allow create: if signedIn() && perksOn('kids') && id.matches('KD-[A-Z0-9]{6,10}') && validKids(request.resource.data, id);
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isOwner();
     }
 
     // Token statuses (car collected; play session approved/playing/finished), readable by id only and written by the admin.
     match /pstatus/{id} {
-      allow get: if signedIn();
+      allow get: if isAdmin() || (signedIn() && ownsParent('parking', id));
       allow list: if isAdmin();
       allow write: if isAdmin();
     }
 
     match /kstatus/{id} {
-      allow get: if signedIn();
+      allow get: if isAdmin() || (signedIn() && ownsParent('kids', id));
       allow list: if isAdmin();
       allow write: if isAdmin();
     }
@@ -275,12 +285,14 @@ service cloud.firestore {
       let d = request.resource.data;
       return signedIn() && order.uid == request.auth.uid
         && request.time < order.at + duration.value(305, 's')
-        && d.s == 'rejected' && d.r == 'Cancelled by customer' && d.ts is int && d.u is int;
+        && d.s == 'rejected' && d.r == 'Cancelled by customer'
+        && d.ts is int && d.ts >= request.time.toMillis() - 300000 && d.ts <= request.time.toMillis() + 300000
+        && d.u is int && d.u >= request.time.toMillis() - 300000 && d.u <= request.time.toMillis() + 300000;
     }
 
     // Readable by id only (no listing): lets a customer follow their order without exposing personal data.
     match /status/{id} {
-      allow get: if signedIn();
+      allow get: if isAdmin() || (signedIn() && ownsParent('orders', id));
       allow list: if isAdmin();
       allow write: if isAdmin();
       allow create: if cancelOk(id) && request.resource.data.keys().hasOnly(['s', 'r', 'ts', 'u']);

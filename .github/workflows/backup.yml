@@ -1,0 +1,75 @@
+name: Backup Turso & Firestore
+
+on:
+  schedule:
+    - cron: '15 20 * * *' # 01:45 IST daily
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ogbox-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Install platform deps (for Turso client)
+        if: secrets.TURSO_DATABASE_URL != ''
+        working-directory: platform
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Install mailer deps (for Firebase Admin)
+        if: secrets.FIREBASE_SERVICE_ACCOUNT != ''
+        working-directory: admin/mailer
+        run: npm ci --omit=dev --no-audit --no-fund
+      - name: Export Turso DB & Firestore snapshot
+        run: |
+          mkdir -p backups
+          node -e '
+            import fs from "node:fs";
+            const out = { exportedAt: new Date().toISOString(), turso: null, firestore: null };
+            if (process.env.TURSO_DATABASE_URL) {
+              const { createClient } = await import("./platform/node_modules/@libsql/client/web/index.js");
+              const c = createClient({ url: process.env.TURSO_DATABASE_URL, authToken: process.env.TURSO_AUTH_TOKEN || "" });
+              const tables = (await c.execute("SELECT name FROM sqlite_master WHERE type = '\''table'\'' AND name NOT LIKE '\''sqlite_%'\''")).rows.map(r => r.name);
+              out.turso = {};
+              for (const t of tables) out.turso[t] = (await c.execute(`SELECT * FROM "${t}"`)).rows;
+            }
+            if (process.env.FIREBASE_SERVICE_ACCOUNT) {
+              const admin = (await import("./admin/mailer/node_modules/firebase-admin/lib/index.js")).default;
+              const sa = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+              if (!admin.apps.length) admin.initializeApp({ credential: admin.credential.cert(sa) });
+              const db = admin.firestore();
+              out.firestore = {};
+              for (const col of ["config", "coupons", "couponsPublic", "orders", "events", "feedback", "reportcfg"]) {
+                const snap = await db.collection(col).limit(5000).get();
+                out.firestore[col] = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+              }
+            }
+            fs.writeFileSync("backups/snapshot.json", JSON.stringify(out));
+            console.log("Backup complete:", Object.keys(out.turso || {}).length, "Turso tables,", Object.keys(out.firestore || {}).length, "Firestore collections");
+          ' --input-type=module
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Upload backup artifact (30-day retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: ogbox-backup-${{ github.run_id }}
+          path: backups/snapshot.json
+          retention-days: 30
+      - name: Alert on backup failure
+        if: failure()
+        run: node tools/alert-mail.mjs --subject "[ALERT] OG Box Daily Backup Failed" --body "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        env:
+          ZOHO_API_KEY: ${{ secrets.ZOHO_API_KEY }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL || 'andrewvijaykumars@cornerstonetech.co.in' }}

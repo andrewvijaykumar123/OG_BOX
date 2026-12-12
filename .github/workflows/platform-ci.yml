@@ -6,7 +6,7 @@ name: OG Box platform CI
 on:
   push:
     branches: [main]
-    paths: ['platform/**', 'ci/platform-ci.yml']
+    paths: ['platform/**', '.github/workflows/platform-ci.yml']
   pull_request:
     paths: ['platform/**']
   schedule:
@@ -85,6 +85,11 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Apply Turso migrations (if configured)
+        run: node scripts/migrate-turso.mjs
+        env:
+          TURSO_DATABASE_URL: ${{ secrets.TURSO_DATABASE_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_AUTH_TOKEN }}
       - name: Deploy Worker
         run: npx --yes wrangler@4.172.1 deploy
         env:

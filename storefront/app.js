@@ -682,6 +682,7 @@
     if (Date.now() - lastPlaced < 15000) { toast('Please wait a few seconds before placing another order.', 'bad'); return; }
 
     const btn = $('#placeOrder');
+    if (btn.dataset.busy) return;
     btn.disabled = true;
     btn.dataset.busy = '1';
     btn.textContent = 'Sending securely...';
@@ -694,14 +695,15 @@
       if (!couponDisc()) { fail(cpn.msg && !/^Checking/.test(cpn.msg) ? cpn.msg : 'That coupon cannot be used. Clear it to place the order.'); return; }
     }
     const draft = {
+      id: retryId || (retryId = LH.newOrderId()),
       n: name, p: phone, em, nt: $('#coNote').value, pay: payMethod, svc: service, tbl: service === 'dine' ? $('#coTable').value : '',
       it: Object.entries(cart),
       ...(service === 'deliver' ? { addr, lat: geo.lat, lng: geo.lng } : {}),
-      // The same id is reused if the request is repeated, so a dropped connection cannot use the coupon twice.
-      ...(cpn.code ? { cp: cpn.code, id: retryId || (retryId = LH.newOrderId()) } : {})
+      ...(cpn.code ? { cp: cpn.code } : {})
     };
-    if (cpn.code && retrySig !== JSON.stringify([cpKey(), name, phone, em, addr, payMethod, $('#coNote').value, $('#coTable') ? $('#coTable').value : ''])) {
-      retrySig = JSON.stringify([cpKey(), name, phone, em, addr, payMethod, $('#coNote').value, $('#coTable') ? $('#coTable').value : '']);
+    const sig = JSON.stringify([cpKey(), name, phone, em, addr, payMethod, $('#coNote').value, $('#coTable') ? $('#coTable').value : '', Object.entries(cart)]);
+    if (retrySig !== sig) {
+      retrySig = sig;
       draft.id = retryId = LH.newOrderId();
     }
     try {

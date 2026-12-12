@@ -58,20 +58,25 @@ const wPatch = (path, data, cur) => ({ update: { name: docName(path), fields: fi
 /* ---------- Service account access token (cached per isolate) ---------- */
 const b64u = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 let tokenCache = { t: '', exp: 0 };
+let tokenInFlight = null;
 async function accessToken(env) {
   if (tokenCache.t && tokenCache.exp > Date.now() + 60000) return tokenCache.t;
-  const sa = JSON.parse(env.FB_SA_JSON);
-  const now = Math.floor(Date.now() / 1000);
-  const head = b64u(enc.encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
-  const claim = b64u(enc.encode(JSON.stringify({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/datastore', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 })));
-  const der = Uint8Array.from(atob(String(sa.private_key).replace(/-----[^-]+-----/g, '').replace(/\s+/g, '')), (c) => c.charCodeAt(0));
-  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
-  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, enc.encode(`${head}.${claim}`));
-  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `grant_type=${encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer')}&assertion=${head}.${claim}.${b64u(sig)}` });
-  if (!r.ok) throw new Error('Service account token refused');
-  const j = await r.json();
-  tokenCache = { t: j.access_token, exp: Date.now() + (Number(j.expires_in) || 3600) * 1000 };
-  return tokenCache.t;
+  if (tokenInFlight) return tokenInFlight;
+  tokenInFlight = (async () => {
+    const sa = JSON.parse(env.FB_SA_JSON);
+    const now = Math.floor(Date.now() / 1000);
+    const head = b64u(enc.encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
+    const claim = b64u(enc.encode(JSON.stringify({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/datastore', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 })));
+    const der = Uint8Array.from(atob(String(sa.private_key).replace(/-----[^-]+-----/g, '').replace(/\s+/g, '')), (c) => c.charCodeAt(0));
+    const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+    const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, enc.encode(`${head}.${claim}`));
+    const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', signal: AbortSignal.timeout(8000), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: `grant_type=${encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer')}&assertion=${head}.${claim}.${b64u(sig)}` });
+    if (!r.ok) throw new Error('Service account token refused');
+    const j = await r.json();
+    tokenCache = { t: j.access_token, exp: Date.now() + (Number(j.expires_in) || 3600) * 1000 };
+    return tokenCache.t;
+  })();
+  try { return await tokenInFlight; } finally { tokenInFlight = null; }
 }
 
 /* The Firestore operations the handlers need; tests pass a fake with the same shape. */

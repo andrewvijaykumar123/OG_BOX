@@ -64,6 +64,7 @@ export async function api(path, { method = 'GET', body, fresh = false } = {}) {
   const p = (async () => {
     const res = await fetch(`/v1/console${path}`, {
       method,
+      signal: AbortSignal.timeout(15000),
       // Server GET responses are cacheable for 30 s; skip the browser cache after changes and for forced refreshes.
       cache: fresh || Date.now() - lastWrite < 60_000 ? 'no-store' : 'default',
       headers: { ...(session ? { authorization: `Bearer ${session.token}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
@@ -78,14 +79,15 @@ export async function api(path, { method = 'GET', body, fresh = false } = {}) {
       }
       throw new ApiError(res.status, data);
     }
+    if (method !== 'GET') {
+      lastWrite = Date.now();
+      cache.clear();
+    }
     return data;
   })();
   if (method === 'GET') {
     cache.set(path, { at: Date.now(), p });
     p.catch(() => cache.delete(path));
-  } else {
-    lastWrite = Date.now();
-    cache.clear();
   }
   return p;
 }

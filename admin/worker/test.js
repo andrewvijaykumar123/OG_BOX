@@ -231,6 +231,7 @@ async function pushTests({ worker, encryptPayload }) {
     'orders/LH-AAAAAA': { owner: 'cust-1', age: 5000, fields: { total: { integerValue: '197' }, svc: { stringValue: 'take' }, n: { stringValue: 'Anita' } } },
     'orders/LH-OLDOLD': { owner: 'cust-1', age: 3600000, fields: { total: { integerValue: '50' }, svc: { stringValue: 'dine' } } },
     'events/EV-AAAAAA': { owner: 'cust-1', age: 5000, fields: { g: { integerValue: '20' }, d: { stringValue: '2026-12-01' } } },
+    'orders/LH-CANCEL1': { owner: 'cust-2', age: 5000, fields: { uid: { stringValue: 'cust-2' } } },
     'status/LH-CANCEL1': { owner: null, age: 5000, fields: { s: { stringValue: 'rejected' }, r: { stringValue: 'Cancelled by customer' } } }
   };
   const pushed = [];
@@ -296,8 +297,14 @@ async function pushTests({ worker, encryptPayload }) {
   assert.strictEqual((await call('/push/notify', cust1, { k: 'order', id: 'LH-NOSUCH1' })).status, 403, 'unknown order');
   assert.strictEqual((await call('/push/notify', cust1, { k: 'event', id: 'EV-AAAAAA' })).status, 204);
   assert.deepStrictEqual(adminDev.read(pushed[1]), { t: 'New event request', b: 'EV-AAAAAA \u00b7 20 guests \u00b7 2026-12-01', g: 'event-EV-AAAAAA', h: '#events' });
+  assert.strictEqual((await call('/push/notify', cust1, { k: 'cancel', id: 'LH-CANCEL1' })).status, 403, 'cannot report cancel for another user order');
   assert.strictEqual((await call('/push/notify', cust2, { k: 'cancel', id: 'LH-CANCEL1' })).status, 204);
   assert.strictEqual(adminDev.read(pushed[2]).t, 'Order cancelled');
+  const hRes = await worker.fetch(new Request('https://relay.test/health', { method: 'GET' }), env);
+  assert.strictEqual(hRes.status, 200);
+  const hJson = await hRes.json();
+  assert.strictEqual(hJson.status, 'ok');
+  assert.strictEqual(hJson.kv, 'ok');
 
   // status changes reach the customer's device; only the admin may send them
   assert.strictEqual((await call('/push/status', cust1, { k: 'order', id: 'LH-AAAAAA', s: 'accepted' })).status, 401);

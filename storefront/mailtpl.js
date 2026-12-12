@@ -10,7 +10,7 @@
   const BRAND = '#ff6a3d';
   const IST_MS = 330 * 60000;
   /* Printed on every invoice. There is no GST on the bill today; change TAX_NOTE if that changes. */
-  const CAFE = { name: "OG Box", phone: '9876543210', place: 'OG BOX Cafe', map: 'https://maps.app.goo.gl/36px4sbtBqw1UN1F6', mapLabel: 'maps.app.goo.gl/36px4sbtBqw1UN1F6' };
+  const CAFE = { name: "OG Box", phone: '9003061876', place: 'OG BOX Cafe', map: 'https://maps.app.goo.gl/36px4sbtBqw1UN1F6', mapLabel: 'maps.app.goo.gl/36px4sbtBqw1UN1F6' };
   const TAX_NOTE = 'Not applicable';
 
   function shell(LH, title, inner, preheader) {

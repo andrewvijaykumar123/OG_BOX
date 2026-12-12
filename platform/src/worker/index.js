@@ -6,7 +6,6 @@ import { createProvider } from '../pay/providers.js';
 import { WhatsAppCloudProvider } from '../engage/notifications.js';
 import { HttpBridgePrinter } from '../ops/print.js';
 import { HttpForecaster } from '../insights/forecast.js';
-import { MIGRATIONS } from '../migrations/index.js';
 import { runMaintenance } from './maintenance.js';
 
 /**
@@ -23,6 +22,64 @@ const jsonEnv = (env, k) => (env[k] ? JSON.parse(env[k]) : {});
 
 let cached = null;
 let cachedFor = null;
+
+const _alertCooldown = new Map();
+async function sendPlatformAlert(env, key, subject, text) {
+  const apiKey = String(env.ZOHO_API_KEY || '').trim();
+  if (!apiKey) return;
+  const now = Date.now();
+  if (now - (_alertCooldown.get(key) || 0) < 15 * 60_000) return;
+  _alertCooldown.set(key, now);
+  if (_alertCooldown.size > 100) _alertCooldown.clear();
+  const host = String(env.ZOHO_HOST || 'cpaas.zoho.in').trim();
+  const from = String(env.ZOHO_FROM || 'noreply@cornerstonetech.co.in').trim();
+  const to = String(env.ALERT_EMAIL || 'andrewvijaykumars@cornerstonetech.co.in').trim();
+  try {
+    await fetch(`https://${host}/v1.1/email`, {
+      method: 'POST',
+      signal: AbortSignal.timeout(6000),
+      headers: {
+        Authorization: apiKey.startsWith('Zoho-enczapikey') ? apiKey : `Zoho-enczapikey ${apiKey}`,
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: { address: from, name: 'OG Box Platform Watchdog' },
+        to: [{ email_address: { address: to } }],
+        subject: String(subject).replace(/[\r\n]+/g, ' ').slice(0, 200),
+        textbody: text,
+      }),
+    });
+  } catch (e) {
+    console.error(JSON.stringify({ level: 'error', job: 'alert_email', error: String(e?.message ?? e) }));
+  }
+}
+
+async function probeEcosystem(env) {
+  if (env.WATCHDOG_ENABLED === '0') return;
+  const targets = [
+    ['Storefront', 'https://ogbox.pages.dev/'],
+    ['Admin', 'https://ogbox-admin.pages.dev/'],
+    ['Ayini', 'https://ayini-1q7.pages.dev/'],
+    ['Relay', 'https://ogbox.andrewvijaykumar123.workers.dev/health'],
+  ];
+  const failures = [];
+  for (const [name, url] of targets) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
+      if (!res.ok) failures.push(`${name}: HTTP ${res.status}`);
+    } catch (e) {
+      failures.push(`${name}: ${String(e?.message ?? e).slice(0, 80)}`);
+    }
+  }
+  if (failures.length) {
+    await sendPlatformAlert(
+      env,
+      `cron:${failures.map((f) => f.split(':')[0]).join(',')}`,
+      `[ALERT] OG Box (Cloudflare Cron) — ${failures.length} check(s) failed`,
+      `Detected by ogbox-platform scheduled cron:\n\n${failures.join('\n')}\nTime: ${new Date().toISOString()}`,
+    );
+  }
+}
 
 export function build(env, extra = /** @type {any} */ ({})) {
   const onSecurity = (line) => console.log(JSON.stringify(line));
@@ -64,7 +121,11 @@ export function build(env, extra = /** @type {any} */ ({})) {
     onSecurity,
     trustedIpSecret: env.TRUSTED_IP_SECRET,
     logger: (line) => console.log(JSON.stringify(line)),
-    onError: (e, info) => console.error(JSON.stringify({ level: 'error', ...info, error: String(e?.message ?? e) })),
+    onError: (e, info) => {
+      const msg = String(e?.message ?? e);
+      console.error(JSON.stringify({ level: 'error', ...info, error: msg }));
+      void sendPlatformAlert(env, `api:${info?.path || '500'}`, `[ALERT] OG Box Platform API 500`, `Path: ${info?.path}\nError: ${msg}`);
+    },
   });
   const consoleApi = createConsoleApi(platform, {
     allowedOrigins: origins,
@@ -72,25 +133,26 @@ export function build(env, extra = /** @type {any} */ ({})) {
     onSecurity,
     trustedIpSecret: env.TRUSTED_IP_SECRET,
     logger: (line) => console.log(JSON.stringify({ app: 'ayini', ...line })),
-    onError: (e, info) =>
-      console.error(JSON.stringify({ app: 'ayini', level: 'error', ...info, error: String(e?.message ?? e) })),
+    onError: (e, info) => {
+      const msg = String(e?.message ?? e);
+      console.error(JSON.stringify({ app: 'ayini', level: 'error', ...info, error: msg }));
+      void sendPlatformAlert(env, `ayini:${info?.path || '500'}`, `[ALERT] Ayini Console API 500`, `Path: ${info?.path}\nError: ${msg}`);
+    },
   });
   let tursoReady = null;
   const ready = env.TURSO_DATABASE_URL
     ? () => {
         if (!tursoReady) {
           tursoReady = (async () => {
+            await db.first('SELECT 1 AS ok');
             const cols = await db.all(`PRAGMA table_info('rate_limits')`);
             if (cols.length && !cols.some((c) => c.name === 'expires_at')) {
-              await db.run(`ALTER TABLE rate_limits ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0`);
+              try {
+                await db.run(`ALTER TABLE rate_limits ADD COLUMN expires_at INTEGER NOT NULL DEFAULT 0`);
+              } catch (e) {
+                if (!/duplicate column/i.test(String(e?.message ?? e))) throw e;
+              }
             }
-            const idempotent = MIGRATIONS.filter(
-              (m) => m.id === '0005_security' || m.id === '0006_indexes_and_cleanup',
-            )
-              .flatMap((m) => m.statements)
-              .filter((s) => !s.trimStart().toUpperCase().startsWith('ALTER TABLE'))
-              .map((sql) => ({ sql }));
-            if (idempotent.length) await db.batch(idempotent);
           })().catch((e) => {
             tursoReady = null;
             throw e;
@@ -101,6 +163,7 @@ export function build(env, extra = /** @type {any} */ ({})) {
     : async () => {};
   return {
     platform,
+    ready,
     api: async (req, execCtx) => {
       await ready();
       return new URL(req.url).pathname.startsWith('/v1/console/') ? consoleApi(req) : api(req, execCtx);
@@ -122,7 +185,10 @@ export default {
     try {
       return await instance(env).api(request, execCtx);
     } catch (e) {
-      console.error(JSON.stringify({ level: 'fatal', error: String(e?.message ?? e) }));
+      const msg = String(e?.message ?? e);
+      console.error(JSON.stringify({ level: 'fatal', error: msg }));
+      const p = sendPlatformAlert(env, 'platform:fatal', '[ALERT] OG Box Platform Worker Fatal 503', `Error: ${msg}`);
+      if (execCtx?.waitUntil) execCtx.waitUntil(p);
       return new Response(
         JSON.stringify({ error: { code: 'service_unavailable', message: 'Service is not configured' } }),
         {
@@ -138,7 +204,16 @@ export default {
   },
 
   async scheduled(_event, env) {
-    const out = await runMaintenance(instance(env).platform);
-    console.log(JSON.stringify({ level: 'info', job: 'maintenance', ...out }));
+    try {
+      const inst = instance(env);
+      await inst.ready();
+      const out = await runMaintenance(inst.platform);
+      console.log(JSON.stringify({ level: 'info', job: 'maintenance', ...out }));
+      await probeEcosystem(env);
+    } catch (e) {
+      const msg = String(e?.message ?? e);
+      console.error(JSON.stringify({ level: 'error', job: 'scheduled', error: msg }));
+      await sendPlatformAlert(env, 'platform:cron', '[ALERT] OG Box Platform Scheduled Job Failed', `Error: ${msg}`);
+    }
   },
 };

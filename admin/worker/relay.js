@@ -20,6 +20,7 @@ const ORIGINS = [ORIGIN, 'https://ogbox.pages.dev'];
 const WORKFLOWS = ['mailer.yml', 'daily-report.yml'];
 const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 const SENDER = 'andrewvijaykumar123@gmail.com';
+const ALERT_EMAIL = 'andrewvijaykumars@cornerstonetech.co.in';
 const SHOP = "OG Box";
 const SMTP_HOST = 'smtp.gmail.com';
 const SMTP_PORT = 465; // implicit TLS
@@ -32,6 +33,21 @@ const enc = new TextEncoder();
 const b64 = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
 const json = (bytes) => JSON.parse(new TextDecoder().decode(bytes));
 
+let jwksCache = { keys: [], exp: 0 };
+async function getJwks(force = false) {
+  if (!force && jwksCache.keys.length && jwksCache.exp > Date.now()) return jwksCache.keys;
+  try {
+    const r = await fetch(JWKS_URL, { cf: { cacheTtl: 3600, cacheEverything: true }, signal: AbortSignal.timeout(6000) });
+    if (r.ok) {
+      const data = await r.json();
+      if (Array.isArray(data?.keys) && data.keys.length) {
+        jwksCache = { keys: data.keys, exp: Date.now() + 3600_000 };
+      }
+    }
+  } catch (e) { /* keep stale keys if available */ }
+  return jwksCache.keys;
+}
+
 // Verifies a Firebase ID token (signature, audience, issuer, expiry) and returns its claims, or null.
 async function verifyUser(idToken) {
   const parts = String(idToken || '').split('.');
@@ -39,8 +55,9 @@ async function verifyUser(idToken) {
   const header = json(b64(parts[0]));
   const claims = json(b64(parts[1]));
   if (header.alg !== 'RS256') return null;
-  const { keys } = await (await fetch(JWKS_URL, { cf: { cacheTtl: 3600, cacheEverything: true } })).json();
-  const jwk = keys.find((k) => k.kid === header.kid);
+  let keys = await getJwks(false);
+  let jwk = keys.find((k) => k.kid === header.kid);
+  if (!jwk) { keys = await getJwks(true); jwk = keys.find((k) => k.kid === header.kid); }
   if (!jwk) return null;
   const key = await crypto.subtle.importKey('jwk', jwk, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['verify']);
   const signed = enc.encode(`${parts[0]}.${parts[1]}`);
@@ -62,15 +79,21 @@ const PUBLIC_PATHS = ['/order', '/coupon/check', '/coupon/release'];
 
 const secLog = (event, extra = {}) => { try { console.log(JSON.stringify({ type: 'security', event, ...extra })); } catch (e) { /* logging only */ } };
 
-/* Rate limit shared across Worker instances through KV (best effort: KV is eventually consistent, so the in-memory limits stay as a second layer). */
+/* Rate limit shared across Worker instances through KV (in-isolate fast path reduces KV writes by ~80%). */
+const memBucket = new Map();
 async function kvAllow(env, bucket, limit, windowSec = 600) {
-  if (!env || !env.PUSH) return true;
   const slot = Math.floor(Date.now() / 1000 / windowSec);
   const key = `rl:${bucket}:${slot}`;
+  const local = (memBucket.get(key) || 0) + 1;
+  memBucket.set(key, local);
+  if (memBucket.size > 500) memBucket.clear();
+  if (local > limit) return false;
+  if (!env || !env.PUSH) return true;
+  if (local > 1 && local % 5 !== 0 && local < limit - 2) return true;
   try {
     const n = parseInt(await env.PUSH.get(key), 10) || 0;
     if (n >= limit) return false;
-    await env.PUSH.put(key, String(n + 1), { expirationTtl: Math.max(60, windowSec * 2) });
+    await env.PUSH.put(key, String(Math.max(n + 1, local)), { expirationTtl: Math.max(60, windowSec * 2) });
   } catch (e) { /* fail open: KV outage must not take mail/push down */ }
   return true;
 }
@@ -224,7 +247,16 @@ async function handleSend(body, env, open) {
   if (!subject || subject.length > 200 || !text || text.length > 30000 || !html || html.length > 150000) return [400, 'Invalid message'];
   if (!allowSend(Date.now(), to)) return [429, 'Too many emails, slow down'];
   if (!(await kvAllow(env, `to:${await hashOf(to)}`, MAX_PER_RECIPIENT)) || !(await kvAllow(env, 'mail', MAX_PER_WINDOW))) return [429, 'Too many emails, slow down'];
-  const viaGmail = () => smtpSend({ open, user: env.GMAIL_USER || SENDER, pass: String(env.GMAIL_APP_PASSWORD).replace(/\s+/g, ''), to, subject, text, html });
+  const user = oneLine(env.GMAIL_USER || SENDER).toLowerCase();
+  const viaGmail = async () => {
+    try {
+      return await smtpSend({ open, user, pass: String(env.GMAIL_APP_PASSWORD).replace(/\s+/g, ''), to, subject, text, html });
+    } catch (e) {
+      if (!/SMTP 4\d\d|timeout|reset|closed/i.test(String(e && e.message))) throw e;
+      await new Promise((r) => setTimeout(r, 800));
+      return smtpSend({ open, user, pass: String(env.GMAIL_APP_PASSWORD).replace(/\s+/g, ''), to, subject, text, html });
+    }
+  };
   try {
     let via = zoho ? 'zeptomail' : 'gmail', why = '';
     if (zoho) {
@@ -242,7 +274,25 @@ async function handleSend(body, env, open) {
   }
 }
 
-/* ---------- Web Push (RFC 8030 delivery, RFC 8291 encryption, RFC 8292 VAPID) ---------- */
+const alertCooldown = new Map();
+async function sendAlertEmail(env, key, subject, text, open) {
+  const now = Date.now();
+  if (now - (alertCooldown.get(key) || 0) < 15 * 60000) return;
+  alertCooldown.set(key, now);
+  if (alertCooldown.size > 100) alertCooldown.clear();
+  const to = oneLine(env.ALERT_EMAIL || ALERT_EMAIL).toLowerCase();
+  if (!EMAIL_RE.test(to)) return;
+  const html = `<pre style="font-family:monospace;font-size:13px;white-space:pre-wrap">${text.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]))}</pre>`;
+  try {
+    if (env.ZOHO_API_KEY && env.ZOHO_FROM) {
+      try { await zohoSend(env, { to, subject, text, html }); return; } catch (_) { /* fall back to Gmail */ }
+    }
+    if (env.GMAIL_APP_PASSWORD && open) {
+      const user = oneLine(env.GMAIL_USER || SENDER).toLowerCase();
+      await smtpSend({ open, user, pass: String(env.GMAIL_APP_PASSWORD).replace(/\s+/g, ''), to, subject, text, html });
+    }
+  } catch (e) { console.error('alert email failed:', e && e.message); }
+}
 const b64u = (bytes) => toB64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const concat = (...parts) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let i = 0; for (const p of parts) { out.set(p, i); i += p.length; } return out; };
 
@@ -268,13 +318,17 @@ async function encryptPayload(sub, plaintext, fixed = {}) {
   return concat(salt, new Uint8Array([0, 0, 0x10, 0]), new Uint8Array([asPub.length]), asPub, sealed);
 }
 
+let vapidCache = { raw: '', key: null, pub: '' };
 async function vapidAuth(endpoint, env) {
-  const jwk = JSON.parse(env.VAPID_PRIVATE_JWK);
-  const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  if (vapidCache.raw !== env.VAPID_PRIVATE_JWK || !vapidCache.key) {
+    const jwk = JSON.parse(env.VAPID_PRIVATE_JWK);
+    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+    vapidCache = { raw: env.VAPID_PRIVATE_JWK, key, pub: b64u(concat(new Uint8Array([4]), b64(jwk.x), b64(jwk.y))) };
+  }
   const head = b64u(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
   const claims = b64u(enc.encode(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: `mailto:${SENDER}` })));
-  const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, enc.encode(`${head}.${claims}`)));
-  return `vapid t=${head}.${claims}.${b64u(sig)}, k=${b64u(concat(new Uint8Array([4]), b64(jwk.x), b64(jwk.y)))}`;
+  const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, vapidCache.key, enc.encode(`${head}.${claims}`)));
+  return `vapid t=${head}.${claims}.${b64u(sig)}, k=${vapidCache.pub}`;
 }
 
 // Only the browsers' own push services are ever contacted, never an address a client made up.
@@ -317,7 +371,9 @@ async function pushOne(env, sub, payload) {
   } catch (e) { detail = `error ${String((e && e.message) || e).slice(0, 120)}`; }
   lastPush = `${result} (${detail})`;
   console.log(`push ${new URL(sub.endpoint).host} ${lastPush}`);
-  try { await env.PUSH.put('e:last', JSON.stringify({ t: Date.now(), host: new URL(sub.endpoint).host, result, detail, tag: String(payload.g || '') }), { expirationTtl: 7 * 86400 }); } catch (e) { /* diagnostics only */ }
+  if (result !== 'sent') {
+    try { await env.PUSH.put('e:last', JSON.stringify({ t: Date.now(), host: new URL(sub.endpoint).host, result, detail, tag: String(payload.g || '') }), { expirationTtl: 7 * 86400 }); } catch (e) { /* diagnostics only */ }
+  }
   return result;
 }
 
@@ -405,6 +461,10 @@ async function handlePush(path, body, who, env) {
   if (path === '/push/notify') {
     const what = body.k === 'cancel' ? 'cancel' : kind;
     if (!ID_RE[what === 'event' ? 'event' : 'order'].test(String(body.id))) return [400, 'Invalid id'];
+    if (what === 'cancel') {
+      const orderDoc = await readDoc(`orders/${body.id}`, who.token);
+      if (!orderDoc || field(orderDoc, 'uid') !== who.claims.sub) return [403, 'Not found'];
+    }
     const doc = await readDoc(`${what === 'event' ? 'events' : what === 'cancel' ? 'status' : 'orders'}/${body.id}`, who.token);
     if (!doc) return [403, 'Not found'];
     if (what === 'cancel' ? (field(doc, 's') !== 'rejected' || field(doc, 'r') !== 'Cancelled by customer' || freshMs(doc, 'updateTime') > 15 * 60000) : freshMs(doc) > 15 * 60000) return [409, 'Too old'];
@@ -450,24 +510,36 @@ async function handlePush(path, body, who, env) {
 }
 
 const worker = {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const origin = req.headers.get('Origin');
     const cors = {
       'Access-Control-Allow-Origin': ORIGINS.includes(origin) ? origin : ORIGIN,
       'Access-Control-Allow-Headers': 'Authorization, Content-Type',
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
       Vary: 'Origin',
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff'
     };
     const reply = (status, text) => new Response(text || null, { status, headers: cors });
+    const path = new URL(req.url).pathname;
     if (req.method === 'OPTIONS') return reply(204);
+    if (req.method === 'GET' && path === '/health') {
+      let kv = 'ok';
+      try { if (env.PUSH) await env.PUSH.get('health:ping'); else kv = 'unconfigured'; } catch (_) { kv = 'error'; }
+      const ok = kv === 'ok';
+      return new Response(JSON.stringify({
+        status: ok ? 'ok' : 'degraded',
+        version: env.VERSION || 'dev',
+        mail: { zoho: !!(env.ZOHO_API_KEY && env.ZOHO_FROM), gmail: !!env.GMAIL_APP_PASSWORD },
+        kv,
+        time: new Date().toISOString()
+      }), { status: ok ? 200 : 503, headers: { ...cors, 'Content-Type': 'application/json' } });
+    }
     if (req.method !== 'POST') return reply(405, 'Method not allowed');
 
-    const token = (req.headers.get('Authorization') || '').replace(/^Bearer /, '');
+    const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
     let claims = null;
     try { claims = await verifyUser(token); } catch (e) { claims = null; }
-    const path = new URL(req.url).pathname;
     if (!claims) { secLog('relay_bad_token', { path, ip: req.headers.get('cf-connecting-ip') || '' }); return reply(401, 'Unauthorized'); }
     const admin = isAdminClaims(claims);
     if (!path.startsWith('/push/') && !PUBLIC_PATHS.includes(path) && !admin) { secLog('relay_not_admin', { path, uid: claims.sub }); return reply(401, 'Unauthorized'); }
@@ -485,7 +557,13 @@ const worker = {
         const who = { claims, admin };
         const [status, out] = path === '/coupon/release' ? await releaseCoupon(body, who, env, deps) : await handleCoupon(path, body, who, env, deps);
         return new Response(JSON.stringify(out), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
-      } catch (e) { secLog('coupon_error', { path, message: String((e && e.message) || e).slice(0, 120) }); return reply(502, 'Coupon service failed'); }
+      } catch (e) {
+        const msg = String((e && e.message) || e).slice(0, 120);
+        secLog('coupon_error', { path, message: msg });
+        const p = sendAlertEmail(env, `relay:${path}`, `[ALERT] OG Box Relay ${path} 502`, `Path: ${path}\nError: ${msg}`);
+        if (ctx && ctx.waitUntil) ctx.waitUntil(p);
+        return reply(502, 'Coupon service failed');
+      }
     }
 
     if (path.startsWith('/push/')) {
@@ -496,7 +574,12 @@ const worker = {
     }
 
     if (path === '/send') {
-      const [status, text, how] = await handleSend(body, env, () => connect({ hostname: SMTP_HOST, port: SMTP_PORT }, { secureTransport: 'on', allowHalfOpen: false }));
+      const open = () => connect({ hostname: SMTP_HOST, port: SMTP_PORT }, { secureTransport: 'on', allowHalfOpen: false });
+      const [status, text, how] = await handleSend(body, env, open);
+      if (status >= 500) {
+        const p = sendAlertEmail(env, 'relay:send', '[ALERT] OG Box Relay /send failure', `Status: ${status}\nDetail: ${text}\nRecipient: ${oneLine(body.to)}`, open);
+        if (ctx && ctx.waitUntil) ctx.waitUntil(p);
+      }
       if (!how) return reply(status, text);
       return new Response(null, { status, headers: { ...cors, 'X-Mail-Via': how.via, 'X-Mail-Why': how.why.replace(/[^\x20-\x7E]/g, ' '), 'Access-Control-Expose-Headers': 'X-Mail-Via, X-Mail-Why' } });
     }
@@ -516,7 +599,11 @@ const worker = {
       body: JSON.stringify({ ref: 'main', ...(inputs ? { inputs } : {}) })
     });
     let detail = '';
-    if (r.status !== 204) { try { detail = String((await r.json()).message || '').slice(0, 120); } catch (e) { /* no body */ } }
+    if (r.status !== 204) {
+      try { detail = String((await r.json()).message || '').slice(0, 120); } catch (e) { /* no body */ }
+      const p = sendAlertEmail(env, `relay:gh:${body.workflow}`, `[ALERT] OG Box Relay GitHub dispatch failed`, `Workflow: ${body.workflow}\nHTTP: ${r.status}\nDetail: ${detail}`);
+      if (ctx && ctx.waitUntil) ctx.waitUntil(p);
+    }
     return reply(r.status === 204 ? 204 : 502, r.status === 204 ? null : `GitHub ${r.status}: ${detail}`);
   }
 };

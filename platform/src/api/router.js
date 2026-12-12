@@ -58,12 +58,13 @@ export function createApi(p, cfg = /** @type {any} */ ({})) {
       re: /^\/v1\/ready$/,
       auth: 'none',
       handler: async () => {
-        // In production, schema is applied by `wrangler d1 migrations apply` (its own tracking table), not the
-        // kernel migrate() runner used by tests; check a core table instead of schema_migrations.
+        await p.db.first('SELECT 1 AS ok');
         const m = await p.db.first(
-          "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name = 'entities'",
+          "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('entities', 'tenants', 'console_users')",
         );
-        return { status: m.n ? 'ready' : 'not_migrated', tablesReady: m.n };
+        const n = Number(m?.n || 0);
+        if (n < 3) return json(503, { status: 'not_migrated', tablesReady: n });
+        return { status: 'ready', tablesReady: n };
       },
     },
     {

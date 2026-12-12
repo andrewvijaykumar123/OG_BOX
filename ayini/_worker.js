@@ -22,6 +22,19 @@ export default {
       headers.set('x-og-client-ip', ip);
       headers.set('x-og-client-ip-sig', [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, '0')).join(''));
     }
-    return fetch(new Request(target, { method: request.method, headers, body: ['GET', 'HEAD'].includes(request.method) ? undefined : request.body }));
+    try {
+      return await fetch(new Request(target, {
+        method: request.method,
+        headers,
+        body: ['GET', 'HEAD'].includes(request.method) ? undefined : request.body,
+        redirect: 'manual',
+        signal: AbortSignal.timeout(15000),
+      }));
+    } catch (_) {
+      return Response.json(
+        { error: { code: 'upstream_unreachable', message: 'Platform API is temporarily unavailable' } },
+        { status: 502, headers: { 'cache-control': 'no-store' } },
+      );
+    }
   },
 };

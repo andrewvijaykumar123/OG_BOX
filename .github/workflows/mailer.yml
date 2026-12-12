@@ -47,3 +47,11 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ZOHO_API_KEY: ${{ secrets.ZOHO_API_KEY }}
+      - name: Alert on mailer failure
+        if: failure()
+        run: node tools/alert-mail.mjs --subject "[ALERT] OG Box Order Mailer Workflow Failed" --body "Workflow: ${{ github.workflow }}\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}\nRef: ${{ github.ref }}"
+        env:
+          ZOHO_API_KEY: ${{ secrets.ZOHO_API_KEY }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL || 'andrewvijaykumars@cornerstonetech.co.in' }}

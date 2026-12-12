@@ -1,0 +1,42 @@
+name: Watchdog (Uptime & Alerts)
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ogbox-watchdog
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - uses: actions/cache/restore@v4
+        with:
+          path: tests/reports/watchdog-state.json
+          key: watchdog-state-${{ github.run_id }}
+          restore-keys: |
+            watchdog-state-
+      - name: Run synthetic watchdog
+        run: node tests/probe/watchdog.mjs
+        env:
+          ZOHO_API_KEY: ${{ secrets.ZOHO_API_KEY }}
+          ZOHO_FROM: ${{ vars.ZOHO_FROM || 'noreply@cornerstonetech.co.in' }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          GMAIL_USER: ${{ vars.GMAIL_USER || 'andrewvijaykumar123@gmail.com' }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL || 'andrewvijaykumars@cornerstonetech.co.in' }}
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: tests/reports/watchdog-state.json
+          key: watchdog-state-${{ github.run_id }}

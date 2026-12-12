@@ -8,6 +8,15 @@
 
   const $ = (s, r = document) => r.querySelector(s);
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  let _lastErrToast = 0;
+  const _onErr = (msg) => {
+    if (!msg || /unavailable|offline|cancelled|AbortError|ResizeObserver/i.test(msg)) return;
+    if (Date.now() - _lastErrToast < 5000) return;
+    _lastErrToast = Date.now();
+    try { toast('Something went wrong. Please retry or refresh.', 'bad'); } catch (_) {}
+  };
+  window.addEventListener('error', (e) => _onErr(e && e.message));
+  window.addEventListener('unhandledrejection', (e) => _onErr(e && e.reason && (e.reason.message || String(e.reason))));
   const IDLE_MS = 90 * 60 * 1000;
   const OWNER_EMAIL = 'andrewvijaykumar123@gmail.com';
   let lastTouch = 0;

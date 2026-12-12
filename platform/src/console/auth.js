@@ -55,7 +55,7 @@ export class ConsoleAuth {
     const uname = String(username ?? '')
       .trim()
       .slice(0, 40);
-    const lock = `console:acct:${uname.toLowerCase()}`;
+    const lock = `console:acct:${uname.toLowerCase()}:${ip || 'noip'}`;
     if ((await this.limiter.peek(lock, 900)) >= 5) {
       await this.audit('system', 'login.locked', null, { user: uname }, ip);
       throw forbidden('Too many failed attempts; try again in a few minutes');

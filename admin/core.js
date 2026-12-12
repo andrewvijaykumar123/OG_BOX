@@ -961,7 +961,7 @@
   }
 
   /* Business details printed on bills and the GST set-up, shared by every console device (config/biz is public like the other config docs). */
-  const BIZ_DEFAULT = { name: 'OG Box', ph: '9876543210', addr: 'OG BOX Cafe', gstin: '', fssai: '', ft: 'Thank you! Visit again.', upi: '', gon: false, gr: 5, gx: false, ts: 0 };
+  const BIZ_DEFAULT = { name: 'OG Box', ph: '9003061876', addr: 'OG BOX Cafe', gstin: '', fssai: '', ft: 'Thank you! Visit again.', upi: '', gon: false, gr: 5, gx: false, ts: 0 };
   let biz = { ...BIZ_DEFAULT, ...store.get('biz', {}) };
   function cleanBiz(d) {
     const rate = Math.round(Math.min(28, Math.max(0, Number(d.gr) || 0)) * 100) / 100;

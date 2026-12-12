@@ -48,6 +48,26 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 
+  smoke-verify:
+    needs: [deploy-pages, deploy-worker]
+    if: always() && (needs.deploy-pages.result == 'success' || needs.deploy-worker.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Post-deploy synthetic check
+        run: node tests/probe/watchdog.mjs --dry
+      - name: Alert on deploy or smoke failure
+        if: failure()
+        run: node tools/alert-mail.mjs --subject "[ALERT] OG Box Production Deploy / Smoke Check Failed" --body "Commit: ${{ github.sha }}\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        env:
+          ZOHO_API_KEY: ${{ secrets.ZOHO_API_KEY }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL || 'andrewvijaykumars@cornerstonetech.co.in' }}
+
   deploy-worker:
     needs: verify
     runs-on: ubuntu-latest
@@ -63,3 +83,23 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+  smoke-verify:
+    needs: [deploy-pages, deploy-worker]
+    if: always() && (needs.deploy-pages.result == 'success' || needs.deploy-worker.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Post-deploy synthetic check
+        run: node tests/probe/watchdog.mjs --dry
+      - name: Alert on deploy or smoke failure
+        if: failure()
+        run: node tools/alert-mail.mjs --subject "[ALERT] OG Box Production Deploy / Smoke Check Failed" --body "Commit: ${{ github.sha }}\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        env:
+          ZOHO_API_KEY: ${{ secrets.ZOHO_API_KEY }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL || 'andrewvijaykumars@cornerstonetech.co.in' }}

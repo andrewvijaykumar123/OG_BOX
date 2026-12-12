@@ -46,4 +46,12 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ZOHO_API_KEY: ${{ secrets.ZOHO_API_KEY }}
           REPORT_DATE: ${{ inputs.date }}
+      - name: Alert on daily report failure
+        if: failure()
+        run: node tools/alert-mail.mjs --subject "[ALERT] OG Box Daily Report Workflow Failed" --body "Workflow: ${{ github.workflow }}`nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        env:
+          ZOHO_API_KEY: ${{ secrets.ZOHO_API_KEY }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL || 'andrewvijaykumars@cornerstonetech.co.in' }}

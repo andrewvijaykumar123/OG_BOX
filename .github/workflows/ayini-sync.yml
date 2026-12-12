@@ -60,3 +60,11 @@ jobs:
           AYINI_URL: ${{ secrets.AYINI_URL }}
           AYINI_INGEST_KEY: ${{ secrets.AYINI_INGEST_KEY }}
           AYINI_OUTLET: ${{ secrets.AYINI_OUTLET }}
+      - name: Alert on Ayini sync failure
+        if: failure()
+        working-directory: .
+        run: node tools/alert-mail.mjs --subject "[ALERT] OG Box Ayini Sync Failed" --body "Workflow: ${{ github.workflow }}\nRun: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        env:
+          ZOHO_API_KEY: ${{ secrets.ZOHO_API_KEY }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL || 'andrewvijaykumars@cornerstonetech.co.in' }}
