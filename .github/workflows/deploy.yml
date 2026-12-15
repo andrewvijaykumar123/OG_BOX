@@ -25,6 +25,7 @@ jobs:
 
   deploy-pages:
     needs: verify
+    if: vars.CLOUDFLARE_DEPLOY == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     strategy:
@@ -50,6 +51,7 @@ jobs:
 
   deploy-worker:
     needs: verify
+    if: vars.CLOUDFLARE_DEPLOY == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
