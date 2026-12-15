@@ -68,7 +68,8 @@ jobs:
           retention-days: 30
       - name: Alert on backup failure
         if: failure()
-        run: node tools/alert-mail.mjs --subject "[ALERT] OG Box Daily Backup Failed" --body "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: |
+          node tools/alert-mail.mjs --subject "[ALERT] OG Box Daily Backup Failed" --body "Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
         env:
           ZOHO_API_KEY: ${{ secrets.ZOHO_API_KEY }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
