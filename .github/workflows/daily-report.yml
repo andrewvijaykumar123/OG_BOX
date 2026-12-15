@@ -27,7 +27,7 @@ jobs:
       - name: Secrets not configured yet
         if: env.READY != 'true'
         run: echo "Add GMAIL_APP_PASSWORD and FIREBASE_SERVICE_ACCOUNT as repository secrets to enable the report."
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.READY == 'true'
       - uses: actions/setup-node@v4
         if: env.READY == 'true'
