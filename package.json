@@ -8,7 +8,7 @@
   },
   "scripts": {
     "test": "npm run test:ci",
-    "test:storefront": "node --test storefront/tests",
+    "test:storefront": "node --test \"storefront/tests/**/*.test.js\"",
     "test:mailer": "node admin/mailer/test.js",
     "test:worker": "node admin/worker/test.js",
     "test:unit": "npm run test:storefront && npm run test:mailer && npm run test:worker",
