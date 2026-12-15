@@ -50,11 +50,7 @@ const onboarded = await p.tenants.onboard(
 );
 
 const owner = makeCtx({ tenantId: TENANT, actor: { id: 'loadtest-setup', role: 'owner', outlets: '*' } });
-const menu = Array.from({ length: 12 }, (_, i) => [
-  `Item ${i + 1}`,
-  60 + i * 15,
-  i < 7 ? 'kitchen' : 'bar',
-]);
+const menu = Array.from({ length: 12 }, (_, i) => [`Item ${i + 1}`, 60 + i * 15, i < 7 ? 'kitchen' : 'bar']);
 for (const [name, price, station] of menu)
   await p.catalog.saveItem(owner, {
     name,

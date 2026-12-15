@@ -313,8 +313,10 @@ test('portfolio overview, brand/branch drilldown, compare, alerts, exports and u
       byMethod: { upi_qr: net },
       topItems: { ITM1: [orders, net, 'Signature Bowl'] },
     }));
-  for (const br of t1.outlets) await ingestRollups(p, { tenantId: 'alpha-kitchen', outletId: br.id, rows: rowsFor(40, 400_000) });
-  for (const br of t2.outlets) await ingestRollups(p, { tenantId: 'beta-dining', outletId: br.id, rows: rowsFor(30, 300_000) });
+  for (const br of t1.outlets)
+    await ingestRollups(p, { tenantId: 'alpha-kitchen', outletId: br.id, rows: rowsFor(40, 400_000) });
+  for (const br of t2.outlets)
+    await ingestRollups(p, { tenantId: 'beta-dining', outletId: br.id, rows: rowsFor(30, 300_000) });
   await p.anomalies.scan({ lookbackDays: 3 });
 
   const api = createConsoleApi(p, { allowedOrigins: [ORIGIN] });

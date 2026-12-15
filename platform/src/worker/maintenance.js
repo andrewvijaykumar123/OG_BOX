@@ -13,13 +13,11 @@ export async function runMaintenance(p) {
     retention: 0,
     alerts: 0,
   };
-  let tenants = (await p.db.all("SELECT id AS tenant_id FROM tenants WHERE status IN ('active', 'trial', 'past_due')")).map(
-    (r) => r.tenant_id,
-  );
+  let tenants = (
+    await p.db.all("SELECT id AS tenant_id FROM tenants WHERE status IN ('active', 'trial', 'past_due')")
+  ).map((r) => r.tenant_id);
   if (!tenants.length) {
-    tenants = (await p.db.all("SELECT DISTINCT tenant_id FROM entities WHERE kind = 'outlet'")).map(
-      (r) => r.tenant_id,
-    );
+    tenants = (await p.db.all("SELECT DISTINCT tenant_id FROM entities WHERE kind = 'outlet'")).map((r) => r.tenant_id);
   }
   const d = new Date(p.now());
   const runRetentionWindow = d.getUTCHours() === 6 && d.getUTCMinutes() < 15;
@@ -36,7 +34,9 @@ export async function runMaintenance(p) {
       }
       if (runRetentionWindow) out.retention += (await p.privacy.runRetention(tenantId)).customersErased;
     } catch (e) {
-      console.error(JSON.stringify({ level: 'error', job: 'maintenance_tenant', tenantId, error: String(e?.message ?? e) }));
+      console.error(
+        JSON.stringify({ level: 'error', job: 'maintenance_tenant', tenantId, error: String(e?.message ?? e) }),
+      );
     }
   }
   await p.limiter.purge(60);
@@ -56,7 +56,11 @@ export async function runMaintenance(p) {
       const nowIso = new Date(p.now()).toISOString();
       const ago30 = new Date(p.now() - 30 * 86_400_000).toISOString();
       await safe(() => p.db.run('DELETE FROM console_sessions WHERE expires_at < ?', [nowIso]));
-      await safe(() => p.db.run("UPDATE console_approvals SET status = 'expired' WHERE status = 'pending' AND expires_at < ?", [nowIso]));
+      await safe(() =>
+        p.db.run("UPDATE console_approvals SET status = 'expired' WHERE status = 'pending' AND expires_at < ?", [
+          nowIso,
+        ]),
+      );
       await safe(() => p.db.run("DELETE FROM outbox WHERE status IN ('done', 'dead') AND created_at < ?", [ago30]));
       await safe(() => p.db.run('DELETE FROM support_grants WHERE expires_at < ?', [ago30]));
     }

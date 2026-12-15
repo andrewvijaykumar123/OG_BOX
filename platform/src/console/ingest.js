@@ -103,9 +103,14 @@ export async function ingestEvent(p, body) {
     throw validation('tenantId, outletId, and event are required');
   const id = String(event.id ?? '').slice(0, 60);
   if (!id) throw validation('event.id is required');
-  const tenant = await p.db.first(`SELECT 1 AS ok FROM tenants WHERE id = ? AND status NOT IN ('archived', 'erased')`, [tenantId]);
+  const tenant = await p.db.first(`SELECT 1 AS ok FROM tenants WHERE id = ? AND status NOT IN ('archived', 'erased')`, [
+    tenantId,
+  ]);
   if (!tenant) throw validation('Unknown or inactive tenantId');
-  const outlet = await p.db.first(`SELECT 1 AS ok FROM entities WHERE tenant_id = ? AND kind = 'outlet' AND id = ? AND deleted_at IS NULL`, [tenantId, outletId]);
+  const outlet = await p.db.first(
+    `SELECT 1 AS ok FROM entities WHERE tenant_id = ? AND kind = 'outlet' AND id = ? AND deleted_at IS NULL`,
+    [tenantId, outletId],
+  );
   if (!outlet) throw validation('Unknown outletId');
   const rawTs = event.ts !== undefined ? Number(event.ts) : p.now();
   const ts = Number.isFinite(rawTs) && rawTs > 0 ? rawTs : p.now();
@@ -117,10 +122,11 @@ export async function ingestEvent(p, body) {
   const rawDisc = event.disc !== undefined ? Number(event.disc) : undefined;
   if (rawTotal !== undefined && (!Number.isFinite(rawTotal) || rawTotal < 0)) throw validation('Invalid event.total');
   if (rawDisc !== undefined && (!Number.isFinite(rawDisc) || rawDisc < 0)) throw validation('Invalid event.disc');
-  const existing = await p.db.first(
-    'SELECT version, data FROM entities WHERE tenant_id = ? AND kind = ? AND id = ?',
-    [tenantId, kind, extId],
-  );
+  const existing = await p.db.first('SELECT version, data FROM entities WHERE tenant_id = ? AND kind = ? AND id = ?', [
+    tenantId,
+    kind,
+    extId,
+  ]);
   const prev = existing ? JSON.parse(existing.data) : {};
   const merged = {
     ...prev,

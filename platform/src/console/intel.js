@@ -24,7 +24,7 @@ export async function menuIntel(p, insights, tenantId, q) {
   const items = b.topItems.map((it) => {
     const c = catalog.get(it.id);
     const estCostPct = c?.costPct ?? 32; // industry cafe benchmark if recipe COGS not yet mapped
-    const unitPrice = it.qty ? Math.round(it.gross / it.qty) : c?.price ?? 0;
+    const unitPrice = it.qty ? Math.round(it.gross / it.qty) : (c?.price ?? 0);
     const cost = Math.round((it.gross * estCostPct) / 100);
     const margin = it.gross - cost;
     return { ...it, unitPrice, cost, margin, marginPct: it.gross ? Math.round((margin * 100) / it.gross) : 0 };
@@ -92,7 +92,11 @@ export async function financeSummary(p, insights, tenantId, q) {
 /** TallyPrime XML export for a brand's daily sales vouchers. */
 export async function tallyExport(p, insights, tenantId, q) {
   const f = await financeSummary(p, insights, tenantId, q);
-  const escXml = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const escXml = (s) =>
+    String(s ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
   const dateStr = f.range.to.replace(/-/g, '');
   const netRs = (f.kpis.net / 100).toFixed(2);
   const taxRs = (f.kpis.tax / 100).toFixed(2);
@@ -157,7 +161,9 @@ export async function eventsSummary(p, insights, tenantId) {
 
 /** Deterministic "Ask Ayini" Q&A backed by live portfolio/brand data (zero hallucination). */
 export async function askAyini(p, insights, question, q = {}) {
-  const text = String(question || '').trim().toLowerCase();
+  const text = String(question || '')
+    .trim()
+    .toLowerCase();
   if (!text) throw validation('Ask a question about sales, branches, dishes, or forecast');
   const pf = await insights.portfolio(q);
   const topBrand = pf.brands[0];
@@ -166,12 +172,21 @@ export async function askAyini(p, insights, question, q = {}) {
   const fmt = (paise) => `₹${Math.round(paise / 100).toLocaleString('en-IN')}`;
   if (/dish|item|menu|sell|popular|top/.test(text) && topBrand) {
     const b = await insights.brand(topBrand.id, q);
-    const top3 = b.topItems.slice(0, 3).map((i, idx) => `${idx + 1}. ${i.name} (${i.qty} sold · ${fmt(i.gross)})`).join('\n');
-    return { answer: `Top selling items for ${topBrand.name} (${pf.range.from} to ${pf.range.to}):\n${top3 || 'No item data yet.'}`, metrics: b.topItems.slice(0, 5) };
+    const top3 = b.topItems
+      .slice(0, 3)
+      .map((i, idx) => `${idx + 1}. ${i.name} (${i.qty} sold · ${fmt(i.gross)})`)
+      .join('\n');
+    return {
+      answer: `Top selling items for ${topBrand.name} (${pf.range.from} to ${pf.range.to}):\n${top3 || 'No item data yet.'}`,
+      metrics: b.topItems.slice(0, 5),
+    };
   }
   if (/forecast|predict|outlook|next|month|week/.test(text)) {
     const fcSum = pf.forecast.reduce((a, x) => a + x.net, 0);
-    return { answer: `14-day projected portfolio net sales: ${fmt(fcSum)} (avg ${fmt(Math.round(fcSum / Math.max(1, pf.forecast.length)))}/day).`, metrics: pf.forecast };
+    return {
+      answer: `14-day projected portfolio net sales: ${fmt(fcSum)} (avg ${fmt(Math.round(fcSum / Math.max(1, pf.forecast.length)))}/day).`,
+      metrics: pf.forecast,
+    };
   }
   if (/cancel|refund|leak|problem|alert|worst|health/.test(text)) {
     return {

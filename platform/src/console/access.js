@@ -304,7 +304,10 @@ export class ConsoleApprovals {
     if (claim.changes !== 1) throw validation('This request was decided by someone else');
     const run = this.executors.get(a.action);
     if (!run) {
-      await this.p.db.run(`UPDATE console_approvals SET status = 'failed', note = ? WHERE id = ?`, ['Unknown action', id]);
+      await this.p.db.run(`UPDATE console_approvals SET status = 'failed', note = ? WHERE id = ?`, [
+        'Unknown action',
+        id,
+      ]);
       throw validation('This action can no longer be run');
     }
     const payload = JSON.parse(a.payload);
@@ -312,12 +315,10 @@ export class ConsoleApprovals {
     try {
       result = await run(payload, { requestedBy: a.requested_by, approvedBy: session.actor });
     } catch (e) {
-      await this.p.db.run(`UPDATE console_approvals SET status = 'failed', decided_by = ?, decided_at = ?, note = ? WHERE id = ?`, [
-        session.actor,
-        toIso(this.p.now()),
-        sanitizeText(String(e?.message ?? e), 200),
-        id,
-      ]);
+      await this.p.db.run(
+        `UPDATE console_approvals SET status = 'failed', decided_by = ?, decided_at = ?, note = ? WHERE id = ?`,
+        [session.actor, toIso(this.p.now()), sanitizeText(String(e?.message ?? e), 200), id],
+      );
       throw e;
     }
     await this.p.db.run(

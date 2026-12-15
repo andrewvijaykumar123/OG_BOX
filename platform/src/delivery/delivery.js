@@ -87,7 +87,8 @@ export class Delivery {
     if (pk && Array.isArray(pk.tiers) && pk.tiers.length) {
       const maxKm = pk.tiers[pk.tiers.length - 1].maxKm;
       if (km > maxKm) throw conflict('Address is outside the delivery area', { km: Math.round(km * 10) / 10 });
-      let fee = 0, prev = Number(pk.freeKm ?? 0);
+      let fee = 0,
+        prev = Number(pk.freeKm ?? 0);
       for (const t of pk.tiers) {
         if (km > prev) fee += Math.round((Math.min(km, t.maxKm) - prev) * Number(t.perKmMinor ?? 0));
         prev = Math.max(prev, t.maxKm);

@@ -26,7 +26,13 @@ async function pushRelaySync(cfg, tenantId, action, payload) {
   if (tenantId && tenantId !== 'ogbox' && tenantId !== '*') return;
   const body = JSON.stringify({ action, ...payload });
   const ts = Date.now();
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(cfg.relaySyncSecret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(cfg.relaySyncSecret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
   const mac = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${ts}.${body}`));
   const hex = [...new Uint8Array(mac)].map((b) => b.toString(16).padStart(2, '0')).join('');
   await fetch(`${String(cfg.relaySyncUrl).replace(/\/$/, '')}/platform-sync`, {
@@ -281,7 +287,11 @@ export function createConsoleApi(p, cfg = {}) {
     }),
     tenantRoute('GET', '/controls', 'read', async (c) => control.view(c.m.id)),
     tenantRoute('POST', '/controls', 'control', async (c) => {
-      const r = await sensitive(c, 'control.update', c.m.id, { id: c.m.id, patch: c.body?.patch, reason: c.body?.reason });
+      const r = await sensitive(c, 'control.update', c.m.id, {
+        id: c.m.id,
+        patch: c.body?.patch,
+        reason: c.body?.reason,
+      });
       if (r && !r.pending && c.body?.patch) c.waitUntil(syncControlPatch(c.m.id, c.body.patch));
       return r;
     }),
@@ -289,27 +299,25 @@ export function createConsoleApi(p, cfg = {}) {
       sensitive(c, 'control.rollback', c.m.id, { id: c.m.id, version: c.body?.version, reason: c.body?.reason }),
     ),
     tenantRoute('GET', '/menu', 'menu', (c) => menuPub.overview(c.m.id)),
-    tenantRoute(
-      'POST',
-      '/menu/publish',
-      'menu',
-      async (c) => {
-        await confirm(c, c.body);
-        const r = await menuPub.publish(c.m.id, c.body?.publication, c.session.actor);
-        if (r && r.status === 'published' && Array.isArray(c.body?.publication?.changes)) {
-          const px = {};
-          for (const ch of c.body.publication.changes) {
-            if (!Number.isFinite(ch.price)) continue;
-            const slug = ch.item?.name
-              ? String(ch.item.name).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-              : ch.itemId;
-            if (slug) px[slug] = [`${Date.now()}:${Math.round(ch.price / 100)}`];
-          }
-          if (Object.keys(px).length) c.waitUntil(pushRelaySync(cfg, c.m.id, 'menu', { patch: { px } }));
+    tenantRoute('POST', '/menu/publish', 'menu', async (c) => {
+      await confirm(c, c.body);
+      const r = await menuPub.publish(c.m.id, c.body?.publication, c.session.actor);
+      if (r && r.status === 'published' && Array.isArray(c.body?.publication?.changes)) {
+        const px = {};
+        for (const ch of c.body.publication.changes) {
+          if (!Number.isFinite(ch.price)) continue;
+          const slug = ch.item?.name
+            ? String(ch.item.name)
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-|-$/g, '')
+            : ch.itemId;
+          if (slug) px[slug] = [`${Date.now()}:${Math.round(ch.price / 100)}`];
         }
-        return r;
-      },
-    ),
+        if (Object.keys(px).length) c.waitUntil(pushRelaySync(cfg, c.m.id, 'menu', { patch: { px } }));
+      }
+      return r;
+    }),
     tenantRoute('POST', `/menu/(?<pid>PUB-[A-Z0-9]+)/(?<op>promote|rollback)`, 'menu', async (c) => {
       await confirm(c, c.body);
       return c.m.op === 'promote'

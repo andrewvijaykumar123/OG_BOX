@@ -29,12 +29,34 @@ test('ayini-sync buildDay normalizes phones, computes prep SLA, discounts, tax a
   const ts = Date.UTC(2026, 11, 10, 6, 0, 0);
   const rows = [
     {
-      o: { id: 'OG-1', total: 180, disc: 20, gr: 5, gx: true, svc: 'deliver', pay: 'counter', src: 'online', ts, p: '+91 98765 43210', it: [['tea', 2]] },
+      o: {
+        id: 'OG-1',
+        total: 180,
+        disc: 20,
+        gr: 5,
+        gx: true,
+        svc: 'deliver',
+        pay: 'counter',
+        src: 'online',
+        ts,
+        p: '+91 98765 43210',
+        it: [['tea', 2]],
+      },
       s: 'completed',
       u: ts + 12 * 60000,
     },
     {
-      o: { id: 'OG-2', total: 100, disc: 0, svc: 'dine', pay: 'upi', src: 'online', ts, p: '9003061876', it: [['tea', 1]] },
+      o: {
+        id: 'OG-2',
+        total: 100,
+        disc: 0,
+        svc: 'dine',
+        pay: 'upi',
+        src: 'online',
+        ts,
+        p: '9003061876',
+        it: [['tea', 1]],
+      },
       s: 'completed',
       u: ts + 30 * 60000,
     },
@@ -82,7 +104,19 @@ test('Console real-time ingestEvent, livePulse, menuIntel, finance, tally, growt
   const r1 = await req(
     '/ingest/event',
     'POST',
-    { tenantId: 'ogbox', outletId: 'OUT-MAIN', event: { type: 'order_placed', id: 'OG-LIVE1', total: 250, disc: 25, svc: 'deliver', pay: 'counter', status: 'pending' } },
+    {
+      tenantId: 'ogbox',
+      outletId: 'OUT-MAIN',
+      event: {
+        type: 'order_placed',
+        id: 'OG-LIVE1',
+        total: 250,
+        disc: 25,
+        svc: 'deliver',
+        pay: 'counter',
+        status: 'pending',
+      },
+    },
     { 'x-ingest-key': 'ing-secret' },
   );
   assert.equal(r1.status, 200);
@@ -117,5 +151,8 @@ test('Console real-time ingestEvent, livePulse, menuIntel, finance, tally, growt
 
   // 5. Verify NaN guards on auditList & control.rollback
   await assert.rejects(() => platform.console.auditList({ before: 'abc' }), /Invalid before/);
-  await assert.rejects(() => platform.control.rollback('ogbox', 'abc', { actor: 'test', reason: 'test' }), /Valid version/);
+  await assert.rejects(
+    () => platform.control.rollback('ogbox', 'abc', { actor: 'test', reason: 'test' }),
+    /Valid version/,
+  );
 });

@@ -179,20 +179,15 @@ test('hardening: console GET /me reports operator MFA status and 7D forecast is 
   const rootTok = loginRes.json.token;
 
   w.tick(30_000);
-  const op = await call(
-    '/users',
-    rootTok,
-    'POST',
-    {
-      user: {
-        username: 'ops.lead',
-        role: 'analyst',
-        password: 'Operator-Passw0rd!',
-        mfa: true,
-      },
-      confirm: { password: 'Super-Passw0rd!', code: await totp(admin.totp, w.now()) },
+  const op = await call('/users', rootTok, 'POST', {
+    user: {
+      username: 'ops.lead',
+      role: 'analyst',
+      password: 'Operator-Passw0rd!',
+      mfa: true,
     },
-  );
+    confirm: { password: 'Super-Passw0rd!', code: await totp(admin.totp, w.now()) },
+  });
   assert.equal(op.status, 200, JSON.stringify(op.json));
   const opTok = (
     await call('/auth/login', null, 'POST', {
@@ -206,6 +201,9 @@ test('hardening: console GET /me reports operator MFA status and 7D forecast is 
 
   const ov7 = await call('/overview?days=7', opTok);
   assert.equal(ov7.json.forecast.length, 14);
-  assert.ok(ov7.json.forecast.every((x) => x.net > 0), '7D view must still compute non-zero 56-day forecast');
+  assert.ok(
+    ov7.json.forecast.every((x) => x.net > 0),
+    '7D view must still compute non-zero 56-day forecast',
+  );
   assert.ok(EVENTS.ORDER_COMPLETED);
 });

@@ -141,7 +141,8 @@ export class ConsoleAuth {
   /** Append to the hash-chained audit log (each row's checksum covers the previous one). */
   audit(actor, action, target, detail = {}, ip = null) {
     const run = async () => {
-      const prev = (await this.db.first('SELECT checksum FROM console_audit ORDER BY seq DESC LIMIT 1'))?.checksum ?? '';
+      const prev =
+        (await this.db.first('SELECT checksum FROM console_audit ORDER BY seq DESC LIMIT 1'))?.checksum ?? '';
       const ts = toIso(this.now());
       const d = JSON.stringify(detail);
       const checksum = await sha256Hex([prev, ts, actor, action, target ?? '', d].join('|'));

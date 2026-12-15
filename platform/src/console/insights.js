@@ -134,7 +134,10 @@ export class Insights {
     const to = /^\d{4}-\d{2}-\d{2}$/.test(q.to ?? '') ? q.to : asOf;
     const validFrom = /^\d{4}-\d{2}-\d{2}$/.test(q.from ?? '') && q.from <= to ? q.from : null;
     const days = validFrom
-      ? Math.max(1, Math.min(730, Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${validFrom}T00:00:00Z`)) / DAY) + 1))
+      ? Math.max(
+          1,
+          Math.min(730, Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${validFrom}T00:00:00Z`)) / DAY) + 1),
+        )
       : Math.max(1, Math.min(730, Number(q.days) || 30));
     const from = validFrom ?? addDays(to, -(days - 1));
     return { days, from, to, prevFrom: addDays(from, -days), prevTo: addDays(from, -1) };
@@ -173,7 +176,9 @@ export class Insights {
   }
 
   async #tenants() {
-    return new Map((await this.p.db.all("SELECT * FROM tenants WHERE status NOT IN ('archived', 'erased')")).map((t) => [t.id, t]));
+    return new Map(
+      (await this.p.db.all("SELECT * FROM tenants WHERE status NOT IN ('archived', 'erased')")).map((t) => [t.id, t]),
+    );
   }
 
   /** Mixes and the weekday x hour heat map from the current-period rows only. */
@@ -223,7 +228,11 @@ export class Insights {
     const r = this.#range(q, asOf);
     const fcFrom = addDays(r.to, -55);
     const fetchFrom = fcFrom < r.prevFrom ? fcFrom : r.prevFrom;
-    const [rows, tenants, dir] = await Promise.all([this.#rows(r, undefined, fetchFrom), this.#tenants(), this.#directory()]);
+    const [rows, tenants, dir] = await Promise.all([
+      this.#rows(r, undefined, fetchFrom),
+      this.#tenants(),
+      this.#directory(),
+    ]);
     const cur = rows.filter((x) => x.business_date >= r.from);
     const prev = rows.filter((x) => x.business_date >= r.prevFrom && x.business_date < r.from);
     const fcRows = rows.filter((x) => x.business_date >= fcFrom);

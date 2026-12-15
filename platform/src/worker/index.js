@@ -45,7 +45,9 @@ async function sendPlatformAlert(env, key, subject, text) {
       body: JSON.stringify({
         from: { address: from, name: 'OG Box Platform Watchdog' },
         to: [{ email_address: { address: to } }],
-        subject: String(subject).replace(/[\r\n]+/g, ' ').slice(0, 200),
+        subject: String(subject)
+          .replace(/[\r\n]+/g, ' ')
+          .slice(0, 200),
         textbody: text,
       }),
     });
@@ -124,7 +126,12 @@ export function build(env, extra = /** @type {any} */ ({})) {
     onError: (e, info) => {
       const msg = String(e?.message ?? e);
       console.error(JSON.stringify({ level: 'error', ...info, error: msg }));
-      void sendPlatformAlert(env, `api:${info?.path || '500'}`, `[ALERT] OG Box Platform API 500`, `Path: ${info?.path}\nError: ${msg}`);
+      void sendPlatformAlert(
+        env,
+        `api:${info?.path || '500'}`,
+        `[ALERT] OG Box Platform API 500`,
+        `Path: ${info?.path}\nError: ${msg}`,
+      );
     },
   });
   const consoleApi = createConsoleApi(platform, {
@@ -138,7 +145,12 @@ export function build(env, extra = /** @type {any} */ ({})) {
     onError: (e, info) => {
       const msg = String(e?.message ?? e);
       console.error(JSON.stringify({ app: 'ayini', level: 'error', ...info, error: msg }));
-      void sendPlatformAlert(env, `ayini:${info?.path || '500'}`, `[ALERT] Ayini Console API 500`, `Path: ${info?.path}\nError: ${msg}`);
+      void sendPlatformAlert(
+        env,
+        `ayini:${info?.path || '500'}`,
+        `[ALERT] Ayini Console API 500`,
+        `Path: ${info?.path}\nError: ${msg}`,
+      );
     },
   });
   let tursoReady = null;
@@ -168,7 +180,9 @@ export function build(env, extra = /** @type {any} */ ({})) {
     ready,
     api: async (req, execCtx) => {
       await ready();
-      const res = new URL(req.url).pathname.startsWith('/v1/console/') ? await consoleApi(req, execCtx) : await api(req, execCtx);
+      const res = new URL(req.url).pathname.startsWith('/v1/console/')
+        ? await consoleApi(req, execCtx)
+        : await api(req, execCtx);
       if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && execCtx?.waitUntil)
         execCtx.waitUntil(platform.bus.drainAll().catch(() => {}));
       return res;
